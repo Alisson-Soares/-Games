@@ -1,0 +1,11 @@
+# Pastas e arquivos temporários do Godot 4
+.godot/
+*.translation
+*.import
+export_presets.cfg
+
+# Arquivos de sistema do Linux / editores
+.DS_Store
+Thumbs.db
+*~
+*.swp

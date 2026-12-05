@@ -1,0 +1,254 @@
+[gd_scene format=3 uid="uid://d3w7m4r8k1q2n"]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_main_menu_script"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main_menu_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.1, 0.16, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MainPanel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="MainMargin" type="MarginContainer" parent="CenterContainer/MainPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 28
+
+[node name="MainVBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/MainVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "OCORRÊNCIA-47"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/MainVBox"]
+modulate = Color(0.72, 0.84, 0.92, 1)
+layout_mode = 2
+text = "Protótipo de Resgate Marítimo"
+horizontal_alignment = 1
+
+[node name="HSeparator" type="HSeparator" parent="CenterContainer/MainPanel/MainMargin/MainVBox"]
+layout_mode = 2
+
+[node name="StartButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Iniciar"
+
+[node name="SettingsButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/MainVBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Configurações"
+
+[node name="SettingsPanel" type="PanelContainer" parent="CenterContainer"]
+visible = false
+custom_minimum_size = Vector2(560, 560)
+layout_mode = 2
+
+[node name="SettingsMargin" type="MarginContainer" parent="CenterContainer/SettingsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="SettingsVBox" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SettingsHeader" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox"]
+layout_mode = 2
+
+[node name="SettingsTitle" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SettingsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Configurações"
+
+[node name="BackButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SettingsHeader"]
+custom_minimum_size = Vector2(100, 34)
+layout_mode = 2
+text = "Voltar"
+
+[node name="SectionTabs" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox"]
+layout_mode = 2
+
+[node name="SectionContainer" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="ControlsSection" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="RemapHintLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/ControlsSection"]
+modulate = Color(0.75, 0.86, 0.94, 1)
+layout_mode = 2
+text = "Clique em uma tecla para remapear."
+
+[node name="ControlsScroll" type="ScrollContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/ControlsSection"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ControlsList" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/ControlsSection/ControlsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ControlsFooter" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/ControlsSection"]
+layout_mode = 2
+
+[node name="ResetControlsButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/ControlsSection/ControlsFooter"]
+custom_minimum_size = Vector2(180, 34)
+layout_mode = 2
+text = "Restaurar Padrão"
+
+[node name="DebugSection" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="DebugStatusLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+modulate = Color(1, 0.82, 0.36, 1)
+layout_mode = 2
+text = "MODO DEBUG ATIVO"
+
+[node name="RopeLengthLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+text = "Tamanho máximo da corda: 24.0 m"
+
+[node name="RopeLengthRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="RopeLengthSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 8.0
+max_value = 150.0
+value = 24.0
+
+[node name="RopeLengthSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+min_value = 8.0
+max_value = 150.0
+value = 24.0
+suffix = "m"
+
+[node name="OxygenSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+
+[node name="OxygenDebugLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+text = "Oxigênio máximo (O2): 100"
+
+[node name="OxygenDebugRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OxygenSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 50.0
+max_value = 500.0
+step = 10.0
+value = 100.0
+
+[node name="OxygenSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+min_value = 50.0
+max_value = 500.0
+step = 10.0
+value = 100.0
+
+[node name="AddOxygenButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+custom_minimum_size = Vector2(88, 32)
+layout_mode = 2
+text = "+50 O2"
+
+[node name="CutSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+
+[node name="ForceCutCheck" type="CheckButton" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+text = "Forçar corte do cabo ao mergulhar (ou F7 em jogo)"
+
+[node name="DebugSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+
+[node name="SeedLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+text = "Seed do terreno submerso:"
+
+[node name="SeedRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeedSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.0
+max_value = 999999.0
+value = 4701.0
+
+[node name="RandomSeedButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+custom_minimum_size = Vector2(104, 32)
+layout_mode = 2
+text = "Nova Seed"
+
+[node name="RegenerateTerrainButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+custom_minimum_size = Vector2(104, 32)
+layout_mode = 2
+text = "Regenerar"
+
+[node name="BiomePreviewLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+modulate = Color(0.75, 0.88, 0.96, 1)
+layout_mode = 2
+text = "Biomas (100%): Rasas --% | Oceânicas --% | Abissais --%"
+
+[node name="DebugFooter" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+
+[node name="ResetDebugButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugFooter"]
+custom_minimum_size = Vector2(180, 34)
+layout_mode = 2
+text = "Restaurar Debug"
