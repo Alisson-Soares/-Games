@@ -6,6 +6,7 @@ class_name Diver
 @export var tether_cable: Node3D
 
 @export_group("Swimming 6DOF")
+@export var max_swim_speed: float = 4.6
 @export var swim_speed: float = 4.6
 @export var surface_swim_speed: float = 3.8
 @export var vertical_swim_speed: float = 3.5
@@ -81,6 +82,10 @@ func get_depth() -> float:
 	return maxf(0.0, wave_y - (global_position.y + eye_offset))
 
 
+func get_current_swim_speed() -> float:
+	return velocity.length()
+
+
 func _physics_process(delta: float) -> void:
 	if not is_active or ocean == null:
 		return
@@ -125,19 +130,31 @@ func _physics_process(delta: float) -> void:
 		if move_y > 0.0:
 			move_y = 0.0
 
-	var swim_dir: Vector3 = aim_fwd * move_z + aim_right * move_x
-	if swim_dir.length_squared() > 1.0:
-		swim_dir = swim_dir.normalized()
+	var base_speed: float = surface_swim_speed if at_surface else swim_speed
+	var speed_cap: float = minf(surface_swim_speed, max_swim_speed) if at_surface else max_swim_speed
 
-	var horiz_speed: float = surface_swim_speed if at_surface else swim_speed
-	var desired_vel: Vector3 = swim_dir * horiz_speed + Vector3.UP * (move_y * vertical_swim_speed)
-	desired_vel += Vector3(sea_current.x, 0.0, sea_current.y)
+	var input_vel: Vector3 = (
+		aim_fwd * (move_z * base_speed)
+		+ aim_right * (move_x * base_speed)
+		+ Vector3.UP * (move_y * vertical_swim_speed)
+	)
+	var input_len: float = input_vel.length()
+	if input_len > speed_cap and input_len > 0.0001:
+		input_vel = input_vel * (speed_cap / input_len)
+
+	var current_vec := Vector3(sea_current.x, 0.0, sea_current.y)
+	var desired_vel: Vector3 = input_vel + current_vec
 	if tether_cable != null and tether_cable.has_method("filter_diver_desired_velocity"):
 		desired_vel = tether_cable.filter_diver_desired_velocity(desired_vel)
 
 	var has_input: bool = absf(move_z) > 0.01 or absf(move_x) > 0.01 or absf(move_y) > 0.01
 	var blend_rate: float = swim_accel if has_input else water_drag
 	velocity = velocity.lerp(desired_vel, 1.0 - exp(-blend_rate * delta))
+
+	var swim_only_vel: Vector3 = velocity - current_vec
+	var swim_only_len: float = swim_only_vel.length()
+	if swim_only_len > speed_cap and swim_only_len > 0.0001:
+		velocity = swim_only_vel * (speed_cap / swim_only_len) + current_vec
 
 	var trying_to_dive: bool = move_y < -0.01 or (move_z > 0.01 and (-aim_basis.z).y < -0.25)
 	if global_position.y > surface_body_y:

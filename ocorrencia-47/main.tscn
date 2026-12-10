@@ -4,17 +4,25 @@
 [ext_resource type="Script" uid="uid://xdub7gvyrrva" path="res://scripts/ocean.gd" id="2_ocean_script"]
 [ext_resource type="Script" uid="uid://d3lqiqo6djcjl" path="res://scripts/boat.gd" id="3_boat_script"]
 [ext_resource type="Script" uid="uid://b0l108cm0kxvn" path="res://scripts/camera_rig.gd" id="4_camera_script"]
-[ext_resource type="Script" path="res://scripts/main_controller.gd" id="5_main_script"]
-[ext_resource type="Script" path="res://scripts/diver.gd" id="6_diver_script"]
-[ext_resource type="Script" path="res://scripts/water_atmosphere.gd" id="7_water_atmo_script"]
-[ext_resource type="Script" path="res://scripts/tether_cable.gd" id="8_tether_script"]
-[ext_resource type="Script" path="res://scripts/oxygen_system.gd" id="9_oxygen_script"]
-[ext_resource type="Script" path="res://scripts/rescue_target.gd" id="10_target_script"]
-[ext_resource type="Script" path="res://scripts/key_structure_tag.gd" id="11_key_tag_script"]
-[ext_resource type="Script" path="res://scripts/key_structure_system.gd" id="12_key_sys_script"]
-[ext_resource type="Script" path="res://scripts/procedural_seabed.gd" id="13_seabed_script"]
-[ext_resource type="Script" path="res://scripts/cable_cut_manager.gd" id="14_cut_mgr_script"]
-[ext_resource type="Shader" path="res://shaders/agony_vignette.gdshader" id="15_agony_shader"]
+[ext_resource type="Script" uid="uid://evpwyj04ypep" path="res://scripts/main_controller.gd" id="5_main_script"]
+[ext_resource type="Script" uid="uid://dbkgtsj1rg3r8" path="res://scripts/diver.gd" id="6_diver_script"]
+[ext_resource type="PackedScene" uid="uid://fkl58ebikybf" path="res://barco_resgate.glb" id="6_ryguw"]
+[ext_resource type="Script" uid="uid://dr4uk2ofc2xqc" path="res://scripts/water_atmosphere.gd" id="7_water_atmo_script"]
+[ext_resource type="Script" uid="uid://dypdjy70lu1ps" path="res://scripts/tether_cable.gd" id="8_tether_script"]
+[ext_resource type="Script" uid="uid://d13l731f3m4e4" path="res://scripts/oxygen_system.gd" id="9_oxygen_script"]
+[ext_resource type="Script" uid="uid://d2mdc0742awwq" path="res://scripts/rescue_target.gd" id="10_target_script"]
+[ext_resource type="Script" uid="uid://ddrv11ucjgtvi" path="res://scripts/key_structure_tag.gd" id="11_key_tag_script"]
+[ext_resource type="Script" uid="uid://x5ailvcw82ur" path="res://scripts/key_structure_system.gd" id="12_key_sys_script"]
+[ext_resource type="Script" uid="uid://dpcgrwl8xp8no" path="res://scripts/procedural_seabed.gd" id="13_seabed_script"]
+[ext_resource type="Script" uid="uid://btu8pqlkxf6di" path="res://scripts/cable_cut_manager.gd" id="14_cut_mgr_script"]
+[ext_resource type="Shader" uid="uid://c2wbi6px88fja" path="res://shaders/agony_vignette.gdshader" id="15_agony_shader"]
+[ext_resource type="Script" uid="uid://b4sgklqm6xlry" path="res://scripts/bioluminescent_school.gd" id="16_school_script"]
+[ext_resource type="Script" uid="uid://c4huf4yw60n7t" path="res://scripts/predator_traces.gd" id="17_predator_script"]
+[ext_resource type="Script" uid="uid://cj6q7ebuhfgkd" path="res://scripts/weather_system.gd" id="18_weather_script"]
+[ext_resource type="Script" uid="uid://bgiah0pl6fukv" path="res://scripts/debug_panel.gd" id="19_debug_panel_script"]
+[ext_resource type="Shader" uid="uid://4bey4ncebsis" path="res://shaders/speed_lines.gdshader" id="20_speed_lines_shader"]
+[ext_resource type="Script" uid="uid://b46bh8al6xtsd" path="res://scripts/core_boundary.gd" id="21_core_boundary_script"]
+[ext_resource type="Script" uid="uid://b86t6w1ooostf" path="res://scripts/boat_deck_water.gd" id="22_deck_water_script"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.24, 0.48, 0.72, 1)
@@ -31,9 +39,13 @@ background_mode = 2
 sky = SubResource("Sky_env")
 tonemap_mode = 2
 fog_enabled = true
-fog_light_color = Color(0.6, 0.72, 0.8, 1)
-fog_density = 0.009
-fog_sky_affect = 0.5
+fog_mode = 1
+fog_light_color = Color(0.62, 0.75, 0.84, 1)
+fog_density = 0.96
+fog_sky_affect = 0.65
+fog_depth_curve = 1.15
+fog_depth_begin = 32.0
+fog_depth_end = 115.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ocean"]
 render_priority = 0
@@ -44,12 +56,13 @@ shader_parameter/wave_1 = Vector4(0.4472, 0.8944, 0.13, 23)
 shader_parameter/wave_2 = Vector4(-0.6549, 0.7557, 0.1, 16)
 shader_parameter/wave_3 = Vector4(0.8619, -0.507, 0.07, 11)
 shader_parameter/wave_4 = Vector4(-0.3011, -0.9536, 0.05, 8)
-shader_parameter/boat_mask_enabled = true
-shader_parameter/boat_inv_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
-shader_parameter/hull_main_center = Vector3(0, 0.15, 0.2)
-shader_parameter/hull_main_half = Vector3(1.06, 0.58, 2.06)
-shader_parameter/hull_bow_center = Vector3(0, 0.14, -2.25)
-shader_parameter/hull_bow_half = Vector3(0.74, 0.54, 0.52)
+shader_parameter/boat_mask_enabled = false
+shader_parameter/boat_inv_transform = Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+shader_parameter/hull_main_center = Vector3(-0.025, -0.02, 0.36)
+shader_parameter/hull_main_half = Vector3(0.85, 0.48, 2.36)
+shader_parameter/hull_bow_center = Vector3(-0.025, -0.02, -2.29)
+shader_parameter/hull_bow_half = Vector3(0.85, 0.48, 0.29)
+shader_parameter/hull_keel_width_ratio = 0.73
 shader_parameter/deep_color = Color(0.02, 0.11, 0.22, 1)
 shader_parameter/shallow_color = Color(0.06, 0.3, 0.42, 1)
 shader_parameter/crest_color = Color(0.76, 0.89, 0.94, 1)
@@ -60,70 +73,57 @@ size = Vector2(240, 240)
 subdivide_width = 191
 subdivide_depth = 191
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_hull"]
-size = Vector3(2.2, 1.05, 5.05)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_boat_hull"]
+points = PackedVector3Array(-0.2, 0.54, -3.17, 0.16, 0.54, -3.17, -0.21, -0.4, -2.85, 0.16, -0.4, -2.85, -0.56, 0.51, -2.55, 0.53, 0.51, -2.55, -0.95, 0.47, -2.1, 0.9, 0.47, -2.1, -0.82, -0.44, -2.1, 0.78, -0.44, -2.1, -0.95, 0.43, -1.3, 0.9, 0.43, -1.3, -0.82, -0.55, -1.3, 0.78, -0.55, -1.3, -0.95, 0.29, 2.83, 0.9, 0.29, 2.83, -0.82, -0.53, 2.55, 0.78, -0.53, 2.55)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hull_orange"]
-albedo_color = Color(0.86, 0.3, 0.12, 1)
-roughness = 0.55
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_boat_cabin"]
+points = PackedVector3Array(-0.35, 0.28, -2.85, 0.3, 0.28, -2.85, -0.78, 0.22, -2.4, 0.73, 0.22, -2.4, -0.82, 0.16, -0.18, 0.77, 0.16, -0.18, -0.75, 1.42, -2.1, 0.7, 1.42, -2.1, -0.76, 1.42, -0.38, 0.71, 1.42, -0.38)
 
-[sub_resource type="BoxMesh" id="BoxMesh_hull_main"]
-material = SubResource("StandardMaterial3D_hull_orange")
-size = Vector3(2.2, 0.78, 4.2)
+[sub_resource type="BoxShape3D" id="BoxShape3D_boat_siren"]
+size = Vector3(0.5, 0.52, 0.52)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bow_accent"]
-albedo_color = Color(0.95, 0.62, 0.12, 1)
-roughness = 0.5
+[sub_resource type="BoxShape3D" id="BoxShape3D_boat_motor"]
+size = Vector3(1.29, 0.39, 0.36)
 
-[sub_resource type="BoxMesh" id="BoxMesh_hull_bow"]
-material = SubResource("StandardMaterial3D_bow_accent")
-size = Vector3(1.56, 0.86, 1.1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_boat_propeller"]
+size = Vector3(0.45, 0.37, 0.59)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_white_deck"]
-albedo_color = Color(0.92, 0.93, 0.95, 1)
-roughness = 0.6
+[sub_resource type="BoxShape3D" id="BoxShape3D_boat_winch"]
+size = Vector3(0.72, 0.68, 0.74)
 
-[sub_resource type="BoxMesh" id="BoxMesh_deck"]
-material = SubResource("StandardMaterial3D_white_deck")
-size = Vector3(1.88, 0.12, 3.84)
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_wake_bubbles"]
+emission_shape = 3
+emission_box_extents = Vector3(0.45, 0.15, 0.25)
+direction = Vector3(0, 0.35, 1)
+spread = 35.0
+initial_velocity_min = 0.4
+initial_velocity_max = 1.2
+gravity = Vector3(0, 0.25, 0)
+scale_min = 0.7
+scale_max = 1.5
 
-[sub_resource type="BoxMesh" id="BoxMesh_gunwale_side"]
-material = SubResource("StandardMaterial3D_hull_orange")
-size = Vector3(0.16, 0.32, 4.16)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wake_bubbles"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.82, 0.96, 1, 0.65)
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
 
-[sub_resource type="BoxMesh" id="BoxMesh_gunwale_stern"]
-material = SubResource("StandardMaterial3D_hull_orange")
-size = Vector3(1.88, 0.28, 0.18)
+[sub_resource type="QuadMesh" id="QuadMesh_wake_bubbles"]
+material = SubResource("StandardMaterial3D_wake_bubbles")
+size = Vector2(0.14, 0.14)
 
-[sub_resource type="BoxMesh" id="BoxMesh_gunwale_bow"]
-material = SubResource("StandardMaterial3D_bow_accent")
-size = Vector3(1.88, 0.34, 0.22)
+[sub_resource type="BoxShape3D" id="BoxShape3D_hull_up"]
+size = Vector3(0.453, 0.3, 0.805)
 
-[sub_resource type="BoxMesh" id="BoxMesh_console"]
-material = SubResource("StandardMaterial3D_white_deck")
-size = Vector3(1.05, 0.92, 0.82)
+[sub_resource type="BoxShape3D" id="BoxShape3D_hull_down"]
+size = Vector3(0.692, 0.3, 1.725)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_windshield"]
-albedo_color = Color(0.12, 0.2, 0.26, 1)
-metallic = 0.2
-roughness = 0.2
-
-[sub_resource type="BoxMesh" id="BoxMesh_windshield"]
-material = SubResource("StandardMaterial3D_windshield")
-size = Vector3(0.98, 0.38, 0.12)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_motor"]
-albedo_color = Color(0.18, 0.19, 0.22, 1)
-metallic = 0.4
-roughness = 0.45
-
-[sub_resource type="BoxMesh" id="BoxMesh_motor"]
-material = SubResource("StandardMaterial3D_motor")
-size = Vector3(0.45, 0.78, 0.52)
-
-[sub_resource type="BoxMesh" id="BoxMesh_ladder"]
-material = SubResource("StandardMaterial3D_bow_accent")
-size = Vector3(0.1, 1.05, 0.55)
+[sub_resource type="BoxShape3D" id="BoxShape3D_change_vision"]
+size = Vector3(1.15, 0.85, 0.55)
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_diver"]
 radius = 0.35
@@ -138,9 +138,18 @@ material = SubResource("StandardMaterial3D_diver_suit")
 radius = 0.32
 height = 1.6
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_windshield"]
+albedo_color = Color(0.12, 0.2, 0.26, 1)
+metallic = 0.2
+roughness = 0.2
+
 [sub_resource type="BoxMesh" id="BoxMesh_diver_visor"]
 material = SubResource("StandardMaterial3D_windshield")
 size = Vector3(0.36, 0.16, 0.18)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bow_accent"]
+albedo_color = Color(0.95, 0.62, 0.12, 1)
+roughness = 0.5
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_diver_tank"]
 material = SubResource("StandardMaterial3D_bow_accent")
@@ -221,41 +230,11 @@ material = SubResource("StandardMaterial3D_buoy_light")
 radius = 0.28
 height = 0.56
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mast_beacon"]
-albedo_color = Color(1, 0.42, 0.16, 1)
-emission_enabled = true
-emission = Color(1, 0.42, 0.16, 1)
-emission_energy_multiplier = 1.0
-
-[sub_resource type="SphereMesh" id="SphereMesh_mast_beacon"]
-material = SubResource("StandardMaterial3D_mast_beacon")
-radius = 0.18
-height = 0.36
-
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_wake_bubbles"]
-emission_shape = 3
-emission_box_extents = Vector3(0.45, 0.15, 0.25)
-direction = Vector3(0, 0.35, 1)
-spread = 35.0
-initial_velocity_min = 0.4
-initial_velocity_max = 1.2
-gravity = Vector3(0, 0.25, 0)
-scale_min = 0.7
-scale_max = 1.5
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wake_bubbles"]
-transparency = 1
-shading_mode = 0
-albedo_color = Color(0.82, 0.96, 1, 0.65)
-billboard_mode = 3
-billboard_keep_scale = true
-particles_anim_h_frames = 1
-particles_anim_v_frames = 1
-particles_anim_loop = false
-
-[sub_resource type="QuadMesh" id="QuadMesh_wake_bubbles"]
-material = SubResource("StandardMaterial3D_wake_bubbles")
-size = Vector2(0.14, 0.14)
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_speed_lines"]
+shader = ExtResource("20_speed_lines_shader")
+shader_parameter/intensity = 0.0
+shader_parameter/time_sec = 0.0
+shader_parameter/safe_center_radius = 0.42
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_agony_vignette"]
 shader = ExtResource("15_agony_shader")
@@ -263,7 +242,7 @@ shader_parameter/intensity = 0.0
 shader_parameter/pulse = 0.0
 shader_parameter/safe_center_radius = 0.34
 
-[node name="Main" type="Node3D" unique_id=1570225707 node_paths=PackedStringArray("boat", "diver", "ocean", "camera_controller", "tether_cable", "cable_cut_manager", "oxygen_system", "rescue_target", "seabed", "water_entry_point", "boarding_point", "interaction_hint", "oxygen_bar", "oxygen_label", "compass_label", "objective_label", "biome_indicator", "alert_label", "status_banner", "agony_vignette", "agony_audio")]
+[node name="Main" type="Node3D" unique_id=1570225707 node_paths=PackedStringArray("boat", "diver", "ocean", "camera_controller", "tether_cable", "cable_cut_manager", "predator_traces", "bioluminescent_school", "weather_system", "core_boundary", "oxygen_system", "rescue_target", "seabed", "water_entry_point", "boarding_point", "change_vision_area", "interaction_hint", "oxygen_bar", "oxygen_label", "compass_label", "objective_label", "biome_indicator", "alert_label", "status_banner", "agony_vignette", "agony_audio")]
 script = ExtResource("5_main_script")
 boat = NodePath("Boat")
 diver = NodePath("Diver")
@@ -271,11 +250,16 @@ ocean = NodePath("Ocean")
 camera_controller = NodePath("CameraRig")
 tether_cable = NodePath("TetherCable")
 cable_cut_manager = NodePath("CableCutManager")
+predator_traces = NodePath("PredatorTraces")
+bioluminescent_school = NodePath("BioluminescentSchool")
+weather_system = NodePath("WeatherSystem")
+core_boundary = NodePath("CoreBoundary")
 oxygen_system = NodePath("OxygenSystem")
 rescue_target = NodePath("RescueTarget")
 seabed = NodePath("Seabed")
 water_entry_point = NodePath("Boat/WaterEntryPoint")
 boarding_point = NodePath("Boat/BoardingPoint")
+change_vision_area = NodePath("Boat/change_vision")
 interaction_hint = NodePath("OverlayLayer/InteractionHint")
 oxygen_bar = NodePath("OverlayLayer/OxygenPanel/OxygenBar")
 oxygen_label = NodePath("OverlayLayer/OxygenPanel/OxygenLabel")
@@ -300,13 +284,14 @@ category = 4
 environment = SubResource("Environment_main")
 
 [node name="Ocean" type="MeshInstance3D" parent="." unique_id=828964773 node_paths=PackedStringArray("follow_target", "boat_mask_target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00072431564, 0.010518074, 0.0060817003)
 extra_cull_margin = 4.0
 mesh = SubResource("PlaneMesh_ocean")
 script = ExtResource("2_ocean_script")
 follow_target = NodePath("../Boat")
 boat_mask_target = NodePath("../Boat")
 
-[node name="Boat" type="RigidBody3D" parent="." unique_id=1103899948 node_paths=PackedStringArray("ocean", "seabed")]
+[node name="Boat" type="RigidBody3D" parent="." unique_id=1103899948 node_paths=PackedStringArray("ocean", "seabed", "core_boundary")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
 mass = 800.0
 center_of_mass_mode = 1
@@ -316,52 +301,43 @@ angular_damp = 0.25
 script = ExtResource("3_boat_script")
 ocean = NodePath("../Ocean")
 seabed = NodePath("../Seabed")
+core_boundary = NodePath("../CoreBoundary")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Boat" unique_id=1731573436]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, -0.2)
-shape = SubResource("BoxShape3D_hull")
+[node name="HullCollision" type="CollisionShape3D" parent="Boat" unique_id=1731573436]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.9528961, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_boat_hull")
 
-[node name="HullMain" type="MeshInstance3D" parent="Boat" unique_id=1124245384]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, 0.2)
-mesh = SubResource("BoxMesh_hull_main")
+[node name="CabinCollision" type="CollisionShape3D" parent="Boat" unique_id=2083830840]
+shape = SubResource("ConvexPolygonShape3D_boat_cabin")
 
-[node name="HullBow" type="MeshInstance3D" parent="Boat" unique_id=424702471]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -2.25)
-mesh = SubResource("BoxMesh_hull_bow")
+[node name="SirenCollision" type="CollisionShape3D" parent="Boat" unique_id=2083830841]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 1.64, -1.26)
+shape = SubResource("BoxShape3D_boat_siren")
 
-[node name="Deck" type="MeshInstance3D" parent="Boat" unique_id=837415072]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0.2)
-mesh = SubResource("BoxMesh_deck")
+[node name="MotorCollision" type="CollisionShape3D" parent="Boat" unique_id=2083830842]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.025, -0.095, 2.73)
+shape = SubResource("BoxShape3D_boat_motor")
 
-[node name="GunwaleLeft" type="MeshInstance3D" parent="Boat" unique_id=1412203101]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.02, 0.48, 0.2)
-mesh = SubResource("BoxMesh_gunwale_side")
+[node name="PropellerCollision" type="CollisionShape3D" parent="Boat" unique_id=2083830843]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, -0.385, 3.145)
+shape = SubResource("BoxShape3D_boat_propeller")
 
-[node name="GunwaleRight" type="MeshInstance3D" parent="Boat" unique_id=1412203102]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.02, 0.48, 0.2)
-mesh = SubResource("BoxMesh_gunwale_side")
+[node name="WinchCollision" type="CollisionShape3D" parent="Boat" unique_id=2083830844]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.55, 2.33)
+shape = SubResource("BoxShape3D_boat_winch")
 
-[node name="GunwaleStern" type="MeshInstance3D" parent="Boat" unique_id=1412203103]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 2.21)
-mesh = SubResource("BoxMesh_gunwale_stern")
+[node name="Hull_up" type="CollisionShape3D" parent="Boat" unique_id=1920434392]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62418795, 0.35009766, 2.2106254)
+shape = SubResource("BoxShape3D_hull_up")
 
-[node name="GunwaleBow" type="MeshInstance3D" parent="Boat" unique_id=1412203104]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.49, -1.79)
-mesh = SubResource("BoxMesh_gunwale_bow")
-
-[node name="Console" type="MeshInstance3D" parent="Boat" unique_id=1698208203]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0.35)
-mesh = SubResource("BoxMesh_console")
-
-[node name="Windshield" type="MeshInstance3D" parent="Boat" unique_id=540040908]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0.02)
-mesh = SubResource("BoxMesh_windshield")
-
-[node name="Motor" type="MeshInstance3D" parent="Boat" unique_id=533013004]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 2.54)
-mesh = SubResource("BoxMesh_motor")
+[node name="Hull_down" type="CollisionShape3D" parent="Boat" unique_id=290771243]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0814006, -0.43064156, 2.2106254)
+shape = SubResource("BoxShape3D_hull_down")
 
 [node name="BuoyancyPoints" type="Node3D" parent="Boat" unique_id=1839572893]
+
+[node name="barco_resgate" parent="Boat/BuoyancyPoints" unique_id=847836865 instance=ExtResource("6_ryguw")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0, 0)
 
 [node name="BowTip" type="Marker3D" parent="Boat/BuoyancyPoints" unique_id=1775851600]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.34, -2.55)
@@ -388,11 +364,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.92, -0.34, 2.1)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.92, -0.34, 2.1)
 
 [node name="FirstPersonAnchor" type="Marker3D" parent="Boat" unique_id=1948102755]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0.95)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26, 0.94, -1.15)
 
-[node name="BoardingLadder" type="MeshInstance3D" parent="Boat" unique_id=1948102760]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.16, 0.05, 0.8)
-mesh = SubResource("BoxMesh_ladder")
+[node name="change_vision" type="Area3D" parent="Boat" unique_id=2010908358]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.055561066, 0.74677664, -0.27104062)
+collision_layer = 0
+collision_mask = 1
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boat/change_vision" unique_id=2010908359]
+shape = SubResource("BoxShape3D_change_vision")
 
 [node name="WaterEntryPoint" type="Marker3D" parent="Boat" unique_id=1948102761]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 0, 0.8)
@@ -402,10 +383,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.2, 0.8)
 
 [node name="TetherAnchor" type="Marker3D" parent="Boat" unique_id=1948102763]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, 0.68, 0.8)
-
-[node name="MastBeacon" type="MeshInstance3D" parent="Boat" unique_id=1948102764]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.92, 0.35)
-mesh = SubResource("SphereMesh_mast_beacon")
 
 [node name="EmergencyLight" type="OmniLight3D" parent="Boat" unique_id=1948102765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0.35)
@@ -422,10 +399,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 2.75)
 emitting = false
 amount = 90
 lifetime = 2.6
-local_coords = false
 visibility_aabb = AABB(-10, -6, -10, 20, 12, 20)
 process_material = SubResource("ParticleProcessMaterial_wake_bubbles")
 draw_pass_1 = SubResource("QuadMesh_wake_bubbles")
+
+[node name="DeckWaterSystem" type="Node3D" parent="Boat" unique_id=1948102770 node_paths=PackedStringArray("boat", "ocean", "water_atmosphere")]
+script = ExtResource("22_deck_water_script")
+boat = NodePath("..")
+ocean = NodePath("../../Ocean")
+water_atmosphere = NodePath("../../WaterAtmosphere")
 
 [node name="Diver" type="CharacterBody3D" parent="." unique_id=1948102800 node_paths=PackedStringArray("ocean", "camera_controller", "tether_cable")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 0, 0.8)
@@ -464,12 +446,14 @@ boat = NodePath("../Boat")
 boat_anchor = NodePath("../Boat/TetherAnchor")
 diver_anchor = NodePath("../Diver/TetherAttachPoint")
 
-[node name="CameraRig" type="Node3D" parent="." unique_id=693937617 node_paths=PackedStringArray("boat_target", "ocean", "first_person_anchor")]
+[node name="CameraRig" type="Node3D" parent="." unique_id=693937617 node_paths=PackedStringArray("boat_target", "ocean", "first_person_anchor", "boat_first_person_anchor", "speed_fx_rect")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.3, 11.5)
 script = ExtResource("4_camera_script")
 boat_target = NodePath("../Boat")
 ocean = NodePath("../Ocean")
 first_person_anchor = NodePath("../Boat/FirstPersonAnchor")
+boat_first_person_anchor = NodePath("../Boat/FirstPersonAnchor")
+speed_fx_rect = NodePath("../OverlayLayer/SpeedLinesOverlay")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=2083830659]
 current = true
@@ -494,6 +478,20 @@ sun_light = NodePath("../DirectionalLight3D")
 marine_snow = NodePath("../CameraRig/MarineSnow")
 underwater_tint_rect = NodePath("../OverlayLayer/UnderwaterTint")
 
+[node name="WeatherSystem" type="Node3D" parent="." unique_id=2083830820 node_paths=PackedStringArray("water_atmosphere", "camera_controller", "sun_light", "ocean")]
+script = ExtResource("18_weather_script")
+water_atmosphere = NodePath("../WaterAtmosphere")
+camera_controller = NodePath("../CameraRig")
+sun_light = NodePath("../DirectionalLight3D")
+ocean = NodePath("../Ocean")
+
+[node name="CloudLayer" type="MultiMeshInstance3D" parent="WeatherSystem" unique_id=2083830821]
+
+[node name="RainParticles" type="GPUParticles3D" parent="WeatherSystem" unique_id=2083830822]
+emitting = false
+
+[node name="RainAudio" type="AudioStreamPlayer" parent="WeatherSystem" unique_id=2083830823]
+
 [node name="Seabed" type="StaticBody3D" parent="." unique_id=2083830700 node_paths=PackedStringArray("rescue_target")]
 script = ExtResource("13_seabed_script")
 rescue_target = NodePath("../RescueTarget")
@@ -501,6 +499,12 @@ rescue_target = NodePath("../RescueTarget")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Seabed" unique_id=2083830701]
 
 [node name="SeabedMesh" type="MeshInstance3D" parent="Seabed" unique_id=2083830702]
+
+[node name="CoreBoundary" type="StaticBody3D" parent="." unique_id=2083830830 node_paths=PackedStringArray("seabed", "boat", "diver")]
+script = ExtResource("21_core_boundary_script")
+seabed = NodePath("../Seabed")
+boat = NodePath("../Boat")
+diver = NodePath("../Diver")
 
 [node name="RescueTarget" type="Node3D" parent="." unique_id=2083830710]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, -15.1, 2)
@@ -544,12 +548,10 @@ omni_range = 16.0
 
 [node name="KeyStructureTag" type="Node" parent="LocatorBuoy" unique_id=2083830755]
 script = ExtResource("11_key_tag_script")
-category = 1
 
 [node name="KeyStructureSystem" type="Node" parent="." unique_id=2083830760 node_paths=PackedStringArray("camera_controller")]
 script = ExtResource("12_key_sys_script")
 camera_controller = NodePath("../CameraRig")
-include_mission_target_as_key_structure = false
 
 [node name="OxygenSystem" type="Node" parent="." unique_id=2083830720 node_paths=PackedStringArray("diver", "tether_cable")]
 script = ExtResource("9_oxygen_script")
@@ -566,6 +568,51 @@ diver = NodePath("../Diver")
 tether_cable = NodePath("../TetherCable")
 tell_audio = NodePath("../TellAudio")
 
+[node name="BioluminescentSchool" type="Node3D" parent="." unique_id=2083830800 node_paths=PackedStringArray("diver", "ocean", "seabed")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, -6.5, -4.5)
+script = ExtResource("16_school_script")
+diver = NodePath("../Diver")
+ocean = NodePath("../Ocean")
+seabed = NodePath("../Seabed")
+
+[node name="FishMultiMesh" type="MultiMeshInstance3D" parent="BioluminescentSchool" unique_id=2083830801]
+
+[node name="SchoolGlowLight" type="OmniLight3D" parent="BioluminescentSchool" unique_id=2083830802]
+light_color = Color(0.28, 0.95, 0.9, 1)
+light_energy = 2.6
+omni_range = 12.0
+
+[node name="SchoolAudio" type="AudioStreamPlayer3D" parent="BioluminescentSchool" unique_id=2083830803]
+max_distance = 45.0
+
+[node name="PredatorTraces" type="Node3D" parent="." unique_id=2083830804 node_paths=PackedStringArray("diver", "boat", "camera_controller", "bioluminescent_school", "cable_cut_manager", "seabed")]
+script = ExtResource("17_predator_script")
+diver = NodePath("../Diver")
+boat = NodePath("../Boat")
+camera_controller = NodePath("../CameraRig")
+bioluminescent_school = NodePath("../BioluminescentSchool")
+cable_cut_manager = NodePath("../CableCutManager")
+seabed = NodePath("../Seabed")
+
+[node name="ShadowVeil" type="MeshInstance3D" parent="PredatorTraces" unique_id=2083830805]
+visible = false
+
+[node name="DeepLightRoot" type="Node3D" parent="PredatorTraces" unique_id=2083830806]
+visible = false
+
+[node name="DeepLightMesh" type="MeshInstance3D" parent="PredatorTraces/DeepLightRoot" unique_id=2083830807]
+
+[node name="DeepOmniLight" type="OmniLight3D" parent="PredatorTraces/DeepLightRoot" unique_id=2083830808]
+light_color = Color(0.32, 0.72, 0.95, 1)
+light_energy = 0.0
+omni_range = 26.0
+
+[node name="PredatorAudio" type="AudioStreamPlayer3D" parent="PredatorTraces" unique_id=2083830809]
+max_distance = 130.0
+
+[node name="BoatBumpAudio" type="AudioStreamPlayer3D" parent="PredatorTraces" unique_id=2083830810]
+max_distance = 90.0
+
 [node name="OverlayLayer" type="CanvasLayer" parent="." unique_id=2083830680]
 
 [node name="UnderwaterTint" type="ColorRect" parent="OverlayLayer" unique_id=2083830681]
@@ -576,6 +623,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(0.03, 0.24, 0.32, 0)
+
+[node name="SpeedLinesOverlay" type="ColorRect" parent="OverlayLayer" unique_id=2083830831]
+visible = false
+material = SubResource("ShaderMaterial_speed_lines")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="AgonyVignette" type="ColorRect" parent="OverlayLayer" unique_id=2083830780]
 visible = false
@@ -596,7 +653,6 @@ mouse_filter = 2
 
 [node name="OxygenLabel" type="Label" parent="OverlayLayer/OxygenPanel" unique_id=2083830731]
 layout_mode = 2
-mouse_filter = 2
 text = "O2: 100%"
 
 [node name="OxygenBar" type="ProgressBar" parent="OverlayLayer/OxygenPanel" unique_id=2083830732]
@@ -615,7 +671,6 @@ offset_top = 8.0
 offset_right = 160.0
 offset_bottom = 32.0
 grow_horizontal = 2
-mouse_filter = 2
 text = "Bússola: N (000°)"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -629,7 +684,6 @@ offset_top = 36.0
 offset_right = 260.0
 offset_bottom = 64.0
 grow_horizontal = 2
-mouse_filter = 2
 text = "Objetivo: Colete o alvo no fundo"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -644,7 +698,6 @@ offset_top = 16.0
 offset_right = -18.0
 offset_bottom = 96.0
 grow_horizontal = 0
-mouse_filter = 2
 text = "Bioma: Águas Rasas (0–15 m)"
 horizontal_alignment = 2
 
@@ -661,7 +714,6 @@ offset_right = 320.0
 offset_bottom = -62.0
 grow_horizontal = 2
 grow_vertical = 0
-mouse_filter = 2
 theme_override_font_sizes/font_size = 18
 text = "ALERTA"
 horizontal_alignment = 1
@@ -679,7 +731,6 @@ offset_right = 160.0
 offset_bottom = -22.0
 grow_horizontal = 2
 grow_vertical = 0
-mouse_filter = 2
 text = "[E] Entrar na água"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -697,8 +748,13 @@ offset_right = 280.0
 offset_bottom = 48.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
 theme_override_font_sizes/font_size = 26
 text = "STATUS"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DebugLayer" type="CanvasLayer" parent="." unique_id=2083830824 node_paths=PackedStringArray("weather_system", "camera_controller")]
+layer = 2
+script = ExtResource("19_debug_panel_script")
+weather_system = NodePath("../WeatherSystem")
+camera_controller = NodePath("../CameraRig")

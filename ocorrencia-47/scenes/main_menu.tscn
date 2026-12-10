@@ -70,7 +70,7 @@ text = "Configurações"
 
 [node name="SettingsPanel" type="PanelContainer" parent="CenterContainer"]
 visible = false
-custom_minimum_size = Vector2(560, 560)
+custom_minimum_size = Vector2(580, 620)
 layout_mode = 2
 
 [node name="SettingsMargin" type="MarginContainer" parent="CenterContainer/SettingsPanel"]
@@ -141,22 +141,31 @@ text = "Restaurar Padrão"
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="DebugStatusLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
 modulate = Color(1, 0.82, 0.36, 1)
 layout_mode = 2
 text = "MODO DEBUG ATIVO"
 
-[node name="RopeLengthLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="DebugScroll" type="ScrollContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="DebugContent" type="VBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="RopeLengthLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 text = "Tamanho máximo da corda: 24.0 m"
 
-[node name="RopeLengthRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="RopeLengthRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RopeLengthSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow"]
+[node name="RopeLengthSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/RopeLengthRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -164,7 +173,7 @@ min_value = 8.0
 max_value = 150.0
 value = 24.0
 
-[node name="RopeLengthSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow"]
+[node name="RopeLengthSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/RopeLengthRow"]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 min_value = 8.0
@@ -172,18 +181,18 @@ max_value = 150.0
 value = 24.0
 suffix = "m"
 
-[node name="OxygenSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="OxygenSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 
-[node name="OxygenDebugLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="OxygenDebugLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 text = "Oxigênio máximo (O2): 100"
 
-[node name="OxygenDebugRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="OxygenDebugRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="OxygenSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+[node name="OxygenSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -192,7 +201,7 @@ max_value = 500.0
 step = 10.0
 value = 100.0
 
-[node name="OxygenSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+[node name="OxygenSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow"]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 min_value = 50.0
@@ -200,47 +209,117 @@ max_value = 500.0
 step = 10.0
 value = 100.0
 
-[node name="AddOxygenButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow"]
+[node name="AddOxygenButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow"]
 custom_minimum_size = Vector2(88, 32)
 layout_mode = 2
 text = "+50 O2"
 
-[node name="CutSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="CutSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 
-[node name="ForceCutCheck" type="CheckButton" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="ForceCutCheck" type="CheckButton" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 text = "Forçar corte do cabo ao mergulhar (ou F7 em jogo)"
 
-[node name="DebugSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="PredatorSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 
-[node name="SeedLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
-layout_mode = 2
-text = "Seed do terreno submerso:"
-
-[node name="SeedRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="MissionRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="SeedSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+[node name="MissionLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/MissionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Missão simulada (Predador >= 3):"
+
+[node name="MissionSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/MissionRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 10.0
+value = 1.0
+
+[node name="PredatorDebugCheck" type="CheckButton" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+text = "Simular rastros do predador (F8: rastro | F9: cardume)"
+
+[node name="WeatherSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+
+[node name="WeatherRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="WeatherLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/WeatherRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Clima (F3: painel | F6: trocar):"
+
+[node name="WeatherOption" type="OptionButton" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/WeatherRow"]
+custom_minimum_size = Vector2(140, 32)
+layout_mode = 2
+
+[node name="CycleWeatherButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/WeatherRow"]
+custom_minimum_size = Vector2(88, 32)
+layout_mode = 2
+text = "Trocar"
+
+[node name="FogLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+text = "Névoa / Distância de visão: 115 m (-/+ em jogo)"
+
+[node name="FogRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FogSlider" type="HSlider" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/FogRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 50.0
+max_value = 240.0
+step = 5.0
+value = 115.0
+
+[node name="FogSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/FogRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+min_value = 50.0
+max_value = 240.0
+step = 5.0
+value = 115.0
+suffix = "m"
+
+[node name="DebugSeparator" type="HSeparator" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+
+[node name="SeedLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+text = "Seed do terreno submerso:"
+
+[node name="SeedRow" type="HBoxContainer" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SeedSpinBox" type="SpinBox" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 0.0
 max_value = 999999.0
 value = 4701.0
 
-[node name="RandomSeedButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+[node name="RandomSeedButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow"]
 custom_minimum_size = Vector2(104, 32)
 layout_mode = 2
 text = "Nova Seed"
 
-[node name="RegenerateTerrainButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow"]
+[node name="RegenerateTerrainButton" type="Button" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow"]
 custom_minimum_size = Vector2(104, 32)
 layout_mode = 2
 text = "Regenerar"
 
-[node name="BiomePreviewLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection"]
+[node name="BiomePreviewLabel" type="Label" parent="CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent"]
 modulate = Color(0.75, 0.88, 0.96, 1)
 layout_mode = 2
 text = "Biomas (100%): Rasas --% | Oceânicas --% | Abissais --%"

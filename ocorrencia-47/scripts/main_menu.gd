@@ -21,18 +21,25 @@ const KONAMI_SEQUENCE: Array[Key] = [
 
 @onready var _debug_section: Control = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection
 @onready var _debug_status_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugStatusLabel
-@onready var _rope_length_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthLabel
-@onready var _rope_length_slider: HSlider = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow/RopeLengthSlider
-@onready var _rope_length_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/RopeLengthRow/RopeLengthSpinBox
-@onready var _oxygen_debug_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugLabel
-@onready var _oxygen_slider: HSlider = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow/OxygenSlider
-@onready var _oxygen_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow/OxygenSpinBox
-@onready var _add_oxygen_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/OxygenDebugRow/AddOxygenButton
-@onready var _force_cut_check: CheckButton = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/ForceCutCheck
-@onready var _seed_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow/SeedSpinBox
-@onready var _random_seed_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow/RandomSeedButton
-@onready var _regenerate_terrain_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/SeedRow/RegenerateTerrainButton
-@onready var _biome_preview_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/BiomePreviewLabel
+@onready var _rope_length_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/RopeLengthLabel
+@onready var _rope_length_slider: HSlider = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/RopeLengthRow/RopeLengthSlider
+@onready var _rope_length_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/RopeLengthRow/RopeLengthSpinBox
+@onready var _oxygen_debug_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugLabel
+@onready var _oxygen_slider: HSlider = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow/OxygenSlider
+@onready var _oxygen_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow/OxygenSpinBox
+@onready var _add_oxygen_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/OxygenDebugRow/AddOxygenButton
+@onready var _force_cut_check: CheckButton = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/ForceCutCheck
+@onready var _mission_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/MissionRow/MissionSpinBox
+@onready var _predator_debug_check: CheckButton = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/PredatorDebugCheck
+@onready var _weather_option: OptionButton = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/WeatherRow/WeatherOption
+@onready var _cycle_weather_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/WeatherRow/CycleWeatherButton
+@onready var _fog_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/FogLabel
+@onready var _fog_slider: HSlider = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/FogRow/FogSlider
+@onready var _fog_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/FogRow/FogSpinBox
+@onready var _seed_spinbox: SpinBox = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow/SeedSpinBox
+@onready var _random_seed_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow/RandomSeedButton
+@onready var _regenerate_terrain_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/SeedRow/RegenerateTerrainButton
+@onready var _biome_preview_label: Label = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugScroll/DebugContent/BiomePreviewLabel
 @onready var _reset_debug_button: Button = $CenterContainer/SettingsPanel/SettingsMargin/SettingsVBox/SectionContainer/DebugSection/DebugFooter/ResetDebugButton
 
 var _settings: Node
@@ -258,6 +265,53 @@ func _setup_debug_controls() -> void:
 	_force_cut_check.set_pressed_no_signal(force_cut)
 	_force_cut_check.toggled.connect(_on_force_cut_toggled)
 
+	var mission_min: int = 1
+	var mission_max: int = 10
+	var current_mission: int = 1
+	if _settings != null:
+		mission_min = int(_settings.MIN_MISSION_NUMBER)
+		mission_max = int(_settings.MAX_MISSION_NUMBER)
+		if _settings.has_method("get_mission_number"):
+			current_mission = int(_settings.get_mission_number())
+	_mission_spinbox.min_value = mission_min
+	_mission_spinbox.max_value = mission_max
+	_mission_spinbox.step = 1.0
+	_mission_spinbox.set_value_no_signal(float(current_mission))
+	_mission_spinbox.value_changed.connect(_on_mission_changed)
+
+	var predator_dbg: bool = _settings != null and _settings.has_method("get_predator_debug_enabled") and _settings.get_predator_debug_enabled() == true
+	_predator_debug_check.set_pressed_no_signal(predator_dbg)
+	_predator_debug_check.toggled.connect(_on_predator_debug_toggled)
+
+	_weather_option.clear()
+	_weather_option.add_item("Dia", 0)
+	_weather_option.add_item("Noite", 1)
+	_weather_option.add_item("Chuva", 2)
+	var current_weather: int = 0
+	if _settings != null and _settings.has_method("get_weather_mode"):
+		current_weather = int(_settings.get_weather_mode())
+	_weather_option.select(clampi(current_weather, 0, 2))
+	_weather_option.item_selected.connect(_on_weather_selected)
+	_cycle_weather_button.pressed.connect(_on_cycle_weather_pressed)
+
+	var fog_min: float = 50.0
+	var fog_max: float = 240.0
+	var current_fog: float = 115.0
+	if _settings != null:
+		fog_min = float(_settings.MIN_FOG_DISTANCE)
+		fog_max = float(_settings.MAX_FOG_DISTANCE)
+		if _settings.has_method("get_fog_distance"):
+			current_fog = float(_settings.get_fog_distance())
+	_fog_slider.min_value = fog_min
+	_fog_slider.max_value = fog_max
+	_fog_slider.step = 5.0
+	_fog_spinbox.min_value = fog_min
+	_fog_spinbox.max_value = fog_max
+	_fog_spinbox.step = 5.0
+	_fog_slider.value_changed.connect(_on_fog_distance_changed)
+	_fog_spinbox.value_changed.connect(_on_fog_distance_changed)
+	_sync_fog_ui(current_fog)
+
 	var seed_min: int = 0
 	var seed_max: int = 999999
 	var current_seed: int = 4701
@@ -330,6 +384,14 @@ func _on_reset_debug_pressed() -> void:
 			_sync_oxygen_ui(float(_settings.get_max_oxygen()))
 		if _settings.has_method("get_force_cut_on_dive"):
 			_force_cut_check.set_pressed_no_signal(_settings.get_force_cut_on_dive() == true)
+		if _settings.has_method("get_mission_number"):
+			_mission_spinbox.set_value_no_signal(float(_settings.get_mission_number()))
+		if _settings.has_method("get_predator_debug_enabled"):
+			_predator_debug_check.set_pressed_no_signal(_settings.get_predator_debug_enabled() == true)
+		if _settings.has_method("get_weather_mode"):
+			_weather_option.select(clampi(int(_settings.get_weather_mode()), 0, 2))
+		if _settings.has_method("get_fog_distance"):
+			_sync_fog_ui(float(_settings.get_fog_distance()))
 		if _settings.has_method("get_terrain_seed"):
 			_sync_seed_ui(int(_settings.get_terrain_seed()))
 		_debug_status_label.text = "MODO DEBUG ATIVO — Padrões restaurados."
@@ -339,6 +401,53 @@ func _on_force_cut_toggled(toggled_on: bool) -> void:
 	if _settings != null and _settings.has_method("set_force_cut_on_dive"):
 		_settings.set_force_cut_on_dive(toggled_on)
 	_debug_status_label.text = "Corte forçado ao mergulhar: %s" % ("LIGADO" if toggled_on else "DESLIGADO")
+
+
+func _on_mission_changed(new_value: float) -> void:
+	var mission_num: int = int(roundf(new_value))
+	if _settings != null and _settings.has_method("set_mission_number"):
+		_settings.set_mission_number(mission_num)
+	var predator_on: bool = mission_num >= 3 or (_settings != null and _settings.has_method("get_predator_debug_enabled") and _settings.get_predator_debug_enabled() == true)
+	_debug_status_label.text = "Missão %d selecionada (%s)." % [
+		mission_num,
+		"Rastros do predador ativos" if predator_on else "Sem rastros automáticos (< Missão 3)",
+	]
+
+
+func _on_predator_debug_toggled(toggled_on: bool) -> void:
+	if _settings != null and _settings.has_method("set_predator_debug_enabled"):
+		_settings.set_predator_debug_enabled(toggled_on)
+	_debug_status_label.text = "Simulação de rastros do predador: %s (F8: rastro | F9: cardume)" % ("LIGADA" if toggled_on else "DESLIGADA")
+
+
+func _on_weather_selected(index: int) -> void:
+	if _settings != null and _settings.has_method("set_weather_mode"):
+		_settings.set_weather_mode(index)
+	var label: String = _weather_option.get_item_text(index)
+	_debug_status_label.text = "Clima inicial: %s (F3: painel | F6: trocar em jogo)." % label
+
+
+func _on_cycle_weather_pressed() -> void:
+	var next_mode: int = 0
+	if _settings != null and _settings.has_method("cycle_weather_mode"):
+		next_mode = int(_settings.cycle_weather_mode())
+	_weather_option.select(clampi(next_mode, 0, 2))
+	var label: String = _weather_option.get_item_text(clampi(next_mode, 0, 2))
+	_debug_status_label.text = "Clima alternado para: %s (F3: painel | F6: trocar em jogo)." % label
+
+
+func _on_fog_distance_changed(new_value: float) -> void:
+	if _settings != null and _settings.has_method("set_fog_distance"):
+		_settings.set_fog_distance(new_value)
+		_sync_fog_ui(float(_settings.get_fog_distance()))
+	else:
+		_sync_fog_ui(new_value)
+
+
+func _sync_fog_ui(dist_val: float) -> void:
+	_fog_slider.set_value_no_signal(dist_val)
+	_fog_spinbox.set_value_no_signal(dist_val)
+	_fog_label.text = "Névoa / Distância de visão: %d m (-/+ em jogo)" % int(roundf(dist_val))
 
 
 func _on_oxygen_changed(new_value: float) -> void:

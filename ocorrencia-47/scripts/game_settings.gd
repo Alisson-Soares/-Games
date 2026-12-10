@@ -19,6 +19,17 @@ const DEBUG_OXYGEN_STEP: float = 50.0
 const DEFAULT_TERRAIN_SEED: int = 4701
 const MIN_TERRAIN_SEED: int = 0
 const MAX_TERRAIN_SEED: int = 999999
+const DEFAULT_MISSION_NUMBER: int = 1
+const MIN_MISSION_NUMBER: int = 1
+const MAX_MISSION_NUMBER: int = 10
+const PREDATOR_MIN_MISSION: int = 3
+const WEATHER_DAY: int = 0
+const WEATHER_NIGHT: int = 1
+const WEATHER_RAIN: int = 2
+const DEFAULT_WEATHER_MODE: int = WEATHER_DAY
+const DEFAULT_FOG_DISTANCE: float = 115.0
+const MIN_FOG_DISTANCE: float = 50.0
+const MAX_FOG_DISTANCE: float = 240.0
 
 const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": &"move_forward", "label": "Avançar / Nadar frente"},
@@ -35,6 +46,10 @@ var debug_max_rope_length: float = DEFAULT_MAX_ROPE_LENGTH
 var debug_max_oxygen: float = DEFAULT_MAX_OXYGEN
 var debug_terrain_seed: int = DEFAULT_TERRAIN_SEED
 var debug_force_cut_on_dive: bool = false
+var debug_mission_number: int = DEFAULT_MISSION_NUMBER
+var debug_predator_enabled: bool = false
+var debug_weather_mode: int = DEFAULT_WEATHER_MODE
+var debug_fog_distance: float = DEFAULT_FOG_DISTANCE
 
 var _default_bindings: Dictionary = {}
 
@@ -125,6 +140,10 @@ func reset_debug_settings() -> void:
 	debug_max_oxygen = DEFAULT_MAX_OXYGEN
 	debug_terrain_seed = DEFAULT_TERRAIN_SEED
 	debug_force_cut_on_dive = false
+	debug_mission_number = DEFAULT_MISSION_NUMBER
+	debug_predator_enabled = false
+	debug_weather_mode = DEFAULT_WEATHER_MODE
+	debug_fog_distance = DEFAULT_FOG_DISTANCE
 	debug_settings_changed.emit()
 	terrain_regenerate_requested.emit(debug_terrain_seed)
 
@@ -182,3 +201,71 @@ func request_terrain_regenerate(seed_override: int = -1) -> void:
 	if seed_override >= 0:
 		set_terrain_seed(seed_override)
 	terrain_regenerate_requested.emit(debug_terrain_seed)
+
+
+func set_mission_number(value: int) -> void:
+	var clamped: int = clampi(value, MIN_MISSION_NUMBER, MAX_MISSION_NUMBER)
+	if clamped == debug_mission_number:
+		return
+	debug_mission_number = clamped
+	debug_settings_changed.emit()
+
+
+func get_mission_number() -> int:
+	return debug_mission_number
+
+
+func set_predator_debug_enabled(enabled: bool) -> void:
+	if debug_predator_enabled == enabled:
+		return
+	debug_predator_enabled = enabled
+	debug_settings_changed.emit()
+
+
+func get_predator_debug_enabled() -> bool:
+	return debug_predator_enabled
+
+
+func is_predator_allowed() -> bool:
+	return debug_mission_number >= PREDATOR_MIN_MISSION or debug_predator_enabled
+
+
+func set_weather_mode(mode: int) -> void:
+	var clamped: int = clampi(mode, WEATHER_DAY, WEATHER_RAIN)
+	if clamped == debug_weather_mode:
+		return
+	debug_weather_mode = clamped
+	debug_settings_changed.emit()
+
+
+func get_weather_mode() -> int:
+	return debug_weather_mode
+
+
+func cycle_weather_mode() -> int:
+	var next_mode: int = (debug_weather_mode + 1) % 3
+	set_weather_mode(next_mode)
+	return next_mode
+
+
+func get_weather_display_name(mode: int = -1) -> String:
+	var target: int = debug_weather_mode if mode < 0 else mode
+	match target:
+		WEATHER_NIGHT:
+			return "Noite"
+		WEATHER_RAIN:
+			return "Chuva"
+		_:
+			return "Dia"
+
+
+func set_fog_distance(dist: float) -> void:
+	var clamped: float = clampf(dist, MIN_FOG_DISTANCE, MAX_FOG_DISTANCE)
+	if is_equal_approx(clamped, debug_fog_distance):
+		return
+	debug_fog_distance = clamped
+	debug_settings_changed.emit()
+
+
+func get_fog_distance() -> float:
+	return debug_fog_distance

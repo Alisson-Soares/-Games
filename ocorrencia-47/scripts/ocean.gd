@@ -6,6 +6,7 @@ const TWO_PI: float = 6.28318530718
 
 @export var follow_target: Node3D
 @export var boat_mask_target: Node3D
+@export var enable_boat_mask: bool = true
 @export var base_height: float = 0.0
 
 ## xy = direction, z = steepness, w = wavelength (meters)
@@ -28,8 +29,6 @@ func _ready() -> void:
 
 	if follow_target == null:
 		follow_target = get_node_or_null("../Boat") as Node3D
-	if boat_mask_target == null:
-		boat_mask_target = get_node_or_null("../Boat") as Node3D
 
 	if mesh is PlaneMesh:
 		var plane: PlaneMesh = mesh as PlaneMesh
@@ -77,7 +76,9 @@ func set_follow_target(new_target: Node3D) -> void:
 
 
 func _update_boat_mask() -> void:
-	if boat_mask_target != null:
+	if _shader_material == null:
+		return
+	if enable_boat_mask and boat_mask_target != null:
 		_shader_material.set_shader_parameter("boat_mask_enabled", true)
 		_shader_material.set_shader_parameter("boat_inv_transform", boat_mask_target.global_transform.affine_inverse())
 	else:

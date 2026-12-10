@@ -10,12 +10,13 @@ uniform vec4 wave_2 = vec4(-0.6549, 0.7557, 0.10, 16.0);
 uniform vec4 wave_3 = vec4(0.8619, -0.5070, 0.07, 11.0);
 uniform vec4 wave_4 = vec4(-0.3011, -0.9536, 0.05, 8.0);
 
-uniform bool boat_mask_enabled = true;
+uniform bool boat_mask_enabled = false;
 uniform mat4 boat_inv_transform = mat4(1.0);
-uniform vec3 hull_main_center = vec3(0.0, 0.15, 0.20);
-uniform vec3 hull_main_half = vec3(1.06, 0.58, 2.06);
-uniform vec3 hull_bow_center = vec3(0.0, 0.14, -2.25);
-uniform vec3 hull_bow_half = vec3(0.74, 0.54, 0.52);
+uniform vec3 hull_main_center = vec3(-0.025, -0.02, 0.36);
+uniform vec3 hull_main_half = vec3(0.85, 0.48, 2.36);
+uniform vec3 hull_bow_center = vec3(-0.025, -0.02, -2.29);
+uniform vec3 hull_bow_half = vec3(0.85, 0.48, 0.29);
+uniform float hull_keel_width_ratio = 0.73;
 
 uniform vec3 deep_color : source_color = vec3(0.02, 0.11, 0.22);
 uniform vec3 shallow_color : source_color = vec3(0.06, 0.30, 0.42);
@@ -79,12 +80,22 @@ void vertex() {
 void fragment() {
 	if (boat_mask_enabled) {
 		vec3 local_p = (boat_inv_transform * vec4(v_world_pos, 1.0)).xyz;
-		vec3 d_main = abs(local_p - hull_main_center) - hull_main_half;
-		bool in_main = max(d_main.x, max(d_main.y, d_main.z)) < 0.0;
-		vec3 d_bow = abs(local_p - hull_bow_center) - hull_bow_half;
-		bool in_bow = max(d_bow.x, max(d_bow.y, d_bow.z)) < 0.0;
-		if (in_main || in_bow) {
-			discard;
+		float y_min = hull_main_center.y - hull_main_half.y;
+		float y_max = hull_main_center.y + hull_main_half.y;
+		float z_back = hull_main_center.z + hull_main_half.z;
+		float z_shoulder = hull_main_center.z - hull_main_half.z;
+		float z_tip = hull_bow_center.z - hull_bow_half.z;
+
+		if (local_p.y >= y_min && local_p.y <= y_max && local_p.z >= z_tip && local_p.z <= z_back) {
+			float y_t = clamp((local_p.y - y_min) / max(y_max - y_min, 0.001), 0.0, 1.0);
+			float half_x = mix(hull_main_half.x * hull_keel_width_ratio, hull_main_half.x, y_t);
+			if (local_p.z < z_shoulder) {
+				float bow_t = clamp((local_p.z - z_tip) / max(z_shoulder - z_tip, 0.001), 0.0, 1.0);
+				half_x *= pow(bow_t, 1.25);
+			}
+			if (abs(local_p.x - hull_main_center.x) < half_x) {
+				discard;
+			}
 		}
 	}
 

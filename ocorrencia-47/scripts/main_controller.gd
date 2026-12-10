@@ -21,11 +21,16 @@ signal mission_state_changed(new_state: MissionState)
 @export var camera_controller: Node3D
 @export var tether_cable: Node3D
 @export var cable_cut_manager: Node
+@export var predator_traces: Node3D
+@export var bioluminescent_school: Node3D
+@export var weather_system: Node3D
+@export var core_boundary: Node3D
 @export var oxygen_system: Node
 @export var rescue_target: Node3D
 @export var seabed: Node3D
 @export var water_entry_point: Marker3D
 @export var boarding_point: Marker3D
+@export var change_vision_area: Area3D
 @export var interaction_hint: Label
 @export var oxygen_bar: ProgressBar
 @export var oxygen_label: Label
@@ -43,10 +48,12 @@ signal mission_state_changed(new_state: MissionState)
 var player_state: PlayerState = PlayerState.ON_BOAT
 var mission_state: MissionState = MissionState.ACTIVE
 var is_emergency: bool = false
+var is_boat_first_person: bool = false
 
 var _restart_timer: float = 0.0
 var _end_lockout: float = 0.0
 var _biome_indicator_visible: bool = false
+var _diver_in_change_vision: bool = false
 var _in_agony: bool = false
 var _agony_timer: float = 0.0
 var _agony_time: float = 0.0
@@ -68,6 +75,14 @@ func _ready() -> void:
 		tether_cable = get_node_or_null("TetherCable") as Node3D
 	if cable_cut_manager == null:
 		cable_cut_manager = get_node_or_null("CableCutManager")
+	if predator_traces == null:
+		predator_traces = get_node_or_null("PredatorTraces") as Node3D
+	if bioluminescent_school == null:
+		bioluminescent_school = get_node_or_null("BioluminescentSchool") as Node3D
+	if weather_system == null:
+		weather_system = get_node_or_null("WeatherSystem") as Node3D
+	if core_boundary == null:
+		core_boundary = get_node_or_null("CoreBoundary") as Node3D
 	if oxygen_system == null:
 		oxygen_system = get_node_or_null("OxygenSystem")
 	if rescue_target == null:
@@ -78,6 +93,8 @@ func _ready() -> void:
 		water_entry_point = boat.get_node_or_null("WaterEntryPoint") as Marker3D
 	if boarding_point == null and boat != null:
 		boarding_point = boat.get_node_or_null("BoardingPoint") as Marker3D
+	if change_vision_area == null and boat != null:
+		change_vision_area = boat.get_node_or_null("change_vision") as Area3D
 	if interaction_hint == null:
 		interaction_hint = get_node_or_null("OverlayLayer/InteractionHint") as Label
 	if oxygen_bar == null:
@@ -126,6 +143,16 @@ func _ready() -> void:
 		if cable_cut_manager.has_signal("cable_cut_executed") and not cable_cut_manager.cable_cut_executed.is_connected(_on_cable_cut_executed):
 			cable_cut_manager.cable_cut_executed.connect(_on_cable_cut_executed)
 
+	if core_boundary != null and core_boundary.has_signal("boundary_proximity_changed"):
+		if not core_boundary.boundary_proximity_changed.is_connected(_on_boundary_proximity_changed):
+			core_boundary.boundary_proximity_changed.connect(_on_boundary_proximity_changed)
+
+	if change_vision_area != null:
+		if not change_vision_area.body_entered.is_connected(_on_change_vision_body_entered):
+			change_vision_area.body_entered.connect(_on_change_vision_body_entered)
+		if not change_vision_area.body_exited.is_connected(_on_change_vision_body_exited):
+			change_vision_area.body_exited.connect(_on_change_vision_body_exited)
+
 	if status_banner != null:
 		status_banner.visible = false
 	if biome_indicator != null:
@@ -142,12 +169,41 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key_event := event as InputEventKey
 		if key_event.pressed and not key_event.echo:
 			var code: Key = key_event.physical_keycode if key_event.physical_keycode != KEY_NONE else key_event.keycode
-			if code == KEY_P:
+			if code == KEY_F:
+				if mission_state == MissionState.ACTIVE and player_state == PlayerState.ON_BOAT:
+					_enter_water()
+					get_viewport().set_input_as_handled()
+			elif code == KEY_P:
 				_biome_indicator_visible = not _biome_indicator_visible
 				if biome_indicator != null:
 					biome_indicator.visible = _biome_indicator_visible
 				_update_biome_indicator()
 				get_viewport().set_input_as_handled()
+			elif code == KEY_F6:
+				var settings: Node = get_node_or_null("/root/GameSettings")
+				var debug_ok: bool = settings != null and settings.get("debug_unlocked") == true
+				if debug_ok and mission_state == MissionState.ACTIVE and weather_system != null:
+					var next_w: int = int(settings.cycle_weather_mode()) if settings.has_method("cycle_weather_mode") else 0
+					if weather_system.has_method("set_weather"):
+						weather_system.set_weather(next_w, false)
+					var w_name: String = str(settings.get_weather_display_name(next_w)) if settings.has_method("get_weather_display_name") else str(weather_system.get_weather_name())
+					var eff_fog: int = int(roundf(float(weather_system.get_effective_fog_distance()))) if weather_system.has_method("get_effective_fog_distance") else 115
+					_show_alert("[DEBUG] Clima: %s | Névoa efetiva: %d m | FPS: %d" % [w_name, eff_fog, Engine.get_frames_per_second()], Color(0.74, 0.92, 1.0, 1.0), 2.5)
+					get_viewport().set_input_as_handled()
+			elif code == KEY_MINUS or code == KEY_KP_SUBTRACT or code == KEY_EQUAL or code == KEY_KP_ADD:
+				var settings: Node = get_node_or_null("/root/GameSettings")
+				var debug_ok: bool = settings != null and settings.get("debug_unlocked") == true
+				if debug_ok and mission_state == MissionState.ACTIVE and weather_system != null:
+					var step: float = -15.0 if (code == KEY_MINUS or code == KEY_KP_SUBTRACT) else 15.0
+					var base_dist: float = float(settings.get_fog_distance()) if settings.has_method("get_fog_distance") else 115.0
+					var next_dist: float = clampf(base_dist + step, 50.0, 240.0)
+					if settings.has_method("set_fog_distance"):
+						settings.set_fog_distance(next_dist)
+					if weather_system.has_method("set_base_fog_distance"):
+						weather_system.set_base_fog_distance(next_dist)
+					var w_name: String = str(weather_system.get_weather_name()) if weather_system.has_method("get_weather_name") else "Dia"
+					_show_alert("[DEBUG] Névoa base: %d m (%s) | FPS: %d" % [int(roundf(next_dist)), w_name, Engine.get_frames_per_second()], Color(0.74, 0.92, 1.0, 1.0), 2.2)
+					get_viewport().set_input_as_handled()
 			elif code == KEY_F7:
 				var settings: Node = get_node_or_null("/root/GameSettings")
 				var debug_ok: bool = settings != null and settings.get("debug_unlocked") == true
@@ -155,6 +211,22 @@ func _unhandled_input(event: InputEvent) -> void:
 					if cable_cut_manager != null and cable_cut_manager.has_method("force_cut_now"):
 						cable_cut_manager.force_cut_now(true)
 						get_viewport().set_input_as_handled()
+			elif code == KEY_F8:
+				var settings: Node = get_node_or_null("/root/GameSettings")
+				var debug_ok: bool = settings != null and settings.get("debug_unlocked") == true
+				if debug_ok and mission_state == MissionState.ACTIVE and predator_traces != null and predator_traces.has_method("trigger_debug_trace"):
+					var desc: String = str(predator_traces.trigger_debug_trace())
+					_show_alert("[DEBUG] Rastro indireto: %s" % desc, Color(0.68, 0.88, 1.0, 1.0), 2.2)
+					get_viewport().set_input_as_handled()
+			elif code == KEY_F9:
+				var settings: Node = get_node_or_null("/root/GameSettings")
+				var debug_ok: bool = settings != null and settings.get("debug_unlocked") == true
+				if debug_ok and mission_state == MissionState.ACTIVE and bioluminescent_school != null and bioluminescent_school.has_method("trigger_flee"):
+					var school_center: Vector3 = bioluminescent_school.get_centroid() if bioluminescent_school.has_method("get_centroid") else bioluminescent_school.global_position
+					var stimulus_pos: Vector3 = school_center + Vector3(6.0, -2.0, -6.0)
+					bioluminescent_school.trigger_flee(stimulus_pos)
+					_show_alert("[DEBUG] Estímulo no cardume (fuga + silêncio súbito)", Color(0.45, 0.96, 0.92, 1.0), 2.0)
+					get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
@@ -187,12 +259,14 @@ func _physics_process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("interact"):
 		if player_state == PlayerState.ON_BOAT:
-			_enter_water()
+			_set_boat_first_person(not is_boat_first_person)
 		elif player_state == PlayerState.IN_WATER:
 			if _can_collect_target():
 				rescue_target.collect()
+			elif _is_diver_in_change_vision():
+				_board_boat(true)
 			elif _can_board_boat():
-				_board_boat()
+				_board_boat(false)
 
 	if _in_agony:
 		_update_agony(delta)
@@ -203,6 +277,9 @@ func _physics_process(delta: float) -> void:
 func _enter_water() -> void:
 	if boat == null or diver == null or camera_controller == null:
 		return
+
+	is_boat_first_person = false
+	_diver_in_change_vision = false
 
 	var spawn_pos: Vector3 = water_entry_point.global_position if water_entry_point != null else (boat.global_position + boat.global_basis.x * 2.2)
 	if ocean != null and ocean.has_method("get_wave_height"):
@@ -237,14 +314,19 @@ func _enter_water() -> void:
 	if not already_cut and settings != null and settings.has_method("get_force_cut_on_dive") and settings.get_force_cut_on_dive() == true:
 		_debug_cut_armed = true
 		_debug_cut_timer = 1.2
+	if settings != null and settings.has_method("get_predator_debug_enabled") and settings.get_predator_debug_enabled() == true:
+		if predator_traces != null and predator_traces.has_method("arm_early_debug_trace"):
+			predator_traces.arm_early_debug_trace(4.5)
 
 
-func _board_boat() -> void:
+func _board_boat(enter_first_person: bool = false) -> void:
 	if boat == null or diver == null or camera_controller == null:
 		return
 
 	_stop_agony()
 	_debug_cut_armed = false
+	_diver_in_change_vision = false
+	is_boat_first_person = enter_first_person
 
 	diver.exit_water()
 
@@ -260,13 +342,43 @@ func _board_boat() -> void:
 		ocean.set_follow_target(boat)
 
 	if camera_controller.has_method("set_mode"):
-		camera_controller.set_mode(CameraController.CameraMode.THIRD_PERSON_BOAT)
+		var target_cam_mode := CameraController.CameraMode.FIRST_PERSON_BOAT if enter_first_person else CameraController.CameraMode.THIRD_PERSON_BOAT
+		camera_controller.set_mode(target_cam_mode)
 
 	player_state = PlayerState.ON_BOAT
 	player_state_changed.emit(player_state)
 
 	if rescue_target != null and rescue_target.get("is_collected") == true:
 		_trigger_mission_complete()
+
+
+func _set_boat_first_person(enabled: bool) -> void:
+	if player_state != PlayerState.ON_BOAT or camera_controller == null:
+		return
+	is_boat_first_person = enabled
+	if diver != null and diver.get("is_active") == true and diver.has_method("exit_water"):
+		diver.exit_water()
+	if boat != null and boat.has_method("set_controls_enabled"):
+		boat.set_controls_enabled(true)
+	if camera_controller.has_method("set_mode"):
+		var target_cam_mode := CameraController.CameraMode.FIRST_PERSON_BOAT if enabled else CameraController.CameraMode.THIRD_PERSON_BOAT
+		camera_controller.set_mode(target_cam_mode)
+
+
+func _on_change_vision_body_entered(body: Node3D) -> void:
+	if body == diver:
+		_diver_in_change_vision = true
+
+
+func _on_change_vision_body_exited(body: Node3D) -> void:
+	if body == diver:
+		_diver_in_change_vision = false
+
+
+func _is_diver_in_change_vision() -> bool:
+	if player_state != PlayerState.IN_WATER or diver == null or change_vision_area == null:
+		return false
+	return _diver_in_change_vision or change_vision_area.overlaps_body(diver)
 
 
 func _can_board_boat() -> bool:
@@ -295,6 +407,15 @@ func _on_cable_cut_executed() -> void:
 	if oxygen_system != null and oxygen_system.has_method("apply_emergency_pressure"):
 		oxygen_system.apply_emergency_pressure()
 	_show_alert("EMERGÊNCIA: CABO CORTADO! Siga luz, som do motor e bolhas.", Color(1.0, 0.26, 0.22, 1.0), 5.5)
+
+
+func _on_boundary_proximity_changed(proximity_ratio: float, at_limit: bool) -> void:
+	if mission_state != MissionState.ACTIVE or _in_agony or _alert_timer > 0.25:
+		return
+	if at_limit:
+		_show_alert("LIMITE DO NÚCLEO ATINGIDO — RETORNE À ÁREA JOGÁVEL", Color(1.0, 0.56, 0.26, 1.0), 1.4)
+	elif proximity_ratio >= 0.45:
+		_show_alert("Aproximando-se do limite do núcleo...", Color(1.0, 0.84, 0.42, 1.0), 1.0)
 
 
 func _on_oxygen_depleted() -> void:
@@ -466,10 +587,17 @@ func _update_ui() -> void:
 
 	var key_text: String = _get_interact_key_text()
 	if player_state == PlayerState.ON_BOAT:
-		interaction_hint.text = "[%s] Entrar na água" % key_text
+		if is_boat_first_person:
+			interaction_hint.text = "[%s] Voltar para 3ª pessoa  |  [F] Entrar na água" % key_text
+		else:
+			interaction_hint.text = "[%s] 1ª pessoa na cabine  |  [F] Entrar na água" % key_text
 		interaction_hint.visible = true
 	elif _can_collect_target():
 		interaction_hint.text = "[%s] Coletar alvo" % key_text
+		interaction_hint.visible = true
+	elif _is_diver_in_change_vision():
+		var target_done: bool = rescue_target != null and rescue_target.get("is_collected") == true
+		interaction_hint.text = "[%s] Entrar em 1ª pessoa na cabine (concluir)" % key_text if target_done else "[%s] Entrar em 1ª pessoa na cabine" % key_text
 		interaction_hint.visible = true
 	elif _can_board_boat():
 		var target_done: bool = rescue_target != null and rescue_target.get("is_collected") == true
