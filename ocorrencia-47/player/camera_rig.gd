@@ -31,20 +31,10 @@ var _current_profile: CameraProfile = CameraProfile.WALK_FP
 
 func _ready() -> void:
 	_player = get_parent() as Player
-	if not DisplayServer.get_name().to_lower().contains("headless"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_look_yaw = deg_to_rad(90.0)
 
 
 func handle_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var key_event: InputEventKey = event as InputEventKey
-		if key_event.pressed and not key_event.echo and key_event.physical_keycode == KEY_ESCAPE:
-			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			else:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion: InputEventMouseMotion = event as InputEventMouseMotion

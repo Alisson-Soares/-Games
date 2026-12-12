@@ -115,6 +115,13 @@ func get_stretch_ratio() -> float:
 	return 0.0
 
 
+func get_current_length() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.current_length
+	return 0.0
+
+
 func get_tension_factor() -> float:
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:
@@ -134,3 +141,10 @@ func get_max_length() -> float:
 	if reel != null:
 		return reel.max_length
 	return max_length
+
+
+func set_max_length(new_max: float) -> void:
+	max_length = clampf(new_max, 10.0, 120.0)
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"set_max_length"):
+		reel.set_max_length(max_length)

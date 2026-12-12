@@ -7,6 +7,7 @@ extends Node3D
 @export var depth_influence_radius: float = 50.0
 @export var peak_height: float = 14.0
 @export var transition_type: StringName = &"continuous"
+@export var is_inhabited: bool = false
 
 
 func configure_from_data(data: Dictionary) -> void:
@@ -17,3 +18,4 @@ func configure_from_data(data: Dictionary) -> void:
 	depth_influence_radius = float(data.get("depth_influence_radius", 50.0))
 	peak_height = float(data.get("peak_height", 14.0))
 	transition_type = StringName(str(data.get("transition_type", "continuous")))
+	is_inhabited = bool(data.get("is_inhabited", island_id == 0))

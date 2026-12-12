@@ -18,6 +18,12 @@ const SKY_SHADER: Shader = preload("res://weather/sky_procedural.gdshader")
 		if is_inside_tree():
 			_apply_target_weather(value, false)
 
+@export var night_rain_override: bool = false:
+	set(value):
+		night_rain_override = value
+		if is_inside_tree():
+			_apply_target_weather(current_weather, false)
+
 @export var transition_speed: float = 2.8
 @export var rain_height_offset: float = 13.0
 
@@ -31,6 +37,7 @@ var _runtime_sky: Sky = null
 var _runtime_sky_mat: ShaderMaterial = null
 var _current_surface: Dictionary = {}
 var _target_preset: Dictionary = {}
+var _brightness: float = 1.0
 
 
 func _ready() -> void:
@@ -41,7 +48,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _target_preset.is_empty():
-		_target_preset = _get_preset(current_weather)
+		_target_preset = _get_effective_preset(current_weather)
 	if _current_surface.is_empty():
 		_current_surface = _target_preset.duplicate(true)
 
@@ -69,6 +76,8 @@ func cycle_weather(immediate: bool = false) -> WeatherState:
 
 
 func get_weather_name(state: WeatherState = current_weather) -> String:
+	if night_rain_override and (state == WeatherState.RAIN or state == WeatherState.NIGHT):
+		return "Chuva + Noite"
 	match state:
 		WeatherState.DAY:
 			return "Dia"
@@ -78,6 +87,37 @@ func get_weather_name(state: WeatherState = current_weather) -> String:
 			return "Chuva"
 		_:
 			return "Dia"
+
+
+func set_night_rain_override(enabled: bool, immediate: bool = false) -> void:
+	night_rain_override = enabled
+	if enabled and current_weather == WeatherState.DAY:
+		current_weather = WeatherState.RAIN
+	_apply_target_weather(current_weather, immediate)
+	weather_changed.emit(current_weather, get_weather_name(current_weather))
+
+
+func set_brightness(value: float) -> void:
+	_brightness = clampf(value, 0.65, 1.50)
+	if _runtime_env != null:
+		_runtime_env.adjustment_enabled = true
+		_runtime_env.adjustment_brightness = _brightness
+
+
+func get_brightness() -> float:
+	return _brightness
+
+
+func get_fear_climate_profile() -> StringName:
+	if night_rain_override and (current_weather == WeatherState.RAIN or current_weather == WeatherState.NIGHT):
+		return &"rain_night"
+	match current_weather:
+		WeatherState.RAIN:
+			return &"rain_day"
+		WeatherState.NIGHT:
+			return &"night_clear"
+		_:
+			return &"cloudy"
 
 
 func set_ocean(target_ocean: Ocean) -> void:
@@ -125,6 +165,8 @@ func _setup_runtime_resources() -> void:
 		_runtime_env.ambient_light_sky_contribution = 0.0
 		_runtime_env.fog_enabled = true
 		_runtime_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+		_runtime_env.adjustment_enabled = true
+		_runtime_env.adjustment_brightness = _brightness
 
 		if _runtime_env.sky != null:
 			_runtime_sky = _runtime_env.sky.duplicate() as Sky
@@ -143,12 +185,29 @@ func _setup_runtime_resources() -> void:
 
 
 func _apply_target_weather(state: WeatherState, immediate: bool) -> void:
-	_target_preset = _get_preset(state)
+	_target_preset = _get_effective_preset(state)
 	if immediate or _current_surface.is_empty():
 		_current_surface = _target_preset.duplicate(true)
 	_apply_sky_and_light_surface()
 	if water_atmosphere == null:
 		_apply_environment_surface_fallback()
+
+
+func _get_effective_preset(state: WeatherState) -> Dictionary:
+	if night_rain_override and (state == WeatherState.RAIN or state == WeatherState.NIGHT):
+		var night_p: Dictionary = _get_preset(WeatherState.NIGHT)
+		var rain_p: Dictionary = _get_preset(WeatherState.RAIN)
+		var combined: Dictionary = night_p.duplicate(true)
+		combined["cloud_coverage"] = rain_p["cloud_coverage"]
+		combined["cloud_density"] = rain_p["cloud_density"]
+		combined["cloud_speed"] = rain_p["cloud_speed"]
+		combined["celestial_intensity"] = 0.08
+		combined["star_intensity"] = 0.0
+		combined["fog_density"] = float(rain_p["fog_density"]) + 0.002
+		combined["fog_sky_affect"] = rain_p["fog_sky_affect"]
+		combined["rain_strength"] = 1.0
+		return combined
+	return _get_preset(state)
 
 
 func _interpolate_surface_state(alpha: float) -> void:

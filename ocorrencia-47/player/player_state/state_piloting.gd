@@ -41,7 +41,7 @@ func physics_process(_delta: float) -> void:
 		if not is_zero_approx(delta_yaw):
 			player.camera_rig.add_yaw_offset(delta_yaw)
 
-	var input_dir: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var input_dir: Vector2 = player.get_move_input()
 	var throttle: float = clampf(-input_dir.y, -1.0, 1.0)
 	var steer: float = clampf(-input_dir.x, -1.0, 1.0)
 	player.boat.set_pilot_input(throttle, steer)

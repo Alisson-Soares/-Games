@@ -45,7 +45,7 @@ func physics_process(delta: float) -> void:
 	if on_boat:
 		player.apply_boat_coupling(player.is_on_floor() or player.velocity.y <= 0.0)
 
-	var input_dir: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var input_dir: Vector2 = player.get_move_input()
 	var cam_yaw: float = player.camera_rig.get_look_yaw() if player.camera_rig != null else player.rotation.y
 	var yaw_basis := Basis(Vector3.UP, cam_yaw)
 
@@ -56,7 +56,7 @@ func physics_process(delta: float) -> void:
 	else:
 		wish_dir = Vector3.ZERO
 
-	var sprinting: bool = Input.is_action_pressed(&"sprint") and wish_dir != Vector3.ZERO
+	var sprinting: bool = player.is_action_held(&"sprint") and wish_dir != Vector3.ZERO
 	state_machine.set_sprinting(sprinting)
 	var current_speed: float = sprint_speed if sprinting else walk_speed
 
@@ -65,7 +65,7 @@ func physics_process(delta: float) -> void:
 
 	var jumping: bool = false
 	if player.is_on_floor():
-		if Input.is_action_just_pressed(&"jump"):
+		if player.is_action_just_held(&"jump"):
 			player.velocity.y = jump_velocity
 			jumping = true
 		elif player.velocity.y < 0.0 or on_boat:

@@ -221,6 +221,12 @@ func evaluate_rope_color(ratio: float) -> Color:
 	return red_rope_color
 
 
+func set_max_length(new_max: float) -> void:
+	max_length = clampf(new_max, 10.0, 120.0)
+	_build_spool_capacity()
+	_update_spool_state_and_mesh(current_length, true)
+
+
 func set_linked(linked: bool) -> void:
 	is_linked = linked
 	if not linked:

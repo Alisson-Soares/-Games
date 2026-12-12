@@ -8,7 +8,8 @@
 [ext_resource type="PackedScene" path="res://psicose/psicose.tscn" id="6_psicose"]
 [ext_resource type="PackedScene" path="res://hud/hud.tscn" id="7_hud"]
 [ext_resource type="Script" uid="uid://cin80a7b2ewwx" path="res://objectives/objectives_manager.gd" id="8_objectives"]
-[ext_resource type="Script" uid="uid://ddd0ckxxuhm8w" path="res://core/debug_panel.gd" id="9_debug"]
+[ext_resource type="Script" path="res://core/game_settings.gd" id="9_settings"]
+[ext_resource type="Script" path="res://hud/menus/menu_manager.gd" id="10_menus"]
 
 [node name="Main" type="Node3D" unique_id=91314483]
 script = ExtResource("1_main")
@@ -29,5 +30,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.28, 0)
 [node name="Objectives" type="Node" parent="." unique_id=639279810]
 script = ExtResource("8_objectives")
 
-[node name="DebugPanel" type="CanvasLayer" parent="." unique_id=1715010761]
-script = ExtResource("9_debug")
+[node name="GameSettings" type="Node" parent="."]
+script = ExtResource("9_settings")
+
+[node name="MenuManager" type="CanvasLayer" parent="."]
+script = ExtResource("10_menus")

@@ -13,6 +13,7 @@ extends CharacterBody3D
 @onready var tether_attach_point: Marker3D = $TetherAttachPoint as Marker3D
 
 var is_dead: bool = false
+var input_blocked: bool = false
 
 
 func _ready() -> void:
@@ -25,7 +26,35 @@ func _ready() -> void:
 	_bind_tether_reel()
 
 
+func set_input_blocked(blocked: bool) -> void:
+	# Bloqueia apenas a leitura de controles; a física (gravidade, flutuabilidade,
+	# acoplamento ao barco e move_and_slide) continua rodando normalmente.
+	input_blocked = blocked
+
+
+func get_move_input() -> Vector2:
+	if input_blocked:
+		return Vector2.ZERO
+	return Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+
+
+func get_vertical_input() -> float:
+	if input_blocked:
+		return 0.0
+	return Input.get_axis(&"swim_down", &"swim_up")
+
+
+func is_action_held(action: StringName) -> bool:
+	return not input_blocked and Input.is_action_pressed(action)
+
+
+func is_action_just_held(action: StringName) -> bool:
+	return not input_blocked and Input.is_action_just_pressed(action)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if input_blocked:
+		return
 	if camera_rig != null:
 		camera_rig.handle_input(event)
 	if is_dead:

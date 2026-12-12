@@ -104,6 +104,16 @@ func get_islands_data() -> Array[Dictionary]:
 	return ocean.seabed_node.get_islands_data()
 
 
+func get_island_nodes() -> Array[Island]:
+	var result: Array[Island] = []
+	if islands_root == null:
+		return result
+	for child: Node in islands_root.get_children():
+		if child is Island:
+			result.append(child as Island)
+	return result
+
+
 func is_inside_operational_area(world_pos: Vector3) -> bool:
 	var xz := Vector2(world_pos.x, world_pos.z)
 	return xz.length_squared() <= operational_radius * operational_radius

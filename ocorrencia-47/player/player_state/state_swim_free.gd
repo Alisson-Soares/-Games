@@ -38,8 +38,8 @@ func physics_process(delta: float) -> void:
 	if player == null or state_machine == null:
 		return
 
-	var input_dir: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
-	var vertical_input: float = Input.get_axis(&"swim_down", &"swim_up")
+	var input_dir: Vector2 = player.get_move_input()
+	var vertical_input: float = player.get_vertical_input()
 
 	var cam_basis: Basis = (
 		player.camera_rig.get_look_basis()
@@ -69,6 +69,6 @@ func physics_process(delta: float) -> void:
 	# Condição composta simultânea para retornar a WALKING (move.md):
 	# 1. Sair da água; 2. Pisar em superfície sólida; 3. Não estar em PILOTING.
 	var water_y: float = player.get_water_height()
-	var out_of_water: bool = player.global_position.y > water_y - surface_exit_margin and not Input.is_action_pressed(&"swim_down")
+	var out_of_water: bool = player.global_position.y > water_y - surface_exit_margin and not player.is_action_held(&"swim_down")
 	if out_of_water and player.is_touching_walkable_surface() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
 		state_machine.exit_water_to_walking()

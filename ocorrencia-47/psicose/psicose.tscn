@@ -4,9 +4,13 @@
 [ext_resource type="Script" path="res://psicose/predator_traces.gd" id="2_traces"]
 [ext_resource type="Script" path="res://psicose/cable_cut_manager.gd" id="3_cut"]
 [ext_resource type="Script" path="res://psicose/environmental_horror.gd" id="4_horror"]
+[ext_resource type="Script" path="res://psicose/fear_system.gd" id="5_fear"]
 
 [node name="Psicose" type="Node3D"]
 script = ExtResource("1_psicose")
+
+[node name="FearSystem" type="Node" parent="."]
+script = ExtResource("5_fear")
 
 [node name="PredatorTraces" type="Node3D" parent="."]
 script = ExtResource("2_traces")

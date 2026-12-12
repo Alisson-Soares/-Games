@@ -22,6 +22,7 @@ var agony_intensity: float = 0.0
 
 var _respawn_timer: float = 0.0
 var _current_drain_rate: float = 0.0
+var _external_drain_multiplier: float = 1.0
 var _player: Player = null
 
 
@@ -40,6 +41,7 @@ func _physics_process(delta: float) -> void:
 			current_oxygen = max_oxygen
 			agony_intensity = 0.0
 			_current_drain_rate = 0.0
+			_external_drain_multiplier = 1.0
 			if _player != null and _player.has_method(&"respawn_on_boat"):
 				_player.call(&"respawn_on_boat")
 			oxygen_changed.emit(current_oxygen, max_oxygen, get_oxygen_ratio())
@@ -53,7 +55,7 @@ func _physics_process(delta: float) -> void:
 		tension = float(_player.tether_cable.call(&"get_tension_factor"))
 
 	if submerged and not unlimited_oxygen:
-		var rate: float = base_drain_rate * (1.0 + tension * tension_drain_bonus)
+		var rate: float = base_drain_rate * (1.0 + tension * tension_drain_bonus) * _external_drain_multiplier
 		if get_oxygen_ratio() < agony_threshold_ratio:
 			rate *= agony_drain_multiplier
 		_current_drain_rate = rate
@@ -113,8 +115,34 @@ func get_current_drain_rate() -> float:
 	return _current_drain_rate
 
 
+func set_external_drain_multiplier(mult: float) -> void:
+	_external_drain_multiplier = clampf(mult, 0.5, 2.5)
+
+
+func get_external_drain_multiplier() -> float:
+	return _external_drain_multiplier
+
+
 func get_respawn_time_left() -> float:
 	return _respawn_timer
+
+
+func set_max_oxygen(new_max: float, refill_to_full: bool = false) -> void:
+	max_oxygen = clampf(new_max, 20.0, 300.0)
+	if refill_to_full:
+		current_oxygen = max_oxygen
+	else:
+		current_oxygen = minf(current_oxygen, max_oxygen)
+	oxygen_changed.emit(current_oxygen, max_oxygen, get_oxygen_ratio())
+
+
+func refill_oxygen() -> void:
+	is_dead = false
+	_respawn_timer = 0.0
+	current_oxygen = max_oxygen
+	agony_intensity = 0.0
+	agony_changed.emit(0.0)
+	oxygen_changed.emit(current_oxygen, max_oxygen, get_oxygen_ratio())
 
 
 func reset_oxygen() -> void:
@@ -123,5 +151,6 @@ func reset_oxygen() -> void:
 	current_oxygen = max_oxygen
 	agony_intensity = 0.0
 	_current_drain_rate = 0.0
+	_external_drain_multiplier = 1.0
 	oxygen_changed.emit(current_oxygen, max_oxygen, get_oxygen_ratio())
 	agony_changed.emit(0.0)
