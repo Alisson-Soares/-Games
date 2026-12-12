@@ -1,13 +1,30 @@
 class_name Ocean
 extends Node3D
-## Orquestrador do oceano e interface pública de altura, normal, corrente e máscara do barco.
+## Orquestrador do oceano e interface pública de altura, normal, corrente, fundo do mar e máscara do barco.
 
+@export var ocean_mesh_snap_step: float = 1.5
+
+@onready var ocean_mesh: MeshInstance3D = $OceanMesh as MeshInstance3D
 @onready var waves_node: OceanWavesNode = $OceanStateMachine/WavesNode as OceanWavesNode
+@onready var seabed_node: OceanSeabedNode = $OceanStateMachine/SeabedNode as OceanSeabedNode
 @onready var player_interact: OceanPlayerInteract = $OceanStateMachine/PlayerInteract as OceanPlayerInteract
 
 
 func _ready() -> void:
 	add_to_group(&"ocean")
+
+
+func _process(_delta: float) -> void:
+	if ocean_mesh == null or not is_inside_tree():
+		return
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	if cam == null:
+		return
+	var step: float = maxf(ocean_mesh_snap_step, 0.25)
+	var snap_x: float = snappedf(cam.global_position.x, step)
+	var snap_z: float = snappedf(cam.global_position.z, step)
+	ocean_mesh.global_position = Vector3(snap_x, global_position.y, snap_z)
 
 
 func get_wave_height(world_position: Vector3) -> float:
@@ -102,3 +119,69 @@ func compute_player_swim_velocity(
 
 func get_current_velocity(_world_position: Vector3) -> Vector3:
 	return Vector3.ZERO
+
+
+func generate_seabed(seed_value: int, radius: float = -1.0, start_pos: Vector3 = Vector3.ZERO) -> Dictionary:
+	if seabed_node == null:
+		return {}
+	return seabed_node.generate(seed_value, radius, start_pos)
+
+
+func get_seabed_height(world_position: Vector3) -> float:
+	if seabed_node == null:
+		return -10.0
+	return seabed_node.get_height_at(world_position.x, world_position.z)
+
+
+func get_depth_at(x: float, z: float) -> float:
+	if seabed_node == null:
+		return 10.0
+	return seabed_node.get_depth_at(x, z)
+
+
+func get_water_column_depth(world_position: Vector3) -> float:
+	var surface_y: float = get_wave_height(world_position)
+	var floor_y: float = get_seabed_height(world_position)
+	return maxf(surface_y - floor_y, 0.0)
+
+
+func get_biome_at(x: float, z: float) -> SeabedBiomes.PrimaryBiome:
+	if seabed_node == null:
+		return SeabedBiomes.PrimaryBiome.SHALLOW
+	return seabed_node.get_biome_at(x, z)
+
+
+func get_biome_name_at(x: float, z: float) -> String:
+	if seabed_node == null:
+		return "Águas Rasas"
+	return seabed_node.get_biome_name_at(x, z)
+
+
+func get_seabed_info_at(x: float, z: float) -> Dictionary:
+	if seabed_node == null:
+		return {}
+	return seabed_node.get_seabed_info_at(x, z)
+
+
+func get_seabed_proportions() -> Dictionary:
+	if seabed_node == null:
+		return {}
+	return seabed_node.get_proportions_summary()
+
+
+func get_operational_radius() -> float:
+	if seabed_node == null:
+		return 280.0
+	return seabed_node.operational_radius
+
+
+func is_navigable_for_boat(world_position: Vector3, min_depth: float = 1.8) -> bool:
+	if seabed_node == null:
+		return true
+	return seabed_node.is_navigable_for_boat(world_position.x, world_position.z, min_depth)
+
+
+func get_seabed_terrain() -> SeabedChunkTerrain:
+	if seabed_node == null:
+		return null
+	return seabed_node.get_seabed_terrain()

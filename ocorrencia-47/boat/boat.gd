@@ -22,6 +22,10 @@ extends Node3D
 @export var gray_hull_bow_tip_half_width: float = 0.185
 @export var hull_mask_inset: float = 0.10
 
+@export_group("Navigation Safety")
+@export var min_navigable_depth: float = 1.8
+@export var operational_boundary_margin: float = 8.0
+
 @onready var visual_root: Node3D = $VisualRoot as Node3D
 @onready var collision_body: BoatCollisionRig = $CollisionBody as BoatCollisionRig
 @onready var cabin_collision: StaticBody3D = $CabinCollision as StaticBody3D
@@ -108,7 +112,66 @@ func _update_propulsion(delta: float) -> void:
 		forward_dir.y = 0.0
 		if forward_dir.length_squared() > 0.0001:
 			forward_dir = forward_dir.normalized()
-			global_position += forward_dir * current_forward_speed * delta
+			var delta_move: Vector3 = forward_dir * current_forward_speed * delta
+			delta_move = _constrain_boat_navigation(delta_move)
+			global_position += delta_move
+
+
+func _constrain_boat_navigation(delta_move: Vector3) -> Vector3:
+	if ocean == null or not ocean.has_method(&"get_seabed_height"):
+		return delta_move
+
+	var constrained: Vector3 = delta_move
+	var proposed: Vector3 = global_position + constrained
+
+	# 1. Contenção suave no núcleo operacional delimitado.
+	var max_r: float = maxf(ocean.get_operational_radius() - operational_boundary_margin, 40.0)
+	var cur_xz := Vector2(global_position.x, global_position.z)
+	var radial_xz := Vector2(proposed.x, proposed.z)
+	var r_len: float = radial_xz.length()
+	if r_len > max_r and r_len > 0.001:
+		var out_dir := radial_xz / r_len
+		var move_2d := Vector2(constrained.x, constrained.z)
+		if cur_xz.length() <= max_r:
+			move_2d -= out_dir * (r_len - max_r)
+		else:
+			var out_comp: float = move_2d.dot(out_dir)
+			if out_comp > 0.0:
+				move_2d -= out_dir * out_comp
+		constrained.x = move_2d.x
+		constrained.z = move_2d.y
+		current_forward_speed *= 0.85
+
+	# 2. Proteção contra encalhe em ilhas e baixios muito rasos (deslizamento pela encosta).
+	var move_xz := Vector2(constrained.x, constrained.z)
+	if move_xz.length_squared() <= 0.000001:
+		return constrained
+
+	var probe_dir: Vector2 = move_xz.normalized()
+	var center_pos := Vector3(global_position.x + constrained.x, 0.0, global_position.z + constrained.z)
+	var lead_pos := Vector3(center_pos.x + probe_dir.x * 2.4, 0.0, center_pos.z + probe_dir.y * 2.4)
+	var h_center: float = ocean.get_seabed_height(center_pos)
+	var h_lead: float = ocean.get_seabed_height(lead_pos)
+
+	var hit_pos: Vector3 = lead_pos if h_lead >= h_center else center_pos
+	var hit_h: float = maxf(h_center, h_lead)
+	if hit_h > -min_navigable_depth:
+		var step: float = 1.5
+		var hx0: float = ocean.get_seabed_height(hit_pos + Vector3(-step, 0.0, 0.0))
+		var hx1: float = ocean.get_seabed_height(hit_pos + Vector3(step, 0.0, 0.0))
+		var hz0: float = ocean.get_seabed_height(hit_pos + Vector3(0.0, 0.0, -step))
+		var hz1: float = ocean.get_seabed_height(hit_pos + Vector3(0.0, 0.0, step))
+		var uphill := Vector2(hx1 - hx0, hz1 - hz0)
+		if uphill.length_squared() > 0.0001:
+			uphill = uphill.normalized()
+			var into_slope: float = move_xz.dot(uphill)
+			if into_slope > 0.0:
+				move_xz -= uphill * into_slope
+				constrained.x = move_xz.x
+				constrained.z = move_xz.y
+				current_forward_speed *= 0.72
+
+	return constrained
 
 
 func _update_buoyancy(delta: float) -> void:

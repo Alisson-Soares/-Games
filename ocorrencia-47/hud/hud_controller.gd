@@ -112,7 +112,17 @@ func _process(_delta: float) -> void:
 	var tether_text: String = _format_tether_status(sm)
 
 	if status_label != null:
-		status_label.text = "Estado: %s | Cabo: %s | Piloto Auto: %s" % [state_name, tether_text, autopilot_text]
+		var depth_text: String = ""
+		if _player.ocean != null and _player.ocean.has_method(&"get_seabed_info_at"):
+			var info: Dictionary = _player.ocean.get_seabed_info_at(_player.global_position.x, _player.global_position.z)
+			if not info.is_empty():
+				depth_text = " | Fundo: %.1fm (%s)" % [float(info.get("depth", 0.0)), str(info.get("biome_name", ""))]
+		status_label.text = "Estado: %s | Cabo: %s | Piloto Auto: %s%s" % [
+			state_name,
+			tether_text,
+			autopilot_text,
+			depth_text,
+		]
 
 	if prompt_label != null:
 		prompt_label.text = "" if (_oxygen_system != null and _oxygen_system.is_dead) else _resolve_prompt(sm)

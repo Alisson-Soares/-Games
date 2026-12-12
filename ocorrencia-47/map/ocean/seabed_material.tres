@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://map/ocean/seabed.gdshader" id="1_seabed_shader"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_seabed_shader")
+shader_parameter/color_land_top = Color(0.19, 0.22, 0.2, 1)
+shader_parameter/color_land_cliff = Color(0.14, 0.16, 0.18, 1)
+shader_parameter/color_shore_wet = Color(0.11, 0.13, 0.14, 1)
+shader_parameter/color_shallow = Color(0.3, 0.32, 0.29, 1)
+shader_parameter/color_shallow_deep = Color(0.17, 0.23, 0.24, 1)
+shader_parameter/color_oceanic = Color(0.1, 0.15, 0.2, 1)
+shader_parameter/color_oceanic_deep = Color(0.055, 0.085, 0.13, 1)
+shader_parameter/color_abyssal = Color(0.025, 0.038, 0.058, 1)
+shader_parameter/color_abyssal_core = Color(0.008, 0.012, 0.022, 1)
+shader_parameter/color_seabed_rock = Color(0.09, 0.11, 0.13, 1)
+shader_parameter/slope_rock_threshold = 0.72
+shader_parameter/slope_rock_blend = 0.14
+shader_parameter/facet_variation = 0.06

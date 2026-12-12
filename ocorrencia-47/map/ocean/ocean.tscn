@@ -10,6 +10,12 @@
 [ext_resource type="Script" path="res://map/ocean/ambient/marine_snow.gd" id="8_snow"]
 [ext_resource type="Script" path="res://map/ocean/ambient/common_schools.gd" id="9_common"]
 [ext_resource type="Script" path="res://map/ocean/ambient/bioluminescent_school.gd" id="10_biolum"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/seabed_chunk_terrain.gd" id="11_seabed_terrain"]
+[ext_resource type="Material" path="res://map/ocean/seabed_material.tres" id="12_seabed_mat"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/seabed_biomes.gd" id="13_seabed_biomes"]
+
+[sub_resource type="Resource" id="Resource_seabed_biomes"]
+script = ExtResource("13_seabed_biomes")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ocean"]
 render_priority = 0
@@ -17,9 +23,9 @@ shader = ExtResource("2_shader")
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ocean"]
 material = SubResource("ShaderMaterial_ocean")
-size = Vector2(240, 240)
-subdivide_width = 160
-subdivide_depth = 160
+size = Vector2(288, 288)
+subdivide_width = 192
+subdivide_depth = 192
 
 [node name="Ocean" type="Node3D"]
 script = ExtResource("1_ocean")
@@ -36,9 +42,20 @@ ocean_mesh_path = NodePath("../../OceanMesh")
 
 [node name="SeabedNode" type="Node" parent="OceanStateMachine"]
 script = ExtResource("5_seabed")
+seabed_terrain_path = NodePath("../../SeabedTerrain")
 
 [node name="PlayerInteract" type="Node" parent="OceanStateMachine"]
 script = ExtResource("6_pinteract")
+
+[node name="SeabedTerrain" type="StaticBody3D" parent="."]
+script = ExtResource("11_seabed_terrain")
+surface_material = ExtResource("12_seabed_mat")
+biomes = SubResource("Resource_seabed_biomes")
+enable_occlusion_culling = false
+view_distance = 400.0
+haze_enabled = false
+grass_lift_enabled = false
+snow_lift_enabled = false
 
 [node name="Ambient" type="Node3D" parent="."]
 script = ExtResource("7_ambient")
