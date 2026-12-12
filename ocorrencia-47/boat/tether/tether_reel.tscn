@@ -2,8 +2,8 @@
 
 [ext_resource type="Script" path="res://boat/tether/tether_reel.gd" id="1_tether_reel"]
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_winch"]
-radius = 1.0
+[sub_resource type="BoxShape3D" id="BoxShape3D_winch"]
+size = Vector3(0.85, 0.95, 0.85)
 
 [node name="TetherReel" type="Node3D"]
 script = ExtResource("1_tether_reel")
@@ -13,13 +13,15 @@ script = ExtResource("1_tether_reel")
 [node name="SpoolCoil" type="MeshInstance3D" parent="CoilPivot"]
 
 [node name="AnchorPoint" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.26)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.055)
 
 [node name="RopeMesh" type="MeshInstance3D" parent="."]
 top_level = true
 
 [node name="TetherWinchArea" type="Area3D" parent="." groups=["boat_tether_winch"]]
-monitoring = false
+collision_layer = 0
+collision_mask = 1
+monitorable = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="TetherWinchArea"]
-shape = SubResource("SphereShape3D_winch")
+shape = SubResource("BoxShape3D_winch")

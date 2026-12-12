@@ -24,6 +24,16 @@ uniform float hull_bow_tip_half_width = 0.085;
 uniform vec3 cabin_box_center = vec3(-1.545, 0.78, 0.025);
 uniform vec3 cabin_box_half_extents = vec3(1.375, 0.65, 0.81);
 
+const int MAX_CALM_ZONES = 16;
+uniform int calm_zone_count = 0;
+uniform vec4 calm_zones[16];
+uniform float coast_min_wave_scale : hint_range(0.05, 1.0) = 0.28;
+uniform bool boat_calm_enabled = false;
+uniform vec2 boat_calm_center = vec2(0.0);
+uniform float boat_calm_inner_radius = 4.5;
+uniform float boat_calm_outer_radius = 16.0;
+uniform float boat_min_wave_scale : hint_range(0.1, 1.0) = 0.58;
+
 varying float v_wave_height;
 varying vec3 v_world_pos;
 
@@ -34,6 +44,27 @@ vec3 gerstner_offset(vec4 wave, vec2 xz, float t) {
 	float f = k * (dot(d, xz) - c * t);
 	float a = (wave.z / k) * wave_amplitude_scale;
 	return vec3(d.x * a * cos(f), a * sin(f), d.y * a * cos(f));
+}
+
+float get_wave_calm_factor(vec2 xz) {
+	float factor = 1.0;
+	int count = min(calm_zone_count, MAX_CALM_ZONES);
+	for (int i = 0; i < count; i++) {
+		vec4 zone = calm_zones[i];
+		float d = length(xz - zone.xy);
+		float t = smoothstep(zone.z, max(zone.w, zone.z + 0.01), d);
+		factor = min(factor, mix(coast_min_wave_scale, 1.0, t));
+	}
+	if (boat_calm_enabled) {
+		float db = length(xz - boat_calm_center);
+		float tb = smoothstep(
+			boat_calm_inner_radius,
+			max(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
+			db
+		);
+		factor = min(factor, mix(boat_min_wave_scale, 1.0, tb));
+	}
+	return factor;
 }
 
 bool is_inside_boat_water_mask(vec3 world_pos) {
@@ -73,6 +104,7 @@ void vertex() {
 	disp += gerstner_offset(wave_2, world_pos.xz, wave_time);
 	disp += gerstner_offset(wave_3, world_pos.xz, wave_time);
 	disp += gerstner_offset(wave_4, world_pos.xz, wave_time);
+	disp *= get_wave_calm_factor(world_pos.xz);
 	VERTEX += disp;
 	v_wave_height = disp.y;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

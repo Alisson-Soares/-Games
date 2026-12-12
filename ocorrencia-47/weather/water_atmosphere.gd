@@ -1,67 +1,86 @@
 class_name WaterAtmosphere
 extends Node
-## Transição visual e atmosférica entre superfície e ambiente submerso por faixa de profundidade.
+## Transição visual e atmosférica entre superfície (dirigida pelo WeatherSystem) e ambiente submerso.
 
 @export var transition_speed: float = 6.5
 
-var _world_env: WorldEnvironment = null
-var _sun: DirectionalLight3D = null
+var _weather: WeatherSystem = null
 var _ocean: Ocean = null
-var _env: Environment = null
-
-var _surface_bg_color: Color = Color(0.15, 0.2, 0.25, 1.0)
-var _surface_ambient_color: Color = Color(0.24, 0.3, 0.36, 1.0)
-var _surface_ambient_energy: float = 0.65
-var _surface_fog_color: Color = Color(0.15, 0.2, 0.25, 1.0)
-var _surface_fog_density: float = 0.012
-var _surface_sun_energy: float = 1.0
 
 var _underwater_blend: float = 0.0
+var _submersion_depth: float = 0.0
 
 
 func _ready() -> void:
-	_world_env = get_node_or_null(NodePath("../WorldEnvironment")) as WorldEnvironment
-	_sun = get_node_or_null(NodePath("../DirectionalLight3D")) as DirectionalLight3D
+	process_priority = 0
+	_weather = get_parent() as WeatherSystem
 	_ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
 
-	if _world_env != null and _world_env.environment != null:
-		_env = _world_env.environment.duplicate() as Environment
-		_world_env.environment = _env
-		_surface_bg_color = _env.background_color
-		_surface_ambient_color = _env.ambient_light_color
-		_surface_ambient_energy = _env.ambient_light_energy
-		_surface_fog_color = _env.fog_light_color
-		_surface_fog_density = _env.fog_density
 
-	if _sun != null:
-		_surface_sun_energy = _sun.light_energy
+func set_ocean(target_ocean: Ocean) -> void:
+	_ocean = target_ocean
+
+
+func get_underwater_blend() -> float:
+	return _underwater_blend
+
+
+func is_underwater() -> bool:
+	return _underwater_blend > 0.05
+
+
+func get_submersion_depth() -> float:
+	return _submersion_depth
 
 
 func _process(delta: float) -> void:
-	if _env == null:
+	if _weather == null:
+		_weather = get_parent() as WeatherSystem
+	if _weather == null:
 		return
+
+	var env: Environment = _weather.get_runtime_environment()
+	if env == null:
+		return
+	var sky_mat: ShaderMaterial = _weather.get_sky_material()
+	var sun: DirectionalLight3D = _weather.get_sun_light()
+	var surface: Dictionary = _weather.get_surface_atmosphere_state()
+	if surface.is_empty():
+		return
+
 	if _ocean == null or not is_instance_valid(_ocean):
 		_ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
-	if _ocean == null:
-		return
 
 	var vp: Viewport = get_viewport()
 	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
-	if cam == null:
+	if cam == null or _ocean == null:
+		_underwater_blend = 0.0
+		_submersion_depth = 0.0
+		_apply_surface_state(env, sky_mat, sun, surface)
 		return
 
 	var cam_pos: Vector3 = cam.global_position
 	var water_y: float = _ocean.get_wave_height(cam_pos)
 	var inside_boat_mask: bool = _ocean.is_point_blocked_by_boat(cam_pos)
 	var submersion_m: float = maxf(water_y - cam_pos.y, 0.0) if not inside_boat_mask else 0.0
+	_submersion_depth = submersion_m
 	var target_blend: float = 1.0 if submersion_m > 0.02 else 0.0
 
 	var alpha: float = 1.0 - exp(-transition_speed * delta)
 	_underwater_blend = lerpf(_underwater_blend, target_blend, alpha)
+	_weather.update_rain_particles(cam_pos, _underwater_blend)
 
 	if _underwater_blend <= 0.005:
-		_apply_surface_environment()
+		_underwater_blend = 0.0
+		_apply_surface_state(env, sky_mat, sun, surface)
 		return
+
+	var surf_fog_col: Color = surface["fog_color"] as Color
+	var surf_fog_density: float = float(surface["fog_density"])
+	var surf_fog_sky_affect: float = float(surface["fog_sky_affect"])
+	var surf_ambient_col: Color = surface["ambient_color"] as Color
+	var surf_ambient_energy: float = float(surface["ambient_energy"])
+	var surf_sun_energy: float = float(surface["sun_energy"])
 
 	var col_depth: float = maxf(-cam_pos.y, submersion_m)
 	var target_fog_col: Color
@@ -72,40 +91,54 @@ func _process(delta: float) -> void:
 
 	if col_depth <= 15.0:
 		var t_s: float = clampf(col_depth / 15.0, 0.0, 1.0)
-		target_fog_col = Color(0.06, 0.14, 0.17, 1.0).lerp(Color(0.035, 0.09, 0.13, 1.0), t_s)
-		target_fog_density = lerpf(0.028, 0.036, t_s)
-		target_ambient_col = Color(0.16, 0.25, 0.28, 1.0).lerp(Color(0.11, 0.19, 0.24, 1.0), t_s)
-		target_ambient_energy = lerpf(0.50, 0.34, t_s)
-		target_sun_energy = lerpf(_surface_sun_energy * 0.70, _surface_sun_energy * 0.42, t_s)
+		target_fog_col = Color(0.08, 0.17, 0.20, 1.0).lerp(Color(0.04, 0.10, 0.14, 1.0), t_s)
+		target_fog_density = lerpf(0.018, 0.028, t_s)
+		target_ambient_col = Color(0.20, 0.30, 0.33, 1.0).lerp(Color(0.13, 0.21, 0.26, 1.0), t_s)
+		target_ambient_energy = lerpf(0.60, 0.42, t_s)
+		target_sun_energy = lerpf(surf_sun_energy * 0.78, surf_sun_energy * 0.48, t_s)
 	elif col_depth <= 50.0:
 		var t_o: float = clampf((col_depth - 15.0) / 35.0, 0.0, 1.0)
-		target_fog_col = Color(0.035, 0.09, 0.13, 1.0).lerp(Color(0.015, 0.035, 0.065, 1.0), t_o)
-		target_fog_density = lerpf(0.036, 0.052, t_o)
-		target_ambient_col = Color(0.11, 0.19, 0.24, 1.0).lerp(Color(0.05, 0.09, 0.14, 1.0), t_o)
-		target_ambient_energy = lerpf(0.34, 0.14, t_o)
-		target_sun_energy = lerpf(_surface_sun_energy * 0.42, _surface_sun_energy * 0.12, t_o)
+		target_fog_col = Color(0.04, 0.10, 0.14, 1.0).lerp(Color(0.015, 0.035, 0.065, 1.0), t_o)
+		target_fog_density = lerpf(0.028, 0.048, t_o)
+		target_ambient_col = Color(0.13, 0.21, 0.26, 1.0).lerp(Color(0.05, 0.09, 0.14, 1.0), t_o)
+		target_ambient_energy = lerpf(0.42, 0.14, t_o)
+		target_sun_energy = lerpf(surf_sun_energy * 0.48, surf_sun_energy * 0.10, t_o)
 	else:
 		var t_a: float = clampf((col_depth - 50.0) / 75.0, 0.0, 1.0)
 		target_fog_col = Color(0.015, 0.035, 0.065, 1.0).lerp(Color(0.004, 0.008, 0.018, 1.0), t_a)
-		target_fog_density = lerpf(0.052, 0.075, t_a)
-		target_ambient_col = Color(0.05, 0.09, 0.14, 1.0).lerp(Color(0.015, 0.025, 0.045, 1.0), t_a)
-		target_ambient_energy = lerpf(0.14, 0.035, t_a)
-		target_sun_energy = lerpf(_surface_sun_energy * 0.12, _surface_sun_energy * 0.015, t_a)
+		target_fog_density = lerpf(0.048, 0.078, t_a)
+		target_ambient_col = Color(0.05, 0.09, 0.14, 1.0).lerp(Color(0.012, 0.020, 0.038, 1.0), t_a)
+		target_ambient_energy = lerpf(0.14, 0.025, t_a)
+		target_sun_energy = lerpf(surf_sun_energy * 0.10, surf_sun_energy * 0.01, t_a)
 
-	_env.background_color = _surface_bg_color.lerp(target_fog_col, _underwater_blend)
-	_env.fog_light_color = _surface_fog_color.lerp(target_fog_col, _underwater_blend)
-	_env.fog_density = lerpf(_surface_fog_density, target_fog_density, _underwater_blend)
-	_env.ambient_light_color = _surface_ambient_color.lerp(target_ambient_col, _underwater_blend)
-	_env.ambient_light_energy = lerpf(_surface_ambient_energy, target_ambient_energy, _underwater_blend)
-	if _sun != null:
-		_sun.light_energy = lerpf(_surface_sun_energy, target_sun_energy, _underwater_blend)
+	var blended_fog_col: Color = surf_fog_col.lerp(target_fog_col, _underwater_blend)
+	env.background_color = blended_fog_col
+	env.fog_light_color = blended_fog_col
+	env.fog_density = lerpf(surf_fog_density, target_fog_density, _underwater_blend)
+	env.fog_sky_affect = lerpf(surf_fog_sky_affect, 1.0, _underwater_blend)
+	env.ambient_light_color = surf_ambient_col.lerp(target_ambient_col, _underwater_blend)
+	env.ambient_light_energy = lerpf(surf_ambient_energy, target_ambient_energy, _underwater_blend)
+	if sun != null:
+		sun.light_energy = lerpf(surf_sun_energy, target_sun_energy, _underwater_blend)
+	if sky_mat != null:
+		sky_mat.set_shader_parameter(&"underwater_blend", _underwater_blend)
+		sky_mat.set_shader_parameter(&"underwater_color", target_fog_col)
 
 
-func _apply_surface_environment() -> void:
-	_env.background_color = _surface_bg_color
-	_env.fog_light_color = _surface_fog_color
-	_env.fog_density = _surface_fog_density
-	_env.ambient_light_color = _surface_ambient_color
-	_env.ambient_light_energy = _surface_ambient_energy
-	if _sun != null:
-		_sun.light_energy = _surface_sun_energy
+func _apply_surface_state(
+	env: Environment,
+	sky_mat: ShaderMaterial,
+	sun: DirectionalLight3D,
+	surface: Dictionary
+) -> void:
+	var fog_col: Color = surface["fog_color"] as Color
+	env.background_color = fog_col
+	env.fog_light_color = fog_col
+	env.fog_density = float(surface["fog_density"])
+	env.fog_sky_affect = float(surface["fog_sky_affect"])
+	env.ambient_light_color = surface["ambient_color"] as Color
+	env.ambient_light_energy = float(surface["ambient_energy"])
+	if sun != null:
+		sun.light_energy = float(surface["sun_energy"])
+	if sky_mat != null:
+		sky_mat.set_shader_parameter(&"underwater_blend", 0.0)

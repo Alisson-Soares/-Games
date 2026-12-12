@@ -51,6 +51,27 @@ func get_wave_time() -> float:
 	return waves_node.wave_time
 
 
+func set_wave_calm_zones(zones: Array[Vector4]) -> void:
+	if waves_node != null:
+		waves_node.set_calm_zones(zones)
+
+
+func add_wave_calm_zone(world_position: Vector3, inner_radius: float, outer_radius: float) -> void:
+	if waves_node != null:
+		waves_node.add_calm_zone(world_position, inner_radius, outer_radius)
+
+
+func clear_wave_calm_zones() -> void:
+	if waves_node != null:
+		waves_node.clear_calm_zones()
+
+
+func get_wave_calm_factor(world_position: Vector3) -> float:
+	if waves_node == null:
+		return 1.0
+	return waves_node.get_wave_calm_factor(Vector2(world_position.x, world_position.z))
+
+
 func update_boat_water_mask(
 	enabled: bool,
 	boat_global_transform: Transform3D,
@@ -103,6 +124,41 @@ func should_player_enter_water(player_pos: Vector3, is_on_boat: bool) -> bool:
 	if player_interact == null:
 		return not is_on_boat and not blocked and player_pos.y <= water_y - 0.20
 	return player_interact.should_enter_water(player_pos, water_y, is_on_boat, blocked)
+
+
+func notify_player_water_entry(entry_vertical_velocity: float) -> void:
+	if player_interact != null:
+		player_interact.notify_water_entry(entry_vertical_velocity)
+
+
+func apply_water_buoyancy_to_body(
+	body: RigidBody3D,
+	delta: float,
+	float_depth: float = 0.25,
+	buoyancy_strength: float = 16.0,
+	linear_drag: float = 2.8,
+	angular_drag: float = 3.2
+) -> bool:
+	if body == null or delta <= 0.0:
+		return false
+	var water_y: float = get_wave_height(body.global_position)
+	var submersion: float = water_y - (body.global_position.y - float_depth)
+	if submersion <= 0.0:
+		return false
+
+	var clamped_sub: float = clampf(submersion, 0.0, 2.0)
+	var up_force: float = clamped_sub * buoyancy_strength * body.mass
+	body.apply_central_force(Vector3.UP * up_force)
+
+	var h_damp: float = exp(-linear_drag * delta)
+	var v_damp: float = exp(-linear_drag * 1.15 * delta)
+	body.linear_velocity = Vector3(
+		body.linear_velocity.x * h_damp,
+		body.linear_velocity.y * v_damp,
+		body.linear_velocity.z * h_damp
+	)
+	body.angular_velocity *= exp(-angular_drag * delta)
+	return true
 
 
 func compute_player_swim_velocity(

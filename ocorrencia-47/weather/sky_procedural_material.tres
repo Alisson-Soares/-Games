@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://weather/sky_procedural.gdshader" id="1_sky_shader"]
+
+[resource]
+shader = ExtResource("1_sky_shader")
+shader_parameter/sky_top_color = Color(0.24, 0.34, 0.43, 1)
+shader_parameter/sky_horizon_color = Color(0.46, 0.54, 0.59, 1)
+shader_parameter/ground_bottom_color = Color(0.1, 0.16, 0.21, 1)
+shader_parameter/cloud_color_lit = Color(0.76, 0.81, 0.84, 1)
+shader_parameter/cloud_color_shadow = Color(0.36, 0.43, 0.49, 1)
+shader_parameter/cloud_coverage = 0.44
+shader_parameter/cloud_density = 0.78
+shader_parameter/cloud_softness = 0.11
+shader_parameter/cloud_scale = 1.6
+shader_parameter/cloud_speed = Vector2(0.012, 0.005)
+shader_parameter/cloud_steps = 3.0
+shader_parameter/celestial_color = Color(0.92, 0.94, 0.9, 1)
+shader_parameter/celestial_intensity = 0.55
+shader_parameter/star_intensity = 0.0
+shader_parameter/horizon_haze_height = 0.2
+shader_parameter/underwater_blend = 0.0
+shader_parameter/underwater_color = Color(0.03, 0.08, 0.11, 1)

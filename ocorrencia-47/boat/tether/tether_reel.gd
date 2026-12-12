@@ -1,6 +1,9 @@
 class_name TetherReel
 extends Node3D
-## Carretel elástico estável: voltas/camadas proporcionais, rotação local determinística e pontos de guia no barco.
+## Carretel elástico estável ativado exclusivamente pelo CollisionShape3D de TetherWinchArea.
+
+signal player_entered_reel(player_body: Node3D)
+signal player_exited_reel(player_body: Node3D)
 
 const ROPE_NODE_COUNT: int = 17
 const ROPE_SIDES: int = 4
@@ -29,6 +32,9 @@ const COIL_REBUILD_EPSILON_TURNS: float = 0.015
 @onready var anchor_point: Marker3D = $AnchorPoint as Marker3D
 @onready var rope_mesh: MeshInstance3D = $RopeMesh as MeshInstance3D
 @onready var interaction_area: Area3D = $TetherWinchArea as Area3D
+@onready var activation_shape: CollisionShape3D = $TetherWinchArea/CollisionShape3D as CollisionShape3D
+
+var _bodies_inside: Array[Node3D] = []
 
 var is_linked: bool = false
 var current_length: float = 0.0
@@ -60,6 +66,7 @@ var _boat: Boat = null
 func _ready() -> void:
 	current_color = base_rope_color
 	_boat = _resolve_boat()
+	_setup_activation_area()
 
 	_rope_immediate_mesh = ImmediateMesh.new()
 	_rope_material = StandardMaterial3D.new()
@@ -105,6 +112,55 @@ func _process(_delta: float) -> void:
 
 func set_attach_target(target_node: Node3D) -> void:
 	_attach_target = target_node
+
+
+func _setup_activation_area() -> void:
+	if interaction_area == null:
+		return
+	interaction_area.monitoring = true
+	interaction_area.monitorable = false
+	if not interaction_area.body_entered.is_connected(_on_activation_body_entered):
+		interaction_area.body_entered.connect(_on_activation_body_entered)
+	if not interaction_area.body_exited.is_connected(_on_activation_body_exited):
+		interaction_area.body_exited.connect(_on_activation_body_exited)
+
+
+func _on_activation_body_entered(body: Node3D) -> void:
+	if body == null or not body.is_in_group(&"player"):
+		return
+	if not _bodies_inside.has(body):
+		_bodies_inside.append(body)
+	player_entered_reel.emit(body)
+
+
+func _on_activation_body_exited(body: Node3D) -> void:
+	if body == null:
+		return
+	if _bodies_inside.has(body):
+		_bodies_inside.erase(body)
+	if body.is_in_group(&"player"):
+		player_exited_reel.emit(body)
+
+
+func get_activation_area() -> Area3D:
+	return interaction_area
+
+
+func get_activation_shape() -> CollisionShape3D:
+	return activation_shape
+
+
+func is_player_in_activation_shape(target_player: Node3D = null) -> bool:
+	if interaction_area == null or not interaction_area.monitoring:
+		return false
+	if activation_shape == null or activation_shape.disabled or activation_shape.shape == null:
+		return false
+	if target_player != null:
+		return _bodies_inside.has(target_player) or interaction_area.overlaps_body(target_player)
+	for body: Node3D in _bodies_inside:
+		if is_instance_valid(body) and body.is_in_group(&"player"):
+			return true
+	return false
 
 
 func _resolve_boat() -> Boat:

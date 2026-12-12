@@ -4,7 +4,10 @@ extends Node3D
 
 signal world_generated(seed_value: int, summary: Dictionary)
 
+const SEED_RANDOMIZER := preload("res://map/world_seed_randomizer.gd")
+
 @export var world_seed: int = 47
+@export var randomize_seed_on_start: bool = true
 @export var operational_radius: float = 280.0
 @export var island_scene: PackedScene = preload("res://map/island/island.tscn")
 
@@ -15,6 +18,8 @@ var _last_summary: Dictionary = {}
 
 
 func _ready() -> void:
+	if randomize_seed_on_start:
+		world_seed = SEED_RANDOMIZER.generate_run_seed()
 	generate_world(world_seed)
 
 
@@ -38,6 +43,7 @@ func _sync_island_nodes() -> void:
 		islands_root.remove_child(child)
 		child.queue_free()
 
+	var calm_zones: Array[Vector4] = []
 	var list: Array[Dictionary] = ocean.seabed_node.get_islands_data()
 	for data: Dictionary in list:
 		var island_node: Island = island_scene.instantiate() as Island if island_scene != null else Island.new()
@@ -45,6 +51,12 @@ func _sync_island_nodes() -> void:
 			continue
 		islands_root.add_child(island_node)
 		island_node.configure_from_data(data)
+		var pos: Vector3 = island_node.position
+		var r_coast: float = island_node.coast_radius
+		calm_zones.append(Vector4(pos.x, pos.z, r_coast + 4.0, r_coast + 32.0))
+
+	if ocean.has_method(&"set_wave_calm_zones"):
+		ocean.set_wave_calm_zones(calm_zones)
 
 
 func _log_generation_summary() -> void:

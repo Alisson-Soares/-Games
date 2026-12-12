@@ -162,13 +162,19 @@ func apply_boat_coupling(include_vertical_tilt: bool = true) -> void:
 
 
 func get_nearby_interaction_group() -> StringName:
+	var overlapping: Array[Area3D] = []
 	if interaction_detector != null:
-		var overlapping: Array[Area3D] = interaction_detector.get_overlapping_areas()
+		overlapping = interaction_detector.get_overlapping_areas()
 		for area: Area3D in overlapping:
 			if area.is_in_group(&"boat_control_panel"):
 				return &"boat_control_panel"
-			if area.is_in_group(&"boat_tether_winch"):
-				return &"boat_tether_winch"
-			if area.is_in_group(&"boat_ladder"):
-				return &"boat_ladder"
+
+	if boat != null and boat.has_method(&"get_tether_reel"):
+		var reel: TetherReel = boat.get_tether_reel()
+		if reel != null and reel.is_player_in_activation_shape(self):
+			return &"boat_tether_winch"
+
+	for area: Area3D in overlapping:
+		if area.is_in_group(&"boat_ladder"):
+			return &"boat_ladder"
 	return &""

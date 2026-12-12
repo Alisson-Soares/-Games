@@ -9,6 +9,7 @@ extends Node3D
 @onready var psicose: PsicoseManager = $Psicose as PsicoseManager
 @onready var hud: HUDController = $HUD as HUDController
 @onready var objectives: ObjectivesManager = $Objectives as ObjectivesManager
+@onready var debug_panel: DebugPanel = $DebugPanel as DebugPanel
 
 
 func _ready() -> void:
@@ -27,5 +28,11 @@ func _ready() -> void:
 		if ocean_node != null:
 			player.set_ocean(ocean_node)
 
+	if weather != null and ocean_node != null:
+		weather.set_ocean(ocean_node)
+
 	if hud != null:
 		hud.bind_systems(player, boat)
+
+	if debug_panel != null:
+		debug_panel.bind_systems(weather, player, map)

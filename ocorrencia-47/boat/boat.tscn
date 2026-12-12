@@ -1,9 +1,9 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://xxrnbjh82cfc"]
 
-[ext_resource type="Script" path="res://boat/boat.gd" id="1_boat"]
-[ext_resource type="PackedScene" path="res://boat/assets/barco_resgate.glb" id="2_barco_glb"]
-[ext_resource type="Script" path="res://boat/boat_collision_rig.gd" id="3_col_rig"]
-[ext_resource type="Script" path="res://boat/boat_deck_water.gd" id="4_deck_water"]
+[ext_resource type="Script" uid="uid://c6tmq2uptysf" path="res://boat/boat.gd" id="1_boat"]
+[ext_resource type="PackedScene" uid="uid://81dvdm0e63s7" path="res://boat/assets/barco_resgate.glb" id="2_barco_glb"]
+[ext_resource type="Script" uid="uid://benvcpu64kcts" path="res://boat/boat_collision_rig.gd" id="3_col_rig"]
+[ext_resource type="Script" uid="uid://cixsftjv3dlxv" path="res://boat/boat_deck_water.gd" id="4_deck_water"]
 [ext_resource type="PackedScene" path="res://boat/tether/tether_reel.tscn" id="5_tether_reel"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cabin_water"]
@@ -12,70 +12,73 @@ size = Vector3(2.75, 1.3, 1.62)
 [sub_resource type="SphereShape3D" id="SphereShape3D_panel"]
 radius = 1.1
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_ladder"]
-radius = 1.25
+[sub_resource type="BoxShape3D" id="BoxShape3D_jsmgm"]
 
-[node name="Boat" type="Node3D"]
+[node name="Boat" type="Node3D" unique_id=2041100355]
 script = ExtResource("1_boat")
 
-[node name="VisualRoot" type="Node3D" parent="."]
+[node name="VisualRoot" type="Node3D" parent="." unique_id=1345218894]
 
-[node name="BarcoResgate" parent="VisualRoot" instance=ExtResource("2_barco_glb")]
+[node name="BarcoResgate" parent="VisualRoot" unique_id=1125173662 instance=ExtResource("2_barco_glb")]
 
-[node name="CollisionBody" type="AnimatableBody3D" parent="."]
+[node name="CollisionBody" type="AnimatableBody3D" parent="." unique_id=77818181]
 sync_to_physics = false
 script = ExtResource("3_col_rig")
+ignored_mesh_name_patterns = PackedStringArray("sinal_radio", "sirene", "base_sirene", "farol", "helice", "base_helice", "carretel_corda")
 
-[node name="CabinCollision" type="StaticBody3D" parent="." groups=["boat_cabin_water_blocker"]]
+[node name="CabinCollision" type="StaticBody3D" parent="." unique_id=1340778983 groups=["boat_cabin_water_blocker"]]
 collision_layer = 2
 collision_mask = 0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CabinCollision"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CabinCollision" unique_id=998265623]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.545, 0.78, 0.025)
 shape = SubResource("BoxShape3D_cabin_water")
 
-[node name="BuoyancyPoints" type="Node3D" parent="."]
+[node name="BuoyancyPoints" type="Node3D" parent="." unique_id=130351291]
 
-[node name="BowPoint" type="Marker3D" parent="BuoyancyPoints"]
+[node name="BowPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=17297991]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, 0)
 
-[node name="SternPoint" type="Marker3D" parent="BuoyancyPoints"]
+[node name="SternPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=489584136]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 0)
 
-[node name="PortPoint" type="Marker3D" parent="BuoyancyPoints"]
+[node name="PortPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=1484149367]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.8)
 
-[node name="StarboardPoint" type="Marker3D" parent="BuoyancyPoints"]
+[node name="StarboardPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=729784518]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.8)
 
-[node name="MountPoints" type="Node3D" parent="."]
+[node name="MountPoints" type="Node3D" parent="." unique_id=1578210380]
 
-[node name="Cabin" type="Node3D" parent="MountPoints"]
+[node name="Cabin" type="Node3D" parent="MountPoints" unique_id=515575727]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.33, 0.84, -0.04)
 
-[node name="ControlPanel" type="Node3D" parent="MountPoints"]
+[node name="ControlPanel" type="Node3D" parent="MountPoints" unique_id=556507940]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 0.65, 0)
 
-[node name="ControlPanelArea" type="Area3D" parent="MountPoints/ControlPanel" groups=["boat_control_panel"]]
+[node name="ControlPanelArea" type="Area3D" parent="MountPoints/ControlPanel" unique_id=1245349412 groups=["boat_control_panel"]]
 monitoring = false
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/ControlPanel/ControlPanelArea"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/ControlPanel/ControlPanelArea" unique_id=1401955143]
 shape = SubResource("SphereShape3D_panel")
 
-[node name="Ladder" type="Node3D" parent="MountPoints"]
+[node name="Ladder" type="Node3D" parent="MountPoints" unique_id=879204828]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.02, 0.94)
 
-[node name="LadderArea" type="Area3D" parent="MountPoints/Ladder" groups=["boat_ladder"]]
+[node name="LadderArea" type="Area3D" parent="MountPoints/Ladder" unique_id=139028972 groups=["boat_ladder"]]
 monitoring = false
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/Ladder/LadderArea"]
-shape = SubResource("SphereShape3D_ladder")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/Ladder/LadderArea" unique_id=2071415342]
+transform = Transform3D(1.2315087, 0, 0, 0, 0.3303647, 0, 0, 0, 1, 0, -0.3640753, 0.08658236)
+shape = SubResource("BoxShape3D_jsmgm")
 
-[node name="TetherReel" parent="MountPoints" instance=ExtResource("5_tether_reel")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.329, 0.609, -0.426)
+[node name="TetherReel" parent="MountPoints" unique_id=35167409 instance=ExtResource("5_tether_reel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.329283, 0.608988, -0.425667)
 
-[node name="Lights" type="Node3D" parent="MountPoints"]
+[node name="Lights" type="Node3D" parent="MountPoints" unique_id=1971444032]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.93, 1.5, 0.03)
 
-[node name="DeckWater" type="Node3D" parent="."]
+[node name="DeckWater" type="Node3D" parent="." unique_id=1338006335]
 script = ExtResource("4_deck_water")
+
+[editable path="MountPoints/TetherReel"]

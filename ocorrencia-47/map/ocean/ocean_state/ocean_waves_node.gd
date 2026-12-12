@@ -11,6 +11,15 @@ extends Node
 @export var wave_3: Vector4 = Vector4(-0.65, 0.75, 0.10, 11.0)
 @export var wave_4: Vector4 = Vector4(0.85, -0.5, 0.08, 6.5)
 
+const MAX_CALM_ZONES: int = 16
+
+@export_group("Wave Calm Zones")
+@export_range(0.05, 1.0, 0.01) var coast_min_wave_scale: float = 0.28
+@export var boat_calm_enabled: bool = true
+@export var boat_calm_inner_radius: float = 4.5
+@export var boat_calm_outer_radius: float = 16.0
+@export_range(0.1, 1.0, 0.01) var boat_min_wave_scale: float = 0.58
+
 var wave_time: float = 0.0
 var _shader_material: ShaderMaterial = null
 
@@ -22,6 +31,8 @@ var _hull_bow_taper_x: float = -2.088
 var _hull_bow_tip_half_width: float = 0.085
 var _cabin_box_center: Vector3 = Vector3(-1.545, 0.78, 0.025)
 var _cabin_box_half_extents: Vector3 = Vector3(1.375, 0.65, 0.81)
+var _calm_zones: Array[Vector4] = []
+var _boat_calm_center: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -49,6 +60,7 @@ func sync_shader_parameters() -> void:
 	_shader_material.set_shader_parameter(&"wave_3", wave_3)
 	_shader_material.set_shader_parameter(&"wave_4", wave_4)
 	_sync_boat_mask_uniforms()
+	_sync_calm_zone_uniforms()
 
 
 func update_boat_water_mask(
@@ -69,7 +81,51 @@ func update_boat_water_mask(
 	_hull_bow_tip_half_width = bow_tip_half_width
 	_cabin_box_center = cabin_center_local
 	_cabin_box_half_extents = cabin_half_extents
+	_boat_calm_center = Vector2(boat_global_transform.origin.x, boat_global_transform.origin.z)
 	_sync_boat_mask_uniforms()
+
+
+func set_calm_zones(zones: Array[Vector4]) -> void:
+	_calm_zones.clear()
+	var limit: int = mini(zones.size(), MAX_CALM_ZONES)
+	for i: int in range(limit):
+		_calm_zones.append(zones[i])
+	_sync_calm_zone_uniforms()
+
+
+func add_calm_zone(world_pos: Vector3, inner_radius: float, outer_radius: float) -> void:
+	if _calm_zones.size() >= MAX_CALM_ZONES:
+		return
+	var r_in: float = maxf(inner_radius, 0.5)
+	var r_out: float = maxf(outer_radius, r_in + 0.5)
+	_calm_zones.append(Vector4(world_pos.x, world_pos.z, r_in, r_out))
+	_sync_calm_zone_uniforms()
+
+
+func clear_calm_zones() -> void:
+	_calm_zones.clear()
+	_sync_calm_zone_uniforms()
+
+
+func get_calm_zone_count() -> int:
+	return _calm_zones.size()
+
+
+func get_wave_calm_factor(xz: Vector2) -> float:
+	var factor: float = 1.0
+	for zone: Vector4 in _calm_zones:
+		var d: float = xz.distance_to(Vector2(zone.x, zone.y))
+		var t: float = smoothstep(zone.z, maxf(zone.w, zone.z + 0.01), d)
+		factor = minf(factor, lerpf(coast_min_wave_scale, 1.0, t))
+	if _boat_mask_enabled and boat_calm_enabled:
+		var db: float = xz.distance_to(_boat_calm_center)
+		var tb: float = smoothstep(
+			boat_calm_inner_radius,
+			maxf(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
+			db
+		)
+		factor = minf(factor, lerpf(boat_min_wave_scale, 1.0, tb))
+	return factor
 
 
 func is_point_inside_cabin(world_position: Vector3) -> bool:
@@ -114,7 +170,7 @@ func get_wave_displacement_at_rest(rest_xz: Vector2, at_time: float = -1.0) -> V
 	disp += _gerstner_offset(wave_2, rest_xz, t)
 	disp += _gerstner_offset(wave_3, rest_xz, t)
 	disp += _gerstner_offset(wave_4, rest_xz, t)
-	return disp
+	return disp * get_wave_calm_factor(rest_xz)
 
 
 func get_wave_displacement(world_position: Vector3, at_time: float = -1.0) -> Vector3:
@@ -155,6 +211,25 @@ func _sync_boat_mask_uniforms() -> void:
 	_shader_material.set_shader_parameter(&"hull_bow_tip_half_width", _hull_bow_tip_half_width)
 	_shader_material.set_shader_parameter(&"cabin_box_center", _cabin_box_center)
 	_shader_material.set_shader_parameter(&"cabin_box_half_extents", _cabin_box_half_extents)
+	_shader_material.set_shader_parameter(&"boat_calm_enabled", _boat_mask_enabled and boat_calm_enabled)
+	_shader_material.set_shader_parameter(&"boat_calm_center", _boat_calm_center)
+	_shader_material.set_shader_parameter(&"boat_calm_inner_radius", boat_calm_inner_radius)
+	_shader_material.set_shader_parameter(&"boat_calm_outer_radius", boat_calm_outer_radius)
+	_shader_material.set_shader_parameter(&"boat_min_wave_scale", boat_min_wave_scale)
+
+
+func _sync_calm_zone_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	var packed := PackedVector4Array()
+	packed.resize(MAX_CALM_ZONES)
+	for i: int in range(mini(_calm_zones.size(), MAX_CALM_ZONES)):
+		packed[i] = _calm_zones[i]
+	_shader_material.set_shader_parameter(&"calm_zone_count", _calm_zones.size())
+	_shader_material.set_shader_parameter(&"calm_zones", packed)
+	_shader_material.set_shader_parameter(&"coast_min_wave_scale", coast_min_wave_scale)
 
 
 func _gerstner_offset(wave: Vector4, xz: Vector2, t: float) -> Vector3:

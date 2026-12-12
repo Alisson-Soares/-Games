@@ -75,6 +75,11 @@ func world_height() -> float:
 	return SeabedTerrainGen.ABYSSAL_MAX_DEPTH
 
 
+func stop_generation() -> void:
+	super.stop_generation()
+	_seabed_gen = null
+
+
 func get_seabed_generator() -> SeabedTerrainGen:
 	return _seabed_gen
 
