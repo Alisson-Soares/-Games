@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://map/ocean/ocean.gd" id="1_ocean"]
+[ext_resource type="Shader" path="res://map/ocean/ocean.gdshader" id="2_shader"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_state_machine.gd" id="3_osm"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_waves_node.gd" id="4_waves"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_seabed_node.gd" id="5_seabed"]
+[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_player_interact.gd" id="6_pinteract"]
+[ext_resource type="Script" path="res://map/ocean/ambient/marine_ambient.gd" id="7_ambient"]
+[ext_resource type="Script" path="res://map/ocean/ambient/marine_snow.gd" id="8_snow"]
+[ext_resource type="Script" path="res://map/ocean/ambient/common_schools.gd" id="9_common"]
+[ext_resource type="Script" path="res://map/ocean/ambient/bioluminescent_school.gd" id="10_biolum"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ocean"]
+render_priority = 0
+shader = ExtResource("2_shader")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ocean"]
+material = SubResource("ShaderMaterial_ocean")
+size = Vector2(240, 240)
+subdivide_width = 160
+subdivide_depth = 160
+
+[node name="Ocean" type="Node3D"]
+script = ExtResource("1_ocean")
+
+[node name="OceanMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ocean")
+
+[node name="OceanStateMachine" type="Node" parent="."]
+script = ExtResource("3_osm")
+
+[node name="WavesNode" type="Node" parent="OceanStateMachine"]
+script = ExtResource("4_waves")
+ocean_mesh_path = NodePath("../../OceanMesh")
+
+[node name="SeabedNode" type="Node" parent="OceanStateMachine"]
+script = ExtResource("5_seabed")
+
+[node name="PlayerInteract" type="Node" parent="OceanStateMachine"]
+script = ExtResource("6_pinteract")
+
+[node name="Ambient" type="Node3D" parent="."]
+script = ExtResource("7_ambient")
+
+[node name="MarineSnow" type="Node3D" parent="Ambient"]
+script = ExtResource("8_snow")
+
+[node name="CommonSchools" type="Node3D" parent="Ambient"]
+script = ExtResource("9_common")
+
+[node name="BioluminescentSchool" type="Node3D" parent="Ambient"]
+script = ExtResource("10_biolum")

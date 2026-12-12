@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://psicose/psicose_manager.gd" id="1_psicose"]
+[ext_resource type="Script" path="res://psicose/predator_traces.gd" id="2_traces"]
+[ext_resource type="Script" path="res://psicose/cable_cut_manager.gd" id="3_cut"]
+[ext_resource type="Script" path="res://psicose/environmental_horror.gd" id="4_horror"]
+
+[node name="Psicose" type="Node3D"]
+script = ExtResource("1_psicose")
+
+[node name="PredatorTraces" type="Node3D" parent="."]
+script = ExtResource("2_traces")
+
+[node name="CableCutManager" type="Node" parent="."]
+script = ExtResource("3_cut")
+
+[node name="EnvironmentalHorror" type="Node3D" parent="."]
+script = ExtResource("4_horror")

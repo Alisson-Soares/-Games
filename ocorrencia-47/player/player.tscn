@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://player/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://player/camera_rig.gd" id="2_camrig"]
+[ext_resource type="Script" path="res://player/tether_cable.gd" id="3_tether"]
+[ext_resource type="Script" path="res://player/oxygen_system.gd" id="4_oxygen"]
+[ext_resource type="Script" path="res://player/player_state/player_state_machine.gd" id="5_fsm"]
+[ext_resource type="Script" path="res://player/player_state/state_walking.gd" id="6_walk"]
+[ext_resource type="Script" path="res://player/player_state/state_piloting.gd" id="7_pilot"]
+[ext_resource type="Script" path="res://player/player_state/state_swim_free.gd" id="8_sfree"]
+[ext_resource type="Script" path="res://player/player_state/state_swim_linked.gd" id="9_slinked"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.35
+height = 1.8
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+script = ExtResource("2_camrig")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+
+[node name="TetherCable" type="Node3D" parent="."]
+script = ExtResource("3_tether")
+
+[node name="OxygenSystem" type="Node" parent="."]
+script = ExtResource("4_oxygen")
+
+[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+script = ExtResource("5_fsm")
+initial_state = NodePath("Walking")
+
+[node name="Walking" type="Node" parent="StateMachine"]
+script = ExtResource("6_walk")
+
+[node name="Piloting" type="Node" parent="StateMachine"]
+script = ExtResource("7_pilot")
+
+[node name="SwimFree" type="Node" parent="StateMachine"]
+script = ExtResource("8_sfree")
+
+[node name="SwimLinked" type="Node" parent="StateMachine"]
+script = ExtResource("9_slinked")

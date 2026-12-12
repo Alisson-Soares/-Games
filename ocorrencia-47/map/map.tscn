@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://map/map.gd" id="1_map"]
+[ext_resource type="PackedScene" path="res://map/ocean/ocean.tscn" id="2_ocean"]
+
+[node name="Map" type="Node3D"]
+script = ExtResource("1_map")
+
+[node name="Ocean" parent="." instance=ExtResource("2_ocean")]
+
+[node name="Islands" type="Node3D" parent="."]

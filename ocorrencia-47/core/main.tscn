@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core/main_controller.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://map/map.tscn" id="2_map"]
+[ext_resource type="PackedScene" path="res://boat/boat.tscn" id="3_boat"]
+[ext_resource type="PackedScene" path="res://player/player.tscn" id="4_player"]
+[ext_resource type="PackedScene" path="res://weather/weather.tscn" id="5_weather"]
+[ext_resource type="PackedScene" path="res://psicose/psicose.tscn" id="6_psicose"]
+[ext_resource type="PackedScene" path="res://hud/hud.tscn" id="7_hud"]
+[ext_resource type="Script" path="res://objectives/objectives_manager.gd" id="8_objectives"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="Boat" parent="." instance=ExtResource("3_boat")]
+
+[node name="Player" parent="." instance=ExtResource("4_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1.2, 7.5)
+
+[node name="Weather" parent="." instance=ExtResource("5_weather")]
+
+[node name="Psicose" parent="." instance=ExtResource("6_psicose")]
+
+[node name="HUD" parent="." instance=ExtResource("7_hud")]
+
+[node name="Objectives" type="Node" parent="."]
+script = ExtResource("8_objectives")

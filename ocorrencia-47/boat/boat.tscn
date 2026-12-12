@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://boat/boat.gd" id="1_boat"]
+[ext_resource type="PackedScene" path="res://boat/assets/barco_resgate.glb" id="2_barco_glb"]
+[ext_resource type="Script" path="res://boat/boat_collision_rig.gd" id="3_col_rig"]
+[ext_resource type="Script" path="res://boat/boat_deck_water.gd" id="4_deck_water"]
+
+[node name="Boat" type="Node3D"]
+script = ExtResource("1_boat")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="BarcoResgate" parent="VisualRoot" instance=ExtResource("2_barco_glb")]
+
+[node name="CollisionBody" type="AnimatableBody3D" parent="."]
+script = ExtResource("3_col_rig")
+
+[node name="BuoyancyPoints" type="Node3D" parent="."]
+
+[node name="BowPoint" type="Marker3D" parent="BuoyancyPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, 0)
+
+[node name="SternPoint" type="Marker3D" parent="BuoyancyPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 0)
+
+[node name="PortPoint" type="Marker3D" parent="BuoyancyPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.8)
+
+[node name="StarboardPoint" type="Marker3D" parent="BuoyancyPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.8)
+
+[node name="MountPoints" type="Node3D" parent="."]
+
+[node name="Cabin" type="Node3D" parent="MountPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.33, 0.84, -0.04)
+
+[node name="ControlPanel" type="Node3D" parent="MountPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 0.75, 0)
+
+[node name="Ladder" type="Node3D" parent="MountPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.02, 0.94)
+
+[node name="TetherWinch" type="Node3D" parent="MountPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.33, 0.61, -0.43)
+
+[node name="Lights" type="Node3D" parent="MountPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.93, 1.5, 0.03)
+
+[node name="DeckWater" type="Node3D" parent="."]
+script = ExtResource("4_deck_water")
