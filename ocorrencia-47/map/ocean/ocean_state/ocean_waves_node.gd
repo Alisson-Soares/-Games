@@ -1,6 +1,6 @@
 class_name OceanWavesNode
 extends Node
-## Cálculo matemático das ondas Gerstner sincronizado entre CPU (GDScript) e GPU (Shader).
+## Cálculo matemático das ondas Gerstner sincronizado entre CPU e GPU, incluindo máscara de casco/cabine.
 
 @export var ocean_mesh_path: NodePath = NodePath("../../OceanMesh")
 @export var wave_speed_scale: float = 1.0
@@ -14,8 +14,18 @@ extends Node
 var wave_time: float = 0.0
 var _shader_material: ShaderMaterial = null
 
+var _boat_mask_enabled: bool = false
+var _boat_inv_transform: Transform3D = Transform3D.IDENTITY
+var _hull_bounds_min: Vector3 = Vector3(-3.08, -0.60, -0.86)
+var _hull_bounds_max: Vector3 = Vector3(2.78, 0.62, 0.90)
+var _hull_bow_taper_x: float = -1.95
+var _hull_bow_tip_half_width: float = 0.14
+var _cabin_box_center: Vector3 = Vector3(-1.545, 0.78, 0.025)
+var _cabin_box_half_extents: Vector3 = Vector3(1.375, 0.65, 0.81)
+
 
 func _ready() -> void:
+	process_physics_priority = -20
 	_shader_material = _get_ocean_material()
 	sync_shader_parameters()
 
@@ -38,6 +48,64 @@ func sync_shader_parameters() -> void:
 	_shader_material.set_shader_parameter(&"wave_2", wave_2)
 	_shader_material.set_shader_parameter(&"wave_3", wave_3)
 	_shader_material.set_shader_parameter(&"wave_4", wave_4)
+	_sync_boat_mask_uniforms()
+
+
+func update_boat_water_mask(
+	enabled: bool,
+	boat_global_transform: Transform3D,
+	hull_min: Vector3,
+	hull_max: Vector3,
+	bow_taper_x: float,
+	bow_tip_half_width: float,
+	cabin_center_local: Vector3,
+	cabin_half_extents: Vector3
+) -> void:
+	_boat_mask_enabled = enabled
+	_boat_inv_transform = boat_global_transform.affine_inverse()
+	_hull_bounds_min = hull_min
+	_hull_bounds_max = hull_max
+	_hull_bow_taper_x = bow_taper_x
+	_hull_bow_tip_half_width = bow_tip_half_width
+	_cabin_box_center = cabin_center_local
+	_cabin_box_half_extents = cabin_half_extents
+	_sync_boat_mask_uniforms()
+
+
+func is_point_inside_cabin(world_position: Vector3) -> bool:
+	if not _boat_mask_enabled:
+		return false
+	var local_pos: Vector3 = _boat_inv_transform * world_position
+	var delta_vec: Vector3 = (local_pos - _cabin_box_center).abs()
+	return (
+		delta_vec.x <= _cabin_box_half_extents.x
+		and delta_vec.y <= _cabin_box_half_extents.y
+		and delta_vec.z <= _cabin_box_half_extents.z
+	)
+
+
+func is_point_inside_hull_cavity(world_position: Vector3) -> bool:
+	if not _boat_mask_enabled:
+		return false
+	var local_pos: Vector3 = _boat_inv_transform * world_position
+	if local_pos.x < _hull_bounds_min.x or local_pos.x > _hull_bounds_max.x:
+		return false
+	if local_pos.y < _hull_bounds_min.y - 1.5 or local_pos.y > _hull_bounds_max.y:
+		return false
+
+	var center_z: float = (_hull_bounds_min.z + _hull_bounds_max.z) * 0.5
+	var full_half_w: float = (_hull_bounds_max.z - _hull_bounds_min.z) * 0.5
+	var local_half_w: float = full_half_w
+	if local_pos.x < _hull_bow_taper_x:
+		var taper_span: float = maxf(_hull_bow_taper_x - _hull_bounds_min.x, 0.001)
+		var t: float = clampf((local_pos.x - _hull_bounds_min.x) / taper_span, 0.0, 1.0)
+		local_half_w = lerpf(_hull_bow_tip_half_width, full_half_w, t)
+
+	return absf(local_pos.z - center_z) <= local_half_w
+
+
+func is_point_blocked_by_boat(world_position: Vector3) -> bool:
+	return is_point_inside_cabin(world_position) or is_point_inside_hull_cavity(world_position)
 
 
 func get_wave_displacement_at_rest(rest_xz: Vector2, at_time: float = -1.0) -> Vector3:
@@ -72,6 +140,21 @@ func get_wave_normal(world_position: Vector3, sample_step: float = 0.35, at_time
 	var tangent_x := Vector3(2.0 * step, h_right - h_left, 0.0)
 	var tangent_z := Vector3(0.0, h_front - h_back, 2.0 * step)
 	return tangent_z.cross(tangent_x).normalized()
+
+
+func _sync_boat_mask_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	_shader_material.set_shader_parameter(&"boat_mask_enabled", _boat_mask_enabled)
+	_shader_material.set_shader_parameter(&"boat_inv_transform", _boat_inv_transform)
+	_shader_material.set_shader_parameter(&"hull_bounds_min", _hull_bounds_min)
+	_shader_material.set_shader_parameter(&"hull_bounds_max", _hull_bounds_max)
+	_shader_material.set_shader_parameter(&"hull_bow_taper_x", _hull_bow_taper_x)
+	_shader_material.set_shader_parameter(&"hull_bow_tip_half_width", _hull_bow_tip_half_width)
+	_shader_material.set_shader_parameter(&"cabin_box_center", _cabin_box_center)
+	_shader_material.set_shader_parameter(&"cabin_box_half_extents", _cabin_box_half_extents)
 
 
 func _gerstner_offset(wave: Vector4, xz: Vector2, t: float) -> Vector3:

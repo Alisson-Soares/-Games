@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Shader do oceano básico low-poly com 4 ondas Gerstner sincronizadas com OceanWavesNode.
+// Shader do oceano básico low-poly com 4 ondas Gerstner sincronizadas e recorte para casco/cabine.
 
 uniform float wave_time = 0.0;
 uniform float wave_speed_scale = 1.0;
@@ -15,7 +15,17 @@ uniform vec3 deep_color : source_color = vec3(0.02, 0.055, 0.085);
 uniform vec3 crest_color : source_color = vec3(0.07, 0.14, 0.18);
 uniform vec3 foam_color : source_color = vec3(0.55, 0.64, 0.68);
 
+uniform bool boat_mask_enabled = false;
+uniform mat4 boat_inv_transform = mat4(1.0);
+uniform vec3 hull_bounds_min = vec3(-3.08, -0.60, -0.86);
+uniform vec3 hull_bounds_max = vec3(2.78, 0.62, 0.90);
+uniform float hull_bow_taper_x = -1.95;
+uniform float hull_bow_tip_half_width = 0.14;
+uniform vec3 cabin_box_center = vec3(-1.545, 0.78, 0.025);
+uniform vec3 cabin_box_half_extents = vec3(1.375, 0.65, 0.81);
+
 varying float v_wave_height;
+varying vec3 v_world_pos;
 
 vec3 gerstner_offset(vec4 wave, vec2 xz, float t) {
 	float k = 6.28318530718 / max(wave.w, 0.001);
@@ -26,6 +36,37 @@ vec3 gerstner_offset(vec4 wave, vec2 xz, float t) {
 	return vec3(d.x * a * cos(f), a * sin(f), d.y * a * cos(f));
 }
 
+bool is_inside_boat_water_mask(vec3 world_pos) {
+	if (!boat_mask_enabled) {
+		return false;
+	}
+	vec3 local_pos = (boat_inv_transform * vec4(world_pos, 1.0)).xyz;
+
+	// Bloco sólido impermeável de CabinCollision: a água nunca entra na cabine.
+	if (all(lessThanEqual(abs(local_pos - cabin_box_center), cabin_box_half_extents))) {
+		return true;
+	}
+
+	// Recorte do interior do casco e convés respeitando o afunilamento da proa.
+	if (local_pos.x >= hull_bounds_min.x && local_pos.x <= hull_bounds_max.x) {
+		if (local_pos.y >= hull_bounds_min.y - 1.5 && local_pos.y <= hull_bounds_max.y) {
+			float center_z = (hull_bounds_min.z + hull_bounds_max.z) * 0.5;
+			float full_half_w = (hull_bounds_max.z - hull_bounds_min.z) * 0.5;
+			float local_half_w = full_half_w;
+			if (local_pos.x < hull_bow_taper_x) {
+				float taper_span = max(hull_bow_taper_x - hull_bounds_min.x, 0.001);
+				float t = clamp((local_pos.x - hull_bounds_min.x) / taper_span, 0.0, 1.0);
+				local_half_w = mix(hull_bow_tip_half_width, full_half_w, t);
+			}
+			if (abs(local_pos.z - center_z) <= local_half_w) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 disp = gerstner_offset(wave_1, world_pos.xz, wave_time);
@@ -34,9 +75,14 @@ void vertex() {
 	disp += gerstner_offset(wave_4, world_pos.xz, wave_time);
 	VERTEX += disp;
 	v_wave_height = disp.y;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	if (is_inside_boat_water_mask(v_world_pos)) {
+		discard;
+	}
+
 	vec3 flat_normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	if (dot(flat_normal, VIEW) < 0.0) {
 		flat_normal = -flat_normal;

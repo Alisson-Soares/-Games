@@ -12,10 +12,20 @@ extends Node3D
 
 
 func _ready() -> void:
-	if map != null and boat != null:
-		var ocean_node: Ocean = map.get_node_or_null(NodePath("Ocean")) as Ocean
-		if ocean_node != null:
-			boat.set_ocean(ocean_node)
+	var ocean_node: Ocean = null
+	if map != null:
+		ocean_node = map.get_node_or_null(NodePath("Ocean")) as Ocean
 
-	if player != null and player.camera_rig != null and boat != null:
-		player.camera_rig.look_at(boat.global_position + Vector3(0.0, 0.35, 0.0), Vector3.UP)
+	if boat != null and ocean_node != null:
+		boat.set_ocean(ocean_node)
+		boat.snap_to_ocean_surface()
+
+	if player != null:
+		if boat != null:
+			player.set_boat(boat)
+			player.global_position = boat.to_global(Vector3(1.1, 0.24, 0.0))
+		if ocean_node != null:
+			player.set_ocean(ocean_node)
+
+	if hud != null:
+		hud.bind_systems(player, boat)

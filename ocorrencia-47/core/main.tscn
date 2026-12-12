@@ -17,7 +17,7 @@ script = ExtResource("1_main")
 [node name="Boat" parent="." instance=ExtResource("3_boat")]
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1.2, 7.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.28, 0)
 
 [node name="Weather" parent="." instance=ExtResource("5_weather")]
 

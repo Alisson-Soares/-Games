@@ -1,3 +1,60 @@
 class_name StateSwimFree
 extends PlayerState
-## Nado livre 6DOF (mais rápido, sem referência do barco).
+## Nado livre 6DOF (mais rápido, sem referência ou vínculo com o barco).
+
+@export var swim_speed: float = 4.5
+@export var surface_exit_margin: float = 0.12
+
+
+func enter() -> void:
+	if state_machine != null:
+		state_machine.is_linked = false
+	if player != null:
+		player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		if player.tether_cable != null:
+			player.tether_cable.set_linked(false)
+
+
+func handle_input(event: InputEvent) -> void:
+	if player == null or state_machine == null:
+		return
+	if event.is_action_pressed(&"interact"):
+		if player.get_nearby_interaction_group() == &"boat_ladder" and player.boat != null:
+			player.global_position = player.boat.get_deck_return_global_position()
+			player.velocity = Vector3.ZERO
+			state_machine.exit_water_to_walking()
+
+
+func physics_process(_delta: float) -> void:
+	if player == null or state_machine == null:
+		return
+
+	var input_dir: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	var vertical_input: float = Input.get_axis(&"swim_down", &"swim_up")
+
+	var cam_basis: Basis = (
+		player.camera_rig.get_look_basis()
+		if player.camera_rig != null
+		else Basis(Vector3.UP, player.rotation.y)
+	)
+
+	var wish_dir: Vector3 = (cam_basis * Vector3(input_dir.x, 0.0, input_dir.y)) + (Vector3.UP * vertical_input)
+	if wish_dir.length_squared() > 0.0001:
+		wish_dir = wish_dir.normalized()
+	else:
+		wish_dir = Vector3.ZERO
+
+	player.velocity = wish_dir * swim_speed
+
+	var water_y: float = player.get_water_height()
+	if player.global_position.y >= water_y - 0.05 and player.velocity.y > 0.0 and not player.is_on_floor():
+		player.velocity.y = 0.0
+		player.global_position.y = lerpf(player.global_position.y, water_y - 0.05, 0.25)
+
+	player.move_and_slide()
+
+	# Condição composta simultânea para retornar a WALKING (move.md):
+	# 1. Sair da água; 2. Pisar em superfície sólida; 3. Não estar em PILOTING.
+	var out_of_water: bool = player.global_position.y > water_y - surface_exit_margin and not Input.is_action_pressed(&"swim_down")
+	if out_of_water and player.is_on_floor() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
+		state_machine.exit_water_to_walking()

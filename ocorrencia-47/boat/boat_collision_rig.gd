@@ -30,7 +30,7 @@ enum CollisionMode {
 
 
 func _ready() -> void:
-	sync_to_physics = true
+	sync_to_physics = false
 	if auto_build_on_ready and collision_mode != CollisionMode.MANUAL_CUSTOM:
 		rebuild_collision()
 
@@ -97,6 +97,32 @@ func get_collision_shapes() -> Array[CollisionShape3D]:
 		if child is CollisionShape3D:
 			shapes.append(child as CollisionShape3D)
 	return shapes
+
+
+func fit_cabin_water_blocker(cabin_body: StaticBody3D) -> void:
+	if cabin_body == null:
+		return
+	var visual_root: Node3D = get_node_or_null(visual_root_path) as Node3D
+	if visual_root == null:
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(visual_root, meshes)
+	for mesh_instance: MeshInstance3D in meshes:
+		if mesh_instance.mesh == null:
+			continue
+		if mesh_instance.name.to_lower().contains("cabine"):
+			var local_aabb: AABB = mesh_instance.mesh.get_aabb()
+			var rel_xform: Transform3D = _compute_relative_transform(mesh_instance, visual_root)
+			var cabin_aabb: AABB = rel_xform * local_aabb
+			for child: Node in cabin_body.get_children():
+				if child is CollisionShape3D:
+					var col: CollisionShape3D = child as CollisionShape3D
+					var box := BoxShape3D.new()
+					box.size = cabin_aabb.size + Vector3(0.02, 0.02, 0.03)
+					col.shape = box
+					col.transform = Transform3D(Basis.IDENTITY, cabin_aabb.get_center())
+					break
+			return
 
 
 func _build_shape_for_mesh(mesh: Mesh) -> Shape3D:
