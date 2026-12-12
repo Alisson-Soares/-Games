@@ -9,8 +9,14 @@ extends PlayerState
 func enter() -> void:
 	if state_machine != null:
 		state_machine.is_linked = false
+		state_machine.set_sprinting(false)
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		player.velocity = Vector3(
+			player.velocity.x * 0.4,
+			clampf(player.velocity.y * 0.35, -3.5, 1.0),
+			player.velocity.z * 0.4
+		)
 		if player.tether_cable != null:
 			player.tether_cable.set_linked(false)
 
@@ -25,7 +31,7 @@ func handle_input(event: InputEvent) -> void:
 			state_machine.exit_water_to_walking()
 
 
-func physics_process(_delta: float) -> void:
+func physics_process(delta: float) -> void:
 	if player == null or state_machine == null:
 		return
 
@@ -44,17 +50,22 @@ func physics_process(_delta: float) -> void:
 	else:
 		wish_dir = Vector3.ZERO
 
-	player.velocity = wish_dir * swim_speed
-
-	var water_y: float = player.get_water_height()
-	if player.global_position.y >= water_y - 0.05 and player.velocity.y > 0.0 and not player.is_on_floor():
-		player.velocity.y = 0.0
-		player.global_position.y = lerpf(player.global_position.y, water_y - 0.05, 0.25)
+	var desired_velocity: Vector3 = wish_dir * swim_speed
+	if player.ocean != null:
+		player.velocity = player.ocean.compute_player_swim_velocity(
+			player.global_position,
+			player.velocity,
+			desired_velocity,
+			delta
+		)
+	else:
+		player.velocity = desired_velocity
 
 	player.move_and_slide()
 
 	# Condição composta simultânea para retornar a WALKING (move.md):
 	# 1. Sair da água; 2. Pisar em superfície sólida; 3. Não estar em PILOTING.
+	var water_y: float = player.get_water_height()
 	var out_of_water: bool = player.global_position.y > water_y - surface_exit_margin and not Input.is_action_pressed(&"swim_down")
-	if out_of_water and player.is_on_floor() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
+	if out_of_water and player.is_touching_walkable_surface() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
 		state_machine.exit_water_to_walking()

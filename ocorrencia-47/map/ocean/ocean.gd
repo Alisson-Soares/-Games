@@ -3,6 +3,7 @@ extends Node3D
 ## Orquestrador do oceano e interface pública de altura, normal, corrente e máscara do barco.
 
 @onready var waves_node: OceanWavesNode = $OceanStateMachine/WavesNode as OceanWavesNode
+@onready var player_interact: OceanPlayerInteract = $OceanStateMachine/PlayerInteract as OceanPlayerInteract
 
 
 func _ready() -> void:
@@ -66,6 +67,37 @@ func is_point_blocked_by_boat(world_position: Vector3) -> bool:
 	if waves_node == null:
 		return false
 	return waves_node.is_point_blocked_by_boat(world_position)
+
+
+func get_player_interact() -> OceanPlayerInteract:
+	return player_interact
+
+
+func get_player_surface_y(world_position: Vector3) -> float:
+	var water_y: float = get_wave_height(world_position)
+	if player_interact == null:
+		return water_y - 0.40
+	return player_interact.get_surface_float_y(water_y)
+
+
+func should_player_enter_water(player_pos: Vector3, is_on_boat: bool) -> bool:
+	var water_y: float = get_wave_height(player_pos)
+	var blocked: bool = is_point_blocked_by_boat(player_pos)
+	if player_interact == null:
+		return not is_on_boat and not blocked and player_pos.y <= water_y - 0.20
+	return player_interact.should_enter_water(player_pos, water_y, is_on_boat, blocked)
+
+
+func compute_player_swim_velocity(
+	player_pos: Vector3,
+	current_velocity: Vector3,
+	desired_velocity: Vector3,
+	delta: float
+) -> Vector3:
+	var water_y: float = get_wave_height(player_pos)
+	if player_interact == null:
+		return desired_velocity
+	return player_interact.compute_swim_velocity(player_pos, current_velocity, desired_velocity, water_y, delta)
 
 
 func get_current_velocity(_world_position: Vector3) -> Vector3:

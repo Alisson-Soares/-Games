@@ -49,6 +49,9 @@ near = 0.03
 [node name="TetherCable" type="Node3D" parent="."]
 script = ExtResource("3_tether")
 
+[node name="TetherAttachPoint" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+
 [node name="OxygenSystem" type="Node" parent="."]
 script = ExtResource("4_oxygen")
 

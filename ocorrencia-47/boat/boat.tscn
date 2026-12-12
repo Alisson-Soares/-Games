@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://boat/assets/barco_resgate.glb" id="2_barco_glb"]
 [ext_resource type="Script" path="res://boat/boat_collision_rig.gd" id="3_col_rig"]
 [ext_resource type="Script" path="res://boat/boat_deck_water.gd" id="4_deck_water"]
+[ext_resource type="PackedScene" path="res://boat/tether/tether_reel.tscn" id="5_tether_reel"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cabin_water"]
 size = Vector3(2.75, 1.3, 1.62)
@@ -13,9 +14,6 @@ radius = 1.1
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_ladder"]
 radius = 1.25
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_winch"]
-radius = 1.0
 
 [node name="Boat" type="Node3D"]
 script = ExtResource("1_boat")
@@ -73,14 +71,8 @@ monitoring = false
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/Ladder/LadderArea"]
 shape = SubResource("SphereShape3D_ladder")
 
-[node name="TetherWinch" type="Node3D" parent="MountPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.33, 0.61, -0.43)
-
-[node name="TetherWinchArea" type="Area3D" parent="MountPoints/TetherWinch" groups=["boat_tether_winch"]]
-monitoring = false
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/TetherWinch/TetherWinchArea"]
-shape = SubResource("SphereShape3D_winch")
+[node name="TetherReel" parent="MountPoints" instance=ExtResource("5_tether_reel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.329, 0.609, -0.426)
 
 [node name="Lights" type="Node3D" parent="MountPoints"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.93, 1.5, 0.03)

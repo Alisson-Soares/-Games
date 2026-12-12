@@ -16,10 +16,10 @@ var _shader_material: ShaderMaterial = null
 
 var _boat_mask_enabled: bool = false
 var _boat_inv_transform: Transform3D = Transform3D.IDENTITY
-var _hull_bounds_min: Vector3 = Vector3(-3.08, -0.60, -0.86)
-var _hull_bounds_max: Vector3 = Vector3(2.78, 0.62, 0.90)
-var _hull_bow_taper_x: float = -1.95
-var _hull_bow_tip_half_width: float = 0.14
+var _hull_bounds_min: Vector3 = Vector3(-2.677, -0.554, -0.680)
+var _hull_bounds_max: Vector3 = Vector3(2.648, 0.550, 0.725)
+var _hull_bow_taper_x: float = -2.088
+var _hull_bow_tip_half_width: float = 0.085
 var _cabin_box_center: Vector3 = Vector3(-1.545, 0.78, 0.025)
 var _cabin_box_half_extents: Vector3 = Vector3(1.375, 0.65, 0.81)
 

@@ -17,10 +17,10 @@ uniform vec3 foam_color : source_color = vec3(0.55, 0.64, 0.68);
 
 uniform bool boat_mask_enabled = false;
 uniform mat4 boat_inv_transform = mat4(1.0);
-uniform vec3 hull_bounds_min = vec3(-3.08, -0.60, -0.86);
-uniform vec3 hull_bounds_max = vec3(2.78, 0.62, 0.90);
-uniform float hull_bow_taper_x = -1.95;
-uniform float hull_bow_tip_half_width = 0.14;
+uniform vec3 hull_bounds_min = vec3(-2.677, -0.554, -0.680);
+uniform vec3 hull_bounds_max = vec3(2.648, 0.550, 0.725);
+uniform float hull_bow_taper_x = -2.088;
+uniform float hull_bow_tip_half_width = 0.085;
 uniform vec3 cabin_box_center = vec3(-1.545, 0.78, 0.025);
 uniform vec3 cabin_box_half_extents = vec3(1.375, 0.65, 0.81);
 

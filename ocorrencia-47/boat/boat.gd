@@ -16,10 +16,11 @@ extends Node3D
 @export var turn_speed_radians: float = 0.9
 
 @export_group("Water Cutout Mask")
-@export var hull_water_cutout_min: Vector3 = Vector3(-3.08, -0.60, -0.86)
-@export var hull_water_cutout_max: Vector3 = Vector3(2.78, 0.62, 0.90)
-@export var hull_bow_taper_x: float = -1.95
-@export var hull_bow_tip_half_width: float = 0.14
+@export var gray_hull_bounds_min: Vector3 = Vector3(-2.777, -0.554, -0.780)
+@export var gray_hull_bounds_max: Vector3 = Vector3(2.748, 0.550, 0.825)
+@export var gray_hull_bow_taper_x: float = -2.088
+@export var gray_hull_bow_tip_half_width: float = 0.185
+@export var hull_mask_inset: float = 0.10
 
 @onready var visual_root: Node3D = $VisualRoot as Node3D
 @onready var collision_body: BoatCollisionRig = $CollisionBody as BoatCollisionRig
@@ -31,7 +32,7 @@ extends Node3D
 @onready var starboard_point: Marker3D = $BuoyancyPoints/StarboardPoint as Marker3D
 @onready var control_panel_marker: Node3D = $MountPoints/ControlPanel as Node3D
 @onready var ladder_marker: Node3D = $MountPoints/Ladder as Node3D
-@onready var tether_winch_marker: Node3D = $MountPoints/TetherWinch as Node3D
+@onready var tether_reel: TetherReel = $MountPoints/TetherReel as TetherReel
 
 var autopilot_enabled: bool = false
 var autopilot_target_speed: float = 0.0
@@ -159,17 +160,39 @@ func _sample_buoyancy_target() -> Dictionary:
 	}
 
 
+func get_effective_hull_water_mask() -> Dictionary:
+	var inset: float = maxf(hull_mask_inset, 0.0)
+	var min_pt := Vector3(
+		gray_hull_bounds_min.x + inset,
+		gray_hull_bounds_min.y,
+		gray_hull_bounds_min.z + inset
+	)
+	var max_pt := Vector3(
+		gray_hull_bounds_max.x - inset,
+		gray_hull_bounds_max.y,
+		gray_hull_bounds_max.z - inset
+	)
+	var tip_half_w: float = maxf(gray_hull_bow_tip_half_width - inset, 0.05)
+	return {
+		"min": min_pt,
+		"max": max_pt,
+		"bow_taper_x": gray_hull_bow_taper_x,
+		"bow_tip_half_width": tip_half_w,
+	}
+
+
 func _sync_ocean_water_mask() -> void:
 	if ocean == null:
 		return
+	var hull_mask: Dictionary = get_effective_hull_water_mask()
 	var cabin_box: Dictionary = get_cabin_box_local()
 	ocean.update_boat_water_mask(
 		true,
 		global_transform,
-		hull_water_cutout_min,
-		hull_water_cutout_max,
-		hull_bow_taper_x,
-		hull_bow_tip_half_width,
+		hull_mask["min"] as Vector3,
+		hull_mask["max"] as Vector3,
+		float(hull_mask["bow_taper_x"]),
+		float(hull_mask["bow_tip_half_width"]),
 		cabin_box["center"] as Vector3,
 		cabin_box["half_extents"] as Vector3
 	)
@@ -230,9 +253,17 @@ func get_pilot_stand_global_position() -> Vector3:
 
 
 func get_tether_anchor_global_position() -> Vector3:
-	if tether_winch_marker != null:
-		return tether_winch_marker.global_position
-	return global_position + Vector3(2.33, 0.61, -0.43)
+	if tether_reel != null:
+		return tether_reel.get_anchor_global_position()
+	return to_global(Vector3(2.329, 0.609, -0.426))
+
+
+func get_tether_reel() -> TetherReel:
+	return tether_reel
+
+
+func get_deck_spawn_global_position() -> Vector3:
+	return to_global(Vector3(1.1, 0.24, 0.0))
 
 
 func get_deck_return_global_position() -> Vector3:

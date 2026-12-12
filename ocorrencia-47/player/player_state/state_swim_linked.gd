@@ -9,15 +9,22 @@ extends PlayerState
 func enter() -> void:
 	if state_machine != null:
 		state_machine.is_linked = true
+		state_machine.set_sprinting(false)
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		player.velocity = Vector3(
+			player.velocity.x * 0.4,
+			clampf(player.velocity.y * 0.35, -3.5, 1.0),
+			player.velocity.z * 0.4
+		)
 		if player.tether_cable != null:
 			player.tether_cable.set_linked(true)
 
 
 func exit() -> void:
 	if player != null and player.tether_cable != null:
-		player.tether_cable.set_linked(false)
+		var keep_linked: bool = state_machine != null and state_machine.has_tether_attached
+		player.tether_cable.set_linked(keep_linked)
 
 
 func handle_input(event: InputEvent) -> void:
@@ -52,25 +59,42 @@ func physics_process(delta: float) -> void:
 	var desired_velocity: Vector3 = wish_dir * swim_speed
 
 	if player.tether_cable != null and player.boat != null:
-		var anchor_pos: Vector3 = player.boat.get_tether_anchor_global_position()
-		desired_velocity = player.tether_cable.apply_tether_constraint(
-			player.global_position,
-			anchor_pos,
+		var constraint: Dictionary = player.tether_cable.apply_tether_constraint_full(
+			player.get_tether_attach_global_position(),
 			desired_velocity,
 			delta
 		)
-		player.tether_cable.update_visual(anchor_pos, player.global_position + Vector3(0.0, 0.4, 0.0))
+		desired_velocity = constraint["velocity"] as Vector3
+		if bool(constraint["position_clamped"]):
+			var attach_offset: Vector3 = player.get_tether_attach_global_position() - player.global_position
+			player.global_position = (constraint["clamped_position"] as Vector3) - attach_offset
 
-	player.velocity = desired_velocity
-
-	var water_y: float = player.get_water_height()
-	if player.global_position.y >= water_y - 0.05 and player.velocity.y > 0.0 and not player.is_on_floor():
-		player.velocity.y = 0.0
-		player.global_position.y = lerpf(player.global_position.y, water_y - 0.05, 0.25)
+	if player.ocean != null:
+		player.velocity = player.ocean.compute_player_swim_velocity(
+			player.global_position,
+			player.velocity,
+			desired_velocity,
+			delta
+		)
+	else:
+		player.velocity = desired_velocity
 
 	player.move_and_slide()
 
+	if player.tether_cable != null and player.boat != null:
+		var anchor_pos: Vector3 = player.boat.get_tether_anchor_global_position()
+		var max_len: float = player.tether_cable.get_max_length()
+		var attach_pos: Vector3 = player.get_tether_attach_global_position()
+		var attach_offset: Vector3 = attach_pos - player.global_position
+		var to_attach: Vector3 = attach_pos - anchor_pos
+		if to_attach.length() > max_len:
+			var clamped_attach: Vector3 = anchor_pos + to_attach.normalized() * max_len
+			player.global_position = clamped_attach - attach_offset
+			attach_pos = clamped_attach
+		player.tether_cable.step_rope(attach_pos, delta)
+
 	# Condição composta simultânea para retornar a WALKING (move.md).
+	var water_y: float = player.get_water_height()
 	var out_of_water: bool = player.global_position.y > water_y - surface_exit_margin and not Input.is_action_pressed(&"swim_down")
-	if out_of_water and player.is_on_floor() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
+	if out_of_water and player.is_touching_walkable_surface() and state_machine.get_main_state() != PlayerStateMachine.MainState.PILOTING:
 		state_machine.exit_water_to_walking()

@@ -10,6 +10,9 @@ extends CharacterBody3D
 @onready var oxygen_system: OxygenSystem = $OxygenSystem as OxygenSystem
 @onready var state_machine: PlayerStateMachine = $StateMachine as PlayerStateMachine
 @onready var interaction_detector: Area3D = $InteractionDetector as Area3D
+@onready var tether_attach_point: Marker3D = $TetherAttachPoint as Marker3D
+
+var is_dead: bool = false
 
 
 func _ready() -> void:
@@ -19,27 +22,48 @@ func _ready() -> void:
 		boat = get_tree().get_first_node_in_group(&"boat") as Boat
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
+	_bind_tether_reel()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if camera_rig != null:
 		camera_rig.handle_input(event)
+	if is_dead:
+		return
 	if state_machine != null:
 		state_machine.handle_input(event)
 
 
 func _process(delta: float) -> void:
-	if state_machine != null:
+	if state_machine != null and not is_dead:
 		state_machine.process(delta)
 
 
 func _physics_process(delta: float) -> void:
+	if is_dead:
+		velocity = Vector3.ZERO
+		return
 	if state_machine != null:
 		state_machine.physics_process(delta)
 
 
 func set_boat(target_boat: Boat) -> void:
 	boat = target_boat
+	_bind_tether_reel()
+
+
+func _bind_tether_reel() -> void:
+	if tether_cable != null:
+		if tether_attach_point != null:
+			tether_cable.set_attach_target(tether_attach_point)
+		if boat != null and boat.has_method(&"get_tether_reel"):
+			tether_cable.set_tether_reel(boat.get_tether_reel())
+
+
+func get_tether_attach_global_position() -> Vector3:
+	if tether_attach_point != null:
+		return tether_attach_point.global_position
+	return global_position + Vector3(0.0, 0.42, 0.0)
 
 
 func set_ocean(target_ocean: Ocean) -> void:
@@ -54,21 +78,66 @@ func get_water_height() -> float:
 	return ocean.get_wave_height(global_position)
 
 
+func is_head_underwater() -> bool:
+	if state_machine == null or not state_machine.is_swimming():
+		return false
+	var eye_height: float = camera_rig.swim_eye_height if camera_rig != null else 0.48
+	return (global_position.y + eye_height) < get_water_height() - 0.03
+
+
+func on_drowned() -> void:
+	is_dead = true
+	velocity = Vector3.ZERO
+
+
+func respawn_on_boat() -> void:
+	is_dead = false
+	velocity = Vector3.ZERO
+	if state_machine != null:
+		state_machine.is_linked = false
+		state_machine.has_tether_attached = false
+		state_machine.transition_to(&"Walking")
+	if tether_cable != null:
+		tether_cable.set_linked(false)
+	if boat != null:
+		global_position = boat.get_deck_spawn_global_position()
+
+
 func is_on_boat() -> bool:
 	if boat == null:
+		return false
+	var local_pos: Vector3 = boat.to_local(global_position)
+	var inside_deck_bounds: bool = (
+		local_pos.x >= -2.95
+		and local_pos.x <= 2.75
+		and absf(local_pos.z) <= 0.88
+		and local_pos.y >= 0.05
+		and local_pos.y <= 1.65
+	)
+	if not inside_deck_bounds:
 		return false
 	for i: int in range(get_slide_collision_count()):
 		var col: KinematicCollision3D = get_slide_collision(i)
 		if col != null and col.get_collider() == boat.collision_body:
-			return true
-	var local_pos: Vector3 = boat.to_local(global_position)
+			if col.get_normal().dot(Vector3.UP) >= 0.55:
+				return true
 	return (
-		local_pos.x >= -3.12
-		and local_pos.x <= 2.84
-		and absf(local_pos.z) <= 0.96
-		and local_pos.y >= -0.35
-		and local_pos.y <= 1.60
+		local_pos.x >= -2.85
+		and local_pos.x <= 2.65
+		and absf(local_pos.z) <= 0.80
+		and local_pos.y >= 0.08
+		and local_pos.y <= 1.85
 	)
+
+
+func is_touching_walkable_surface() -> bool:
+	if is_on_floor():
+		return true
+	for i: int in range(get_slide_collision_count()):
+		var col: KinematicCollision3D = get_slide_collision(i)
+		if col != null and col.get_normal().dot(Vector3.UP) >= 0.65:
+			return true
+	return false
 
 
 func apply_boat_coupling(include_vertical_tilt: bool = true) -> void:

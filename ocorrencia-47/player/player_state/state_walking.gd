@@ -13,7 +13,8 @@ func enter() -> void:
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 		if player.tether_cable != null:
-			player.tether_cable.set_linked(false)
+			var keep_linked: bool = state_machine != null and state_machine.has_tether_attached
+			player.tether_cable.set_linked(keep_linked)
 	if state_machine != null:
 		state_machine.set_sprinting(false)
 
@@ -31,7 +32,9 @@ func handle_input(event: InputEvent) -> void:
 		if target_group == &"boat_control_panel":
 			state_machine.transition_to(&"Piloting")
 		elif target_group == &"boat_tether_winch":
-			state_machine.toggle_tether_attached()
+			var attached: bool = state_machine.toggle_tether_attached()
+			if player.tether_cable != null:
+				player.tether_cable.set_linked(attached)
 
 
 func physics_process(delta: float) -> void:
@@ -74,7 +77,13 @@ func physics_process(delta: float) -> void:
 	if on_boat and not jumping and player.velocity.y <= 0.0:
 		player.apply_floor_snap()
 
-	var water_y: float = player.get_water_height()
-	var blocked_by_boat: bool = player.ocean != null and player.ocean.is_point_blocked_by_boat(player.global_position)
-	if not player.is_on_boat() and not blocked_by_boat and player.global_position.y < water_y - water_enter_submersion:
+	if state_machine.has_tether_attached and player.tether_cable != null and player.boat != null:
+		player.tether_cable.step_rope(player.get_tether_attach_global_position(), delta)
+
+	var should_enter: bool = false
+	if player.ocean != null:
+		should_enter = player.ocean.should_player_enter_water(player.global_position, player.is_on_boat())
+	else:
+		should_enter = not player.is_on_boat() and player.global_position.y < player.get_water_height() - water_enter_submersion
+	if should_enter:
 		state_machine.enter_water()
