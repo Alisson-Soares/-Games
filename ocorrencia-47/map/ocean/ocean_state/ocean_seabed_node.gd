@@ -73,6 +73,34 @@ func get_seabed_terrain() -> SeabedChunkTerrain:
 	return _resolve_terrain()
 
 
+func sync_water_lights(
+	count: int,
+	pos_range: PackedVector4Array,
+	dir_type: PackedVector4Array,
+	refract_depth: PackedVector4Array,
+	angles_curve: PackedVector4Array,
+	color_energy: PackedVector4Array,
+	entry_radius: PackedVector4Array,
+	water_level_y: float,
+	underwater_blend: float
+) -> void:
+	var terrain: SeabedChunkTerrain = _resolve_terrain()
+	if terrain == null:
+		return
+	var mat: ShaderMaterial = terrain.get_runtime_seabed_material()
+	if mat == null:
+		return
+	mat.set_shader_parameter(&"water_light_count", count)
+	mat.set_shader_parameter(&"water_light_pos_range", pos_range)
+	mat.set_shader_parameter(&"water_light_dir_type", dir_type)
+	mat.set_shader_parameter(&"water_light_refract_depth", refract_depth)
+	mat.set_shader_parameter(&"water_light_angles_curve", angles_curve)
+	mat.set_shader_parameter(&"water_light_color_energy", color_energy)
+	mat.set_shader_parameter(&"water_light_entry_radius", entry_radius)
+	mat.set_shader_parameter(&"water_level_y", water_level_y)
+	mat.set_shader_parameter(&"camera_underwater_blend", underwater_blend)
+
+
 func is_terrain_ready() -> bool:
 	var terrain: SeabedChunkTerrain = _resolve_terrain()
 	return terrain != null and terrain.terrain_is_ready

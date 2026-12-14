@@ -17,8 +17,82 @@ uniform float slope_rock_threshold : hint_range(0.0, 1.0) = 0.72;
 uniform float slope_rock_blend : hint_range(0.02, 0.4) = 0.14;
 uniform float facet_variation : hint_range(0.0, 0.25) = 0.06;
 
+const int MAX_WATER_LIGHTS = 8;
+uniform int water_light_count = 0;
+uniform vec4 water_light_pos_range[8];
+uniform vec4 water_light_dir_type[8];
+uniform vec4 water_light_refract_depth[8];
+uniform vec4 water_light_angles_curve[8];
+uniform vec4 water_light_color_energy[8];
+uniform vec4 water_light_entry_radius[8];
+uniform float water_level_y = 0.0;
+uniform float camera_underwater_blend = 0.0;
+uniform float seabed_water_light_boost : hint_range(0.0, 4.0) = 1.65;
+
 varying vec3 v_world_pos;
 varying vec4 v_biome;
+
+vec3 safe_normalize(vec3 v, vec3 fallback) {
+	float l = length(v);
+	return l > 0.0001 ? (v / l) : fallback;
+}
+
+float eval_seabed_water_light(int idx, vec3 world_pos, vec3 world_normal) {
+	vec3 light_pos = water_light_pos_range[idx].xyz;
+	float light_range = max(water_light_pos_range[idx].w, 0.1);
+	vec3 spot_dir = safe_normalize(water_light_dir_type[idx].xyz, vec3(0.0, -1.0, 0.0));
+	int light_type = int(water_light_dir_type[idx].w + 0.5);
+	vec3 refract_dir = safe_normalize(water_light_refract_depth[idx].xyz, vec3(0.0, -1.0, 0.0));
+	float pen_depth = max(water_light_refract_depth[idx].w, 0.5);
+	float cos_outer = water_light_angles_curve[idx].x;
+	float cos_inner = max(water_light_angles_curve[idx].y, cos_outer + 0.005);
+	float depth_curve = max(water_light_angles_curve[idx].z, 0.25);
+	float intensity = max(water_light_color_energy[idx].a, 0.0);
+	if (intensity <= 0.001) {
+		return 0.0;
+	}
+
+	if (light_pos.y >= water_level_y) {
+		float depth = max(water_level_y - world_pos.y, 0.0);
+		float dy_ref = max(-refract_dir.y, 0.14);
+		float t_water = depth / dy_ref;
+		if (t_water >= pen_depth) {
+			return 0.0;
+		}
+		vec3 surface_hit = world_pos - refract_dir * t_water;
+		vec3 to_hit = surface_hit - light_pos;
+		float air_dist = length(to_hit);
+		if (air_dist >= light_range) {
+			return 0.0;
+		}
+		float cone = 1.0;
+		if (light_type == 0) {
+			vec3 hit_dir = to_hit / max(air_dist, 0.0001);
+			float spread_pad = clamp(t_water / pen_depth, 0.0, 1.0) * 0.05;
+			cone = smoothstep(cos_outer - spread_pad, cos_inner, dot(hit_dir, spot_dir));
+		}
+		float air_atten = light_type == 2 ? 1.0 : pow(clamp(1.0 - air_dist / light_range, 0.0, 1.0), 1.15);
+		float depth_ratio = clamp(t_water / pen_depth, 0.0, 1.0);
+		float water_atten = exp(-depth_ratio * 2.1 * depth_curve) * (1.0 - smoothstep(0.6, 1.0, depth_ratio));
+		float ndotl = mix(0.35, 1.0, clamp(dot(world_normal, -refract_dir), 0.0, 1.0));
+		return cone * air_atten * water_atten * ndotl * intensity;
+	}
+
+	vec3 to_p = world_pos - light_pos;
+	float dist = length(to_p);
+	float eff_range = min(light_range, pen_depth);
+	if (dist >= eff_range) {
+		return 0.0;
+	}
+	vec3 dir_p = to_p / max(dist, 0.0001);
+	float cone_sub = 1.0;
+	if (light_type == 0) {
+		cone_sub = smoothstep(cos_outer, cos_inner, dot(dir_p, spot_dir));
+	}
+	float dist_atten = pow(clamp(1.0 - dist / eff_range, 0.0, 1.0), depth_curve * 1.4);
+	float ndotl_sub = mix(0.35, 1.0, clamp(dot(world_normal, -dir_p), 0.0, 1.0));
+	return cone_sub * dist_atten * ndotl_sub * intensity;
+}
 
 float facet_hash(vec2 p) {
 	vec2 q = fract(p * vec2(127.1, 311.7));
@@ -87,6 +161,30 @@ void fragment() {
 		base_col *= mix(atten, 1.0, land_weight * 0.5);
 	}
 
-	ALBEDO = clamp(base_col, vec3(0.0), vec3(1.0));
+	vec3 final_albedo = clamp(base_col, vec3(0.0), vec3(1.0));
+	ALBEDO = final_albedo;
 	ROUGHNESS = 0.94;
+
+	vec3 world_normal = safe_normalize((INV_VIEW_MATRIX * vec4(flat_normal, 0.0)).xyz, vec3(0.0, 1.0, 0.0));
+	vec3 seabed_emission = vec3(0.0);
+	if (wy < water_level_y && camera_underwater_blend > 0.01 && water_light_count > 0) {
+		int active_lights = min(water_light_count, MAX_WATER_LIGHTS);
+		vec3 light_accum = vec3(0.0);
+		for (int i = 0; i < active_lights; i++) {
+			float contrib = eval_seabed_water_light(i, v_world_pos, world_normal);
+			if (contrib > 0.001) {
+				light_accum += water_light_color_energy[i].rgb * contrib;
+			}
+		}
+		seabed_emission = final_albedo * light_accum * seabed_water_light_boost * camera_underwater_blend;
+	}
+	EMISSION = seabed_emission;
+}
+
+void light() {
+	float land_mask = smoothstep(water_level_y - 0.15, water_level_y + 0.25, v_world_pos.y);
+	if (land_mask > 0.001) {
+		float ndotl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+		DIFFUSE_LIGHT += ndotl * ATTENUATION * LIGHT_COLOR * (land_mask / PI);
+	}
 }

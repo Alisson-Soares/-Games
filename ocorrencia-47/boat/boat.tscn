@@ -7,7 +7,8 @@
 [ext_resource type="PackedScene" path="res://boat/tether/tether_reel.tscn" id="5_tether_reel"]
 [ext_resource type="Script" uid="uid://btwgjd18geyjt" path="res://boat/boat_water_mask.gd" id="6_water_mask"]
 [ext_resource type="Script" uid="uid://dkh7kkyjgkq6w" path="res://boat/boat_bow_wave.gd" id="7_bow_wave"]
-[ext_resource type="Script" path="res://boat/sirene_light.gd" id="8_sirene_light"]
+[ext_resource type="Script" uid="uid://c3lo5acfo1mdf" path="res://boat/sirene_light.gd" id="8_sirene_light"]
+[ext_resource type="Script" uid="uid://cir7sed5ficmw" path="res://map/ocean/water_light_influence.gd" id="9_water_light_influence"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
 size = Vector3(2.79, 1.34, 1.64)
@@ -99,16 +100,19 @@ light_energy = 0.65
 light_specular = 0.0
 omni_range = 4.5
 
-[node name="FarolLight" type="SpotLight3D" parent="MountPoints/Lights" unique_id=1971444033 groups=["fear_light_source"]]
-transform = Transform3D(0, -0.12186902, 0.9925462, 0, 0.9925462, 0.12186902, -1, 0, 0, -1.7912116, 1.7396692, 0.025)
+[node name="WaterLightInfluence" type="Node3D" parent="MountPoints/Lights" unique_id=253786632]
+script = ExtResource("9_water_light_influence")
+
+[node name="FarolLight" type="SpotLight3D" parent="MountPoints/Lights/WaterLightInfluence" unique_id=1971444033 groups=["fear_light_source"]]
+transform = Transform3D(-4.371139e-08, -0.3420201, 0.93969256, 0, 0.93969256, 0.3420201, -1, 1.4950173e-08, -4.1075264e-08, -1.7912116, 1.7396692, 0.025)
 light_color = Color(18.892157, 18.892157, 18.892157, 1)
-light_energy = 7.0
+light_energy = 4.0
 light_volumetric_fog_energy = 2.0
 shadow_enabled = true
 shadow_bias = 0.08
-spot_range = 42.0
+spot_range = 25.0
 spot_attenuation = 1.2
-spot_angle = 26.0
+spot_angle = 23.555305
 spot_angle_attenuation = 0.65
 
 [node name="SireneLight" type="Node3D" parent="MountPoints/Lights" unique_id=1971444034]

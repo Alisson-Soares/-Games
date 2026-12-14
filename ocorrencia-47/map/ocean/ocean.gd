@@ -2,29 +2,151 @@ class_name Ocean
 extends Node3D
 ## Orquestrador do oceano e interface pública de altura, normal, corrente, fundo do mar e máscara do barco.
 
+const MAX_WATER_LIGHTS: int = 8
+
 @export var ocean_mesh_snap_step: float = 1.5
+@export var water_light_transition_speed: float = 6.5
 
 @onready var ocean_mesh: MeshInstance3D = $OceanMesh as MeshInstance3D
 @onready var waves_node: OceanWavesNode = $OceanStateMachine/WavesNode as OceanWavesNode
 @onready var seabed_node: OceanSeabedNode = $OceanStateMachine/SeabedNode as OceanSeabedNode
 @onready var player_interact: OceanPlayerInteract = $OceanStateMachine/PlayerInteract as OceanPlayerInteract
+@onready var marine_snow: MarineSnow = get_node_or_null(NodePath("Ambient/MarineSnow")) as MarineSnow
+
+var _camera_underwater_blend: float = 0.0
+var _active_water_light_count: int = 0
+var _wl_pos_range := PackedVector4Array()
+var _wl_dir_type := PackedVector4Array()
+var _wl_refract_depth := PackedVector4Array()
+var _wl_angles_curve := PackedVector4Array()
+var _wl_color_energy := PackedVector4Array()
+var _wl_entry_radius := PackedVector4Array()
 
 
 func _ready() -> void:
 	add_to_group(&"ocean")
+	_wl_pos_range.resize(MAX_WATER_LIGHTS)
+	_wl_dir_type.resize(MAX_WATER_LIGHTS)
+	_wl_refract_depth.resize(MAX_WATER_LIGHTS)
+	_wl_angles_curve.resize(MAX_WATER_LIGHTS)
+	_wl_color_energy.resize(MAX_WATER_LIGHTS)
+	_wl_entry_radius.resize(MAX_WATER_LIGHTS)
 
 
-func _process(_delta: float) -> void:
-	if ocean_mesh == null or not is_inside_tree():
+func _process(delta: float) -> void:
+	if not is_inside_tree():
 		return
 	var vp: Viewport = get_viewport()
 	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	if ocean_mesh != null and cam != null:
+		var step: float = maxf(ocean_mesh_snap_step, 0.25)
+		var snap_x: float = snappedf(cam.global_position.x, step)
+		var snap_z: float = snappedf(cam.global_position.z, step)
+		ocean_mesh.global_position = Vector3(snap_x, global_position.y, snap_z)
+
+	_update_camera_underwater_blend(cam, delta)
+	_sync_water_light_influences()
+
+
+func get_active_water_light_count() -> int:
+	return _active_water_light_count
+
+
+func _update_camera_underwater_blend(cam: Camera3D, delta: float) -> void:
 	if cam == null:
+		_camera_underwater_blend = 0.0
 		return
-	var step: float = maxf(ocean_mesh_snap_step, 0.25)
-	var snap_x: float = snappedf(cam.global_position.x, step)
-	var snap_z: float = snappedf(cam.global_position.z, step)
-	ocean_mesh.global_position = Vector3(snap_x, global_position.y, snap_z)
+	var cam_pos: Vector3 = cam.global_position
+	var water_y: float = get_wave_height(cam_pos)
+	var inside_boat_mask: bool = is_point_blocked_by_boat(cam_pos)
+	var submersion_m: float = maxf(water_y - cam_pos.y, 0.0) if not inside_boat_mask else 0.0
+	var target_blend: float = 1.0 if submersion_m > 0.02 else 0.0
+	var alpha: float = 1.0 - exp(-maxf(water_light_transition_speed, 0.1) * delta)
+	_camera_underwater_blend = lerpf(_camera_underwater_blend, target_blend, alpha)
+	if _camera_underwater_blend <= 0.005:
+		_camera_underwater_blend = 0.0
+
+
+func _sync_water_light_influences() -> void:
+	var count: int = 0
+	var water_level_y: float = global_position.y
+	var nodes: Array[Node] = get_tree().get_nodes_in_group(&"water_light_influence")
+
+	for node: Node in nodes:
+		if not (node is WaterLightInfluence):
+			continue
+		var influence: WaterLightInfluence = node as WaterLightInfluence
+		if not is_instance_valid(influence) or not influence.is_inside_tree():
+			continue
+
+		var entries: Array[Dictionary] = influence.collect_active_lights(water_level_y)
+		influence.update_underwater_beams(water_level_y, _camera_underwater_blend, entries)
+
+		for entry: Dictionary in entries:
+			if count >= MAX_WATER_LIGHTS:
+				break
+			var pos: Vector3 = entry["position"] as Vector3
+			var dir: Vector3 = entry["direction"] as Vector3
+			var refract_dir: Vector3 = entry["refracted_direction"] as Vector3
+			var entry_pt: Vector3 = entry["entry_point"] as Vector3
+			var col: Color = entry["color"] as Color
+
+			_wl_pos_range[count] = Vector4(pos.x, pos.y, pos.z, float(entry["range"]))
+			_wl_dir_type[count] = Vector4(dir.x, dir.y, dir.z, float(entry["light_type"]))
+			_wl_refract_depth[count] = Vector4(
+				refract_dir.x,
+				refract_dir.y,
+				refract_dir.z,
+				float(entry["penetration_depth"])
+			)
+			_wl_angles_curve[count] = Vector4(
+				float(entry["cos_outer"]),
+				float(entry["cos_inner"]),
+				float(entry["depth_curve"]),
+				float(entry["surface_strength"])
+			)
+			_wl_color_energy[count] = Vector4(col.r, col.g, col.b, float(entry["intensity"]))
+			_wl_entry_radius[count] = Vector4(entry_pt.x, entry_pt.y, entry_pt.z, float(entry["entry_radius"]))
+			count += 1
+
+	_active_water_light_count = count
+
+	if waves_node != null:
+		waves_node.sync_water_lights(
+			count,
+			_wl_pos_range,
+			_wl_dir_type,
+			_wl_refract_depth,
+			_wl_angles_curve,
+			_wl_color_energy,
+			_wl_entry_radius,
+			water_level_y,
+			_camera_underwater_blend
+		)
+	if seabed_node != null:
+		seabed_node.sync_water_lights(
+			count,
+			_wl_pos_range,
+			_wl_dir_type,
+			_wl_refract_depth,
+			_wl_angles_curve,
+			_wl_color_energy,
+			_wl_entry_radius,
+			water_level_y,
+			_camera_underwater_blend
+		)
+	if marine_snow != null:
+		marine_snow.sync_water_lights(
+			count,
+			_wl_pos_range,
+			_wl_dir_type,
+			_wl_refract_depth,
+			_wl_angles_curve,
+			_wl_color_energy,
+			_wl_entry_radius,
+			water_level_y,
+			_camera_underwater_blend
+		)
 
 
 func get_wave_height(world_position: Vector3) -> float:

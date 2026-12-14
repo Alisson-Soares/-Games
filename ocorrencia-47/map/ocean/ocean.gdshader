@@ -44,6 +44,28 @@ uniform float boat_calm_inner_radius = 4.5;
 uniform float boat_calm_outer_radius = 16.0;
 uniform float boat_min_wave_scale : hint_range(0.1, 1.0) = 0.58;
 
+const int MAX_WATER_LIGHTS = 8;
+uniform int water_light_count = 0;
+uniform vec4 water_light_pos_range[8];
+uniform vec4 water_light_dir_type[8];
+uniform vec4 water_light_refract_depth[8];
+uniform vec4 water_light_angles_curve[8];
+uniform vec4 water_light_color_energy[8];
+uniform vec4 water_light_entry_radius[8];
+uniform float water_level_y = 0.0;
+uniform float camera_underwater_blend = 0.0;
+
+uniform vec3 surface_light_tint : source_color = vec3(0.46, 0.68, 0.78);
+uniform float surface_light_brighten : hint_range(0.0, 2.5) = 1.1;
+uniform vec3 underwater_ceiling_color : source_color = vec3(0.012, 0.032, 0.052);
+uniform vec3 underwater_light_tint : source_color = vec3(0.75, 0.92, 0.98);
+uniform float underwater_origin_intensity : hint_range(0.0, 4.0) = 1.85;
+
+vec3 safe_normalize(vec3 v, vec3 fallback) {
+	float l = length(v);
+	return l > 0.0001 ? (v / l) : fallback;
+}
+
 varying float v_wave_height;
 varying vec3 v_world_pos;
 varying vec3 v_mask_world_pos;
@@ -291,7 +313,128 @@ void fragment() {
 	float foam_factor = smoothstep(0.68, 1.0, height_factor) * 0.25 + fresnel * 0.12;
 	vec3 base_albedo = mix(base_col, foam_color, clamp(foam_factor, 0.0, 0.35));
 	float bow_foam = evaluate_bow_wake_foam(v_mask_world_pos.xz);
-	ALBEDO = mix(base_albedo, foam_color, clamp(bow_foam * 0.58, 0.0, 0.60));
-	ROUGHNESS = 0.22;
-	SPECULAR = 0.55;
+	vec3 surface_albedo = mix(base_albedo, foam_color, clamp(bow_foam * 0.58, 0.0, 0.60));
+
+	vec3 cam_pos = INV_VIEW_MATRIX[3].xyz;
+	vec3 world_normal = safe_normalize((INV_VIEW_MATRIX * vec4(flat_normal, 0.0)).xyz, vec3(0.0, 1.0, 0.0));
+	bool is_cam_below_surface = (!FRONT_FACING) && (cam_pos.y < v_world_pos.y - 0.02);
+	float underwater_view = clamp(max(camera_underwater_blend, is_cam_below_surface ? 1.0 : 0.0), 0.0, 1.0);
+
+	int active_lights = min(water_light_count, MAX_WATER_LIGHTS);
+
+	// 1) Superfície vista de fora: WaterLightInfluence clareia apenas a superfície, mantendo o interior opaco.
+	float surface_hit_strength = 0.0;
+	vec3 surface_hit_color = vec3(0.0);
+	if (underwater_view < 0.995 && active_lights > 0) {
+		for (int i = 0; i < active_lights; i++) {
+			vec3 light_pos = water_light_pos_range[i].xyz;
+			float light_range = max(water_light_pos_range[i].w, 0.1);
+			vec3 spot_dir = safe_normalize(water_light_dir_type[i].xyz, vec3(0.0, -1.0, 0.0));
+			int light_type = int(water_light_dir_type[i].w + 0.5);
+			float intensity = max(water_light_color_energy[i].a, 0.0);
+			float surf_strength = max(water_light_angles_curve[i].w, 0.0);
+			if (intensity <= 0.001 || surf_strength <= 0.001) {
+				continue;
+			}
+
+			vec3 to_surf = v_world_pos - light_pos;
+			float dist = length(to_surf);
+			if (dist >= light_range) {
+				continue;
+			}
+			vec3 ray_dir = to_surf / max(dist, 0.0001);
+			float atten = pow(clamp(1.0 - dist / light_range, 0.0, 1.0), 1.35);
+			float cone = 1.0;
+			if (light_type == 0) {
+				float cos_outer = water_light_angles_curve[i].x;
+				float cos_inner = max(water_light_angles_curve[i].y, cos_outer + 0.005);
+				cone = smoothstep(cos_outer, cos_inner, dot(ray_dir, spot_dir));
+			} else if (light_type == 2) {
+				atten = 1.0;
+				cone = max(dot(world_normal, -spot_dir), 0.0);
+			}
+			float facet_lit = mix(0.65, 1.0, clamp(dot(world_normal, -ray_dir), 0.0, 1.0));
+			float hit = cone * atten * facet_lit * intensity * surf_strength;
+			surface_hit_strength += hit;
+			surface_hit_color += water_light_color_energy[i].rgb * hit;
+		}
+	}
+
+	float hit_t = clamp(surface_hit_strength * 0.85 * surface_light_brighten, 0.0, 1.0);
+	vec3 avg_surface_col = surface_hit_strength > 0.001 ? (surface_hit_color / surface_hit_strength) : vec3(1.0);
+	vec3 lit_surface_col = mix(surface_light_tint * avg_surface_col, foam_color * avg_surface_col, 0.35 + fresnel * 0.25);
+	surface_albedo = mix(surface_albedo, clamp(lit_surface_col, vec3(0.0), vec3(1.0)), hit_t * 0.88);
+	vec3 surface_emission = avg_surface_col * surface_light_tint * hit_t * 0.42;
+
+	// 2) Submerso olhando de baixo para cima: mostra a origem da luz atravessando a superfície.
+	float cam_depth = max(water_level_y - cam_pos.y, 0.0);
+	float ceiling_atten = exp(-cam_depth * 0.045);
+	vec3 uw_albedo = underwater_ceiling_color * mix(0.22, 1.0, ceiling_atten);
+	uw_albedo *= (0.85 + 0.30 * clamp(abs(world_normal.y), 0.0, 1.0));
+	vec3 uw_emission = vec3(0.0);
+
+	if (underwater_view > 0.005 && active_lights > 0) {
+		vec3 cam_to_surf = safe_normalize(v_world_pos - cam_pos, vec3(0.0, 1.0, 0.0));
+		float dist_cam_surf = length(v_world_pos - cam_pos);
+		for (int i = 0; i < active_lights; i++) {
+			vec3 light_pos = water_light_pos_range[i].xyz;
+			float light_range = max(water_light_pos_range[i].w, 0.1);
+			vec3 spot_dir = safe_normalize(water_light_dir_type[i].xyz, vec3(0.0, -1.0, 0.0));
+			int light_type = int(water_light_dir_type[i].w + 0.5);
+			float pen_depth = max(water_light_refract_depth[i].w, 1.0);
+			float depth_curve = max(water_light_angles_curve[i].z, 0.25);
+			vec3 light_col = water_light_color_energy[i].rgb;
+			float intensity = max(water_light_color_energy[i].a, 0.0);
+			vec3 entry_pt = water_light_entry_radius[i].xyz;
+			float entry_r = max(water_light_entry_radius[i].w, 1.0);
+			if (intensity <= 0.001) {
+				continue;
+			}
+
+			float depth_atten = exp(-clamp(cam_depth / max(pen_depth * 0.72, 1.0), 0.0, 6.0) * depth_curve);
+			depth_atten *= exp(-dist_cam_surf / max(pen_depth * 1.45, 2.0));
+			if (depth_atten <= 0.001) {
+				continue;
+			}
+
+			vec3 to_surf = v_world_pos - light_pos;
+			float air_dist = length(to_surf);
+			vec3 air_dir = to_surf / max(air_dist, 0.0001);
+			float cone_patch = 1.0;
+			if (light_type == 0) {
+				float cos_outer = water_light_angles_curve[i].x;
+				float cos_inner = max(water_light_angles_curve[i].y, cos_outer + 0.005);
+				cone_patch = smoothstep(cos_outer - 0.04, cos_inner, dot(air_dir, spot_dir));
+			}
+			float air_atten = light_type == 2 ? 1.0 : pow(clamp(1.0 - air_dist / light_range, 0.0, 1.0), 1.15);
+			float entry_patch = cone_patch * air_atten;
+
+			vec3 surf_to_light = safe_normalize(light_pos - v_world_pos, vec3(0.0, 1.0, 0.0));
+			float align = max(dot(cam_to_surf, surf_to_light), 0.0);
+			float origin_core = pow(align, 14.0) * 1.45 + pow(align, 4.0) * 0.35;
+
+			float entry_dist = length(v_world_pos.xz - entry_pt.xz);
+			float entry_halo = exp(-(entry_dist * entry_dist) / max(entry_r * entry_r * 1.6, 1.0));
+			float facet_shimmer = 0.65 + 0.55 * clamp(abs(dot(world_normal, surf_to_light)), 0.0, 1.0);
+
+			float uw_contrib = (entry_patch * 0.72 + max(entry_patch, entry_halo * 0.65) * origin_core) * facet_shimmer * depth_atten * intensity * underwater_origin_intensity;
+			vec3 tinted_col = mix(light_col, light_col * underwater_light_tint, clamp(cam_depth / pen_depth, 0.0, 1.0) * 0.65);
+			uw_emission += tinted_col * uw_contrib;
+		}
+	}
+
+	ALBEDO = mix(surface_albedo, uw_albedo, underwater_view);
+	EMISSION = mix(surface_emission, uw_emission, underwater_view);
+	ROUGHNESS = mix(0.22, 0.35, underwater_view);
+	SPECULAR = mix(0.55, 0.0, underwater_view);
+}
+
+void light() {
+	if (camera_underwater_blend <= 0.35 && LIGHT_IS_DIRECTIONAL) {
+		float ndotl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+		DIFFUSE_LIGHT += ndotl * ATTENUATION * LIGHT_COLOR / PI;
+		vec3 half_vec = normalize(LIGHT + VIEW);
+		float spec = pow(clamp(dot(NORMAL, half_vec), 0.0, 1.0), 42.0) * 0.25;
+		SPECULAR_LIGHT += spec * LIGHT_COLOR * ATTENUATION;
+	}
 }

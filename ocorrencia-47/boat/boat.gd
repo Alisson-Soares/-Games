@@ -60,7 +60,8 @@ const PANEL_BUTTON_COLLISION_LAYER: int = 1 << 7
 @onready var tether_reel: TetherReel = $MountPoints/TetherReel as TetherReel
 @onready var lights_root: Node3D = $MountPoints/Lights as Node3D
 @onready var deck_lantern: OmniLight3D = get_node_or_null(NodePath("MountPoints/Lights/DeckLantern")) as OmniLight3D
-@onready var farol_light: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/FarolLight")) as SpotLight3D
+@onready var farol_water_influence: WaterLightInfluence = get_node_or_null(NodePath("MountPoints/Lights/WaterLightInfluence")) as WaterLightInfluence
+@onready var farol_light: SpotLight3D = _resolve_farol_light()
 @onready var sirene_light: SireneLight = get_node_or_null(NodePath("MountPoints/Lights/SireneLight")) as SireneLight
 @onready var sirene_omni: OmniLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneOmni")) as OmniLight3D
 @onready var sirene_beacon_spot: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneBeaconSpot")) as SpotLight3D
@@ -717,6 +718,9 @@ func _sync_lights_from_visual(cabin_aabb: AABB) -> void:
 			cabin_aabb.get_center().z
 		)
 
+	if farol_water_influence != null:
+		farol_water_influence.transform = Transform3D.IDENTITY
+
 	var farol_info: Dictionary = get_part_bounds_local("farol")
 	if farol_light != null and bool(farol_info["valid"]):
 		var farol_aabb: AABB = farol_info["aabb"] as AABB
@@ -891,7 +895,16 @@ func _ensure_unique_surface_material(mesh_instance: MeshInstance3D, surface_idx:
 	return null
 
 
+func _resolve_farol_light() -> SpotLight3D:
+	var nested: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/WaterLightInfluence/FarolLight")) as SpotLight3D
+	if nested != null:
+		return nested
+	return get_node_or_null(NodePath("MountPoints/Lights/FarolLight")) as SpotLight3D
+
+
 func _apply_light_states() -> void:
+	if farol_water_influence != null:
+		farol_water_influence.enabled = headlight_enabled
 	if farol_light != null:
 		farol_light.visible = headlight_enabled
 	if _farol_lens_material != null:

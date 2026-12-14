@@ -13,6 +13,7 @@ extends Node
 
 const MAX_CALM_ZONES: int = 16
 const MAX_BOW_TRAIL_POINTS: int = 36
+const MAX_WATER_LIGHTS: int = 8
 
 @export_group("Wave Calm Zones")
 @export_range(0.05, 1.0, 0.01) var coast_min_wave_scale: float = 0.28
@@ -44,6 +45,7 @@ var _boat_calm_center: Vector2 = Vector2.ZERO
 var _bow_trail: Array[Dictionary] = []
 var _bow_trail_active: bool = false
 var _last_synced_bow_trail_count: int = -1
+var _water_lights_initialized: bool = false
 
 
 func _ready() -> void:
@@ -95,6 +97,8 @@ func sync_shader_parameters() -> void:
 	_sync_boat_mask_uniforms()
 	_sync_calm_zone_uniforms()
 	_sync_bow_trail_uniforms()
+	if not _water_lights_initialized:
+		_sync_empty_water_lights()
 
 
 func update_boat_water_mask(
@@ -413,6 +417,39 @@ func _sync_calm_zone_uniforms() -> void:
 	_shader_material.set_shader_parameter(&"calm_zone_count", _calm_zones.size())
 	_shader_material.set_shader_parameter(&"calm_zones", packed)
 	_shader_material.set_shader_parameter(&"coast_min_wave_scale", coast_min_wave_scale)
+
+
+func sync_water_lights(
+	count: int,
+	pos_range: PackedVector4Array,
+	dir_type: PackedVector4Array,
+	refract_depth: PackedVector4Array,
+	angles_curve: PackedVector4Array,
+	color_energy: PackedVector4Array,
+	entry_radius: PackedVector4Array,
+	water_level_y: float,
+	underwater_blend: float
+) -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	_water_lights_initialized = true
+	_shader_material.set_shader_parameter(&"water_light_count", count)
+	_shader_material.set_shader_parameter(&"water_light_pos_range", pos_range)
+	_shader_material.set_shader_parameter(&"water_light_dir_type", dir_type)
+	_shader_material.set_shader_parameter(&"water_light_refract_depth", refract_depth)
+	_shader_material.set_shader_parameter(&"water_light_angles_curve", angles_curve)
+	_shader_material.set_shader_parameter(&"water_light_color_energy", color_energy)
+	_shader_material.set_shader_parameter(&"water_light_entry_radius", entry_radius)
+	_shader_material.set_shader_parameter(&"water_level_y", water_level_y)
+	_shader_material.set_shader_parameter(&"camera_underwater_blend", underwater_blend)
+
+
+func _sync_empty_water_lights() -> void:
+	var empty := PackedVector4Array()
+	empty.resize(MAX_WATER_LIGHTS)
+	sync_water_lights(0, empty, empty, empty, empty, empty, empty, 0.0, 0.0)
 
 
 func _gerstner_offset(wave: Vector4, xz: Vector2, t: float) -> Vector3:

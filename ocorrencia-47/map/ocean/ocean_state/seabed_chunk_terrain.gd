@@ -84,6 +84,10 @@ func get_seabed_generator() -> SeabedTerrainGen:
 	return _seabed_gen
 
 
+func get_runtime_seabed_material() -> ShaderMaterial:
+	return _mat as ShaderMaterial
+
+
 func _biomes() -> TerrainBiomes:
 	if not (biomes is SeabedBiomes):
 		biomes = SeabedBiomes.new()
