@@ -17,12 +17,22 @@ uniform vec3 foam_color : source_color = vec3(0.55, 0.64, 0.68);
 
 uniform bool boat_mask_enabled = false;
 uniform mat4 boat_inv_transform = mat4(1.0);
-uniform vec3 hull_bounds_min = vec3(-2.677, -0.554, -0.680);
-uniform vec3 hull_bounds_max = vec3(2.648, 0.550, 0.725);
-uniform float hull_bow_taper_x = -2.088;
-uniform float hull_bow_tip_half_width = 0.085;
 uniform vec3 cabin_box_center = vec3(-1.545, 0.78, 0.025);
 uniform vec3 cabin_box_half_extents = vec3(1.375, 0.65, 0.81);
+
+uniform bool water_mask_enabled = false;
+uniform int water_mask_shape_type = 0; // 0=Box, 1=Sphere, 2=Cylinder, 3=Capsule
+uniform mat4 water_mask_inv_transform = mat4(1.0);
+uniform vec4 water_mask_params = vec4(2.6625, 0.8, 0.7025, 0.0);
+uniform vec2 water_mask_taper = vec2(0.11, 0.12);
+
+const int MAX_BOW_TRAIL_POINTS = 36;
+uniform int bow_trail_count = 0;
+uniform vec4 bow_trail_pos[36];      // xy = world_xz, z = age, w = strength
+uniform vec4 bow_trail_meta[36];     // x = half_width, y = max_life, z = connected_to_next
+uniform vec4 bow_trail_bounds = vec4(0.0); // min_x, min_z, max_x, max_z
+uniform float bow_wake_spread_speed = 2.05;
+uniform float bow_wake_amplitude = 0.16;
 
 const int MAX_CALM_ZONES = 16;
 uniform int calm_zone_count = 0;
@@ -36,6 +46,7 @@ uniform float boat_min_wave_scale : hint_range(0.1, 1.0) = 0.58;
 
 varying float v_wave_height;
 varying vec3 v_world_pos;
+varying vec3 v_mask_world_pos;
 
 vec3 gerstner_offset(vec4 wave, vec2 xz, float t) {
 	float k = 6.28318530718 / max(wave.w, 0.001);
@@ -67,35 +78,185 @@ float get_wave_calm_factor(vec2 xz) {
 	return factor;
 }
 
-bool is_inside_boat_water_mask(vec3 world_pos) {
-	if (!boat_mask_enabled) {
+bool is_inside_water_mask_shape(vec3 world_pos) {
+	if (!water_mask_enabled) {
 		return false;
 	}
-	vec3 local_pos = (boat_inv_transform * vec4(world_pos, 1.0)).xyz;
+	vec3 mask_local = (water_mask_inv_transform * vec4(world_pos, 1.0)).xyz;
 
-	// Bloco sólido impermeável de CabinCollision: a água nunca entra na cabine.
-	if (all(lessThanEqual(abs(local_pos - cabin_box_center), cabin_box_half_extents))) {
-		return true;
+	if (water_mask_shape_type == 0) {
+		float hx = max(water_mask_params.x, 0.001);
+		float hy = max(water_mask_params.y, 0.001);
+		float hz = max(water_mask_params.z, 0.001);
+		if (abs(mask_local.x) > hx || abs(mask_local.y) > hy) {
+			return false;
+		}
+		float local_hz = hz;
+		if (water_mask_taper.x > 0.001) {
+			float taper_len = max(2.0 * hx * water_mask_taper.x, 0.001);
+			float t = clamp((mask_local.x + hx) / taper_len, 0.0, 1.0);
+			local_hz = mix(hz * clamp(water_mask_taper.y, 0.0, 1.0), hz, t);
+		}
+		return abs(mask_local.z) <= local_hz;
 	}
 
-	// Recorte do interior do casco e convés respeitando o afunilamento da proa.
-	if (local_pos.x >= hull_bounds_min.x && local_pos.x <= hull_bounds_max.x) {
-		if (local_pos.y >= hull_bounds_min.y - 1.5 && local_pos.y <= hull_bounds_max.y) {
-			float center_z = (hull_bounds_min.z + hull_bounds_max.z) * 0.5;
-			float full_half_w = (hull_bounds_max.z - hull_bounds_min.z) * 0.5;
-			float local_half_w = full_half_w;
-			if (local_pos.x < hull_bow_taper_x) {
-				float taper_span = max(hull_bow_taper_x - hull_bounds_min.x, 0.001);
-				float t = clamp((local_pos.x - hull_bounds_min.x) / taper_span, 0.0, 1.0);
-				local_half_w = mix(hull_bow_tip_half_width, full_half_w, t);
-			}
-			if (abs(local_pos.z - center_z) <= local_half_w) {
-				return true;
-			}
-		}
+	if (water_mask_shape_type == 1) {
+		float r = max(water_mask_params.x, 0.001);
+		return dot(mask_local, mask_local) <= r * r;
+	}
+
+	if (water_mask_shape_type == 2) {
+		float r = max(water_mask_params.x, 0.001);
+		float half_h = max(water_mask_params.y, 0.001);
+		return abs(mask_local.y) <= half_h && dot(mask_local.xz, mask_local.xz) <= r * r;
+	}
+
+	if (water_mask_shape_type == 3) {
+		float r = max(water_mask_params.x, 0.001);
+		float seg_half_h = max(water_mask_params.y, 0.0);
+		float cy = clamp(mask_local.y, -seg_half_h, seg_half_h);
+		vec3 d = mask_local - vec3(0.0, cy, 0.0);
+		return dot(d, d) <= r * r;
 	}
 
 	return false;
+}
+
+bool is_inside_boat_water_mask(vec3 world_pos) {
+	// Bloco sólido impermeável de CabinCollision: a água nunca entra na cabine.
+	if (boat_mask_enabled) {
+		vec3 local_pos = (boat_inv_transform * vec4(world_pos, 1.0)).xyz;
+		if (all(lessThanEqual(abs(local_pos - cabin_box_center), cabin_box_half_extents))) {
+			return true;
+		}
+	}
+
+	return is_inside_water_mask_shape(world_pos);
+}
+
+float evaluate_bow_wake_height(vec2 xz) {
+	int count = min(bow_trail_count, MAX_BOW_TRAIL_POINTS);
+	if (count < 2) {
+		return 0.0;
+	}
+	if (xz.x < bow_trail_bounds.x || xz.x > bow_trail_bounds.z || xz.y < bow_trail_bounds.y || xz.y > bow_trail_bounds.w) {
+		return 0.0;
+	}
+
+	float max_crest = 0.0;
+	float max_trough = 0.0;
+
+	for (int i = 0; i < count - 1; i++) {
+		vec4 a_pos = bow_trail_pos[i];
+		vec4 a_meta = bow_trail_meta[i];
+		if (a_meta.z < 0.5) {
+			continue;
+		}
+		vec4 b_pos = bow_trail_pos[i + 1];
+		vec4 b_meta = bow_trail_meta[i + 1];
+
+		vec2 ab = b_pos.xy - a_pos.xy;
+		float ab_len_sq = dot(ab, ab);
+		if (ab_len_sq < 0.0001 || ab_len_sq > 36.0) {
+			continue;
+		}
+
+		float t = clamp(dot(xz - a_pos.xy, ab) / ab_len_sq, 0.0, 1.0);
+		vec2 closest = a_pos.xy + ab * t;
+		float dist = length(xz - closest);
+
+		float age = mix(a_pos.z, b_pos.z, t);
+		float max_life = max(mix(a_meta.y, b_meta.y, t), 0.01);
+		if (age <= 0.0 || age >= max_life) {
+			continue;
+		}
+
+		float strength = mix(a_pos.w, b_pos.w, t);
+		float half_w = max(mix(a_meta.x, b_meta.x, t), 0.25);
+		float life_t = clamp(age / max_life, 0.0, 1.0);
+		float fade = smoothstep(0.0, 0.045, life_t) * pow(1.0 - life_t, 1.45) * strength;
+		if (fade <= 0.001) {
+			continue;
+		}
+
+		float crest_dist = half_w + 0.15 + bow_wake_spread_speed * pow(age, 0.88);
+		float sigma = mix(1.15, 1.90, life_t);
+		float d_crest = dist - crest_dist;
+		float hull_guard = smoothstep(half_w * 0.4, half_w + 0.55, dist);
+
+		float crest = exp(-(d_crest * d_crest) / (sigma * sigma)) * fade * hull_guard;
+		float inner_dist = max(crest_dist - sigma * 1.15, 0.0);
+		float d_trough = dist - inner_dist;
+		float trough = 0.32 * exp(-(d_trough * d_trough) / (sigma * sigma * 0.9)) * fade * hull_guard;
+
+		max_crest = max(max_crest, crest);
+		max_trough = max(max_trough, trough);
+	}
+
+	return (max_crest - max_trough) * bow_wake_amplitude;
+}
+
+float evaluate_bow_wake_foam(vec2 xz) {
+	int count = min(bow_trail_count, MAX_BOW_TRAIL_POINTS);
+	if (count < 2) {
+		return 0.0;
+	}
+	if (xz.x < bow_trail_bounds.x || xz.x > bow_trail_bounds.z || xz.y < bow_trail_bounds.y || xz.y > bow_trail_bounds.w) {
+		return 0.0;
+	}
+
+	float max_foam = 0.0;
+
+	for (int i = 0; i < count - 1; i++) {
+		vec4 a_pos = bow_trail_pos[i];
+		vec4 a_meta = bow_trail_meta[i];
+		if (a_meta.z < 0.5) {
+			continue;
+		}
+		vec4 b_pos = bow_trail_pos[i + 1];
+		vec4 b_meta = bow_trail_meta[i + 1];
+
+		vec2 ab = b_pos.xy - a_pos.xy;
+		float ab_len_sq = dot(ab, ab);
+		if (ab_len_sq < 0.0001 || ab_len_sq > 36.0) {
+			continue;
+		}
+
+		float t = clamp(dot(xz - a_pos.xy, ab) / ab_len_sq, 0.0, 1.0);
+		vec2 closest = a_pos.xy + ab * t;
+		float dist = length(xz - closest);
+
+		float age = mix(a_pos.z, b_pos.z, t);
+		float max_life = max(mix(a_meta.y, b_meta.y, t), 0.01);
+		if (age <= 0.0 || age >= max_life) {
+			continue;
+		}
+
+		float strength = mix(a_pos.w, b_pos.w, t);
+		float half_w = max(mix(a_meta.x, b_meta.x, t), 0.25);
+		float life_t = clamp(age / max_life, 0.0, 1.0);
+		float fade = smoothstep(0.0, 0.045, life_t) * pow(1.0 - life_t, 1.45) * strength;
+		if (fade <= 0.001) {
+			continue;
+		}
+
+		float crest_dist = half_w + 0.15 + bow_wake_spread_speed * pow(age, 0.88);
+		float foam_sigma = mix(0.42, 0.95, life_t);
+		float d_crest = dist - crest_dist;
+		float arm_foam = exp(-(d_crest * d_crest) / (foam_sigma * foam_sigma));
+
+		float inner_crest = max(crest_dist - mix(0.85, 1.65, life_t), 0.0);
+		float d_inner = dist - inner_crest;
+		float inner_ripple = 0.45 * exp(-(d_inner * d_inner) / (foam_sigma * foam_sigma * 0.85)) * smoothstep(0.08, 0.22, life_t);
+
+		float wake_wash = smoothstep(crest_dist + 0.2, 0.0, dist) * 0.26 * (1.0 - life_t);
+
+		float hull_guard = smoothstep(half_w * 0.4, half_w + 0.55, dist);
+		float seg_foam = max(max(arm_foam, inner_ripple), wake_wash) * fade * hull_guard;
+		max_foam = max(max_foam, seg_foam);
+	}
+
+	return clamp(max_foam, 0.0, 1.0);
 }
 
 void vertex() {
@@ -105,13 +266,16 @@ void vertex() {
 	disp += gerstner_offset(wave_3, world_pos.xz, wave_time);
 	disp += gerstner_offset(wave_4, world_pos.xz, wave_time);
 	disp *= get_wave_calm_factor(world_pos.xz);
-	VERTEX += disp;
-	v_wave_height = disp.y;
+	vec3 base_world_pos = (MODEL_MATRIX * vec4(VERTEX + disp, 1.0)).xyz;
+	float wake_y = evaluate_bow_wake_height(base_world_pos.xz);
+	VERTEX += disp + vec3(0.0, wake_y, 0.0);
+	v_wave_height = disp.y + wake_y;
+	v_mask_world_pos = base_world_pos;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	if (is_inside_boat_water_mask(v_world_pos)) {
+	if (is_inside_boat_water_mask(v_mask_world_pos)) {
 		discard;
 	}
 
@@ -125,7 +289,9 @@ void fragment() {
 	vec3 base_col = mix(deep_color, crest_color, height_factor);
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float foam_factor = smoothstep(0.68, 1.0, height_factor) * 0.25 + fresnel * 0.12;
-	ALBEDO = mix(base_col, foam_color, clamp(foam_factor, 0.0, 0.35));
+	vec3 base_albedo = mix(base_col, foam_color, clamp(foam_factor, 0.0, 0.35));
+	float bow_foam = evaluate_bow_wake_foam(v_mask_world_pos.xz);
+	ALBEDO = mix(base_albedo, foam_color, clamp(bow_foam * 0.58, 0.0, 0.60));
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.55;
 }

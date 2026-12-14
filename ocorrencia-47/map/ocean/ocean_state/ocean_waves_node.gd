@@ -12,6 +12,7 @@ extends Node
 @export var wave_4: Vector4 = Vector4(0.85, -0.5, 0.08, 6.5)
 
 const MAX_CALM_ZONES: int = 16
+const MAX_BOW_TRAIL_POINTS: int = 36
 
 @export_group("Wave Calm Zones")
 @export_range(0.05, 1.0, 0.01) var coast_min_wave_scale: float = 0.28
@@ -20,19 +21,29 @@ const MAX_CALM_ZONES: int = 16
 @export var boat_calm_outer_radius: float = 16.0
 @export_range(0.1, 1.0, 0.01) var boat_min_wave_scale: float = 0.58
 
+@export_group("Bow Wave Wake")
+@export var bow_wake_spread_speed: float = 2.05
+@export var bow_wake_amplitude: float = 0.16
+
 var wave_time: float = 0.0
 var _shader_material: ShaderMaterial = null
 
 var _boat_mask_enabled: bool = false
 var _boat_inv_transform: Transform3D = Transform3D.IDENTITY
-var _hull_bounds_min: Vector3 = Vector3(-2.677, -0.554, -0.680)
-var _hull_bounds_max: Vector3 = Vector3(2.648, 0.550, 0.725)
-var _hull_bow_taper_x: float = -2.088
-var _hull_bow_tip_half_width: float = 0.085
 var _cabin_box_center: Vector3 = Vector3(-1.545, 0.78, 0.025)
 var _cabin_box_half_extents: Vector3 = Vector3(1.375, 0.65, 0.81)
+
+var _water_mask_enabled: bool = false
+var _water_mask_shape_type: int = 0
+var _water_mask_inv_transform: Transform3D = Transform3D.IDENTITY
+var _water_mask_params: Vector4 = Vector4(2.6625, 0.8, 0.7025, 0.0)
+var _water_mask_taper: Vector2 = Vector2(0.11, 0.12)
+
 var _calm_zones: Array[Vector4] = []
 var _boat_calm_center: Vector2 = Vector2.ZERO
+var _bow_trail: Array[Dictionary] = []
+var _bow_trail_active: bool = false
+var _last_synced_bow_trail_count: int = -1
 
 
 func _ready() -> void:
@@ -45,6 +56,28 @@ func _physics_process(delta: float) -> void:
 	wave_time += delta
 	if _shader_material != null:
 		_shader_material.set_shader_parameter(&"wave_time", wave_time)
+	if not _bow_trail.is_empty():
+		var kept: Array[Dictionary] = []
+		var dropped_prev: bool = false
+		for pt: Dictionary in _bow_trail:
+			var age: float = float(pt["age"]) + delta
+			var max_life: float = float(pt["max_life"])
+			if age < max_life:
+				pt["age"] = age
+				if dropped_prev and not kept.is_empty():
+					kept[kept.size() - 1]["connected_to_next"] = 0.0
+				kept.append(pt)
+				dropped_prev = false
+			else:
+				dropped_prev = true
+		if kept.size() == 1 and not _bow_trail_active:
+			kept.clear()
+		elif not kept.is_empty():
+			kept[kept.size() - 1]["connected_to_next"] = 0.0
+		_bow_trail = kept
+		_sync_bow_trail_uniforms()
+	elif _last_synced_bow_trail_count != 0:
+		_sync_bow_trail_uniforms()
 
 
 func sync_shader_parameters() -> void:
@@ -61,28 +94,105 @@ func sync_shader_parameters() -> void:
 	_shader_material.set_shader_parameter(&"wave_4", wave_4)
 	_sync_boat_mask_uniforms()
 	_sync_calm_zone_uniforms()
+	_sync_bow_trail_uniforms()
 
 
 func update_boat_water_mask(
 	enabled: bool,
 	boat_global_transform: Transform3D,
-	hull_min: Vector3,
-	hull_max: Vector3,
-	bow_taper_x: float,
-	bow_tip_half_width: float,
 	cabin_center_local: Vector3,
-	cabin_half_extents: Vector3
+	cabin_half_extents: Vector3,
+	water_mask_enabled: bool,
+	water_mask_shape_type: int,
+	water_mask_inv_transform: Transform3D,
+	water_mask_params: Vector4,
+	water_mask_taper: Vector2
 ) -> void:
 	_boat_mask_enabled = enabled
 	_boat_inv_transform = boat_global_transform.affine_inverse()
-	_hull_bounds_min = hull_min
-	_hull_bounds_max = hull_max
-	_hull_bow_taper_x = bow_taper_x
-	_hull_bow_tip_half_width = bow_tip_half_width
 	_cabin_box_center = cabin_center_local
 	_cabin_box_half_extents = cabin_half_extents
+	_water_mask_enabled = water_mask_enabled
+	_water_mask_shape_type = water_mask_shape_type
+	_water_mask_inv_transform = water_mask_inv_transform
+	_water_mask_params = water_mask_params
+	_water_mask_taper = water_mask_taper
 	_boat_calm_center = Vector2(boat_global_transform.origin.x, boat_global_transform.origin.z)
 	_sync_boat_mask_uniforms()
+
+
+func update_bow_wake_trail(
+	active: bool,
+	world_pos: Vector3,
+	bow_half_width: float,
+	strength: float,
+	segment_spacing: float = 1.2,
+	max_life: float = 3.0
+) -> void:
+	if active:
+		var head_xz := Vector2(world_pos.x, world_pos.z)
+		var spacing: float = maxf(segment_spacing, 0.35)
+		var life: float = maxf(max_life, 0.4)
+		var hw: float = maxf(bow_half_width, 0.25)
+		var str_clamped: float = clampf(strength, 0.0, 1.0)
+
+		if not _bow_trail_active:
+			_bow_trail_active = true
+			# Âncora desconectada evita emenda com qualquer rastro antigo ainda se dissipando.
+			_bow_trail.insert(0, {
+				"pos": head_xz,
+				"age": 0.0,
+				"strength": str_clamped,
+				"half_width": hw,
+				"max_life": life,
+				"connected_to_next": 0.0,
+			})
+			_bow_trail.insert(0, {
+				"pos": head_xz,
+				"age": 0.0,
+				"strength": str_clamped,
+				"half_width": hw,
+				"max_life": life,
+				"connected_to_next": 1.0,
+			})
+		else:
+			if _bow_trail.size() < 2:
+				_bow_trail.insert(0, {
+					"pos": head_xz,
+					"age": 0.0,
+					"strength": str_clamped,
+					"half_width": hw,
+					"max_life": life,
+					"connected_to_next": 0.0,
+				})
+			var head: Dictionary = _bow_trail[0]
+			head["pos"] = head_xz
+			head["age"] = 0.0
+			head["strength"] = str_clamped
+			head["half_width"] = hw
+			head["max_life"] = life
+			head["connected_to_next"] = 1.0
+			_bow_trail[0] = head
+
+			var anchor_pos: Vector2 = _bow_trail[1]["pos"] as Vector2
+			if head_xz.distance_to(anchor_pos) >= spacing:
+				_bow_trail.insert(1, {
+					"pos": head_xz,
+					"age": 0.0,
+					"strength": str_clamped,
+					"half_width": hw,
+					"max_life": life,
+					"connected_to_next": 1.0,
+				})
+
+		while _bow_trail.size() > MAX_BOW_TRAIL_POINTS:
+			_bow_trail.pop_back()
+		if not _bow_trail.is_empty():
+			_bow_trail[_bow_trail.size() - 1]["connected_to_next"] = 0.0
+	else:
+		_bow_trail_active = false
+
+	_sync_bow_trail_uniforms()
 
 
 func set_calm_zones(zones: Array[Vector4]) -> void:
@@ -141,23 +251,40 @@ func is_point_inside_cabin(world_position: Vector3) -> bool:
 
 
 func is_point_inside_hull_cavity(world_position: Vector3) -> bool:
-	if not _boat_mask_enabled:
+	if not _water_mask_enabled:
 		return false
-	var local_pos: Vector3 = _boat_inv_transform * world_position
-	if local_pos.x < _hull_bounds_min.x or local_pos.x > _hull_bounds_max.x:
-		return false
-	if local_pos.y < _hull_bounds_min.y - 1.5 or local_pos.y > _hull_bounds_max.y:
-		return false
-
-	var center_z: float = (_hull_bounds_min.z + _hull_bounds_max.z) * 0.5
-	var full_half_w: float = (_hull_bounds_max.z - _hull_bounds_min.z) * 0.5
-	var local_half_w: float = full_half_w
-	if local_pos.x < _hull_bow_taper_x:
-		var taper_span: float = maxf(_hull_bow_taper_x - _hull_bounds_min.x, 0.001)
-		var t: float = clampf((local_pos.x - _hull_bounds_min.x) / taper_span, 0.0, 1.0)
-		local_half_w = lerpf(_hull_bow_tip_half_width, full_half_w, t)
-
-	return absf(local_pos.z - center_z) <= local_half_w
+	var mask_local: Vector3 = _water_mask_inv_transform * world_position
+	match _water_mask_shape_type:
+		0:
+			var hx: float = maxf(_water_mask_params.x, 0.001)
+			var hy: float = maxf(_water_mask_params.y, 0.001)
+			var hz: float = maxf(_water_mask_params.z, 0.001)
+			if absf(mask_local.x) > hx or absf(mask_local.y) > hy:
+				return false
+			var local_hz: float = hz
+			if _water_mask_taper.x > 0.001:
+				var taper_len: float = maxf(2.0 * hx * _water_mask_taper.x, 0.001)
+				var t: float = clampf((mask_local.x + hx) / taper_len, 0.0, 1.0)
+				local_hz = lerpf(hz * clampf(_water_mask_taper.y, 0.0, 1.0), hz, t)
+			return absf(mask_local.z) <= local_hz
+		1:
+			var r: float = maxf(_water_mask_params.x, 0.001)
+			return mask_local.length_squared() <= r * r
+		2:
+			var r_cyl: float = maxf(_water_mask_params.x, 0.001)
+			var half_h: float = maxf(_water_mask_params.y, 0.001)
+			return (
+				absf(mask_local.y) <= half_h
+				and (mask_local.x * mask_local.x + mask_local.z * mask_local.z) <= r_cyl * r_cyl
+			)
+		3:
+			var r_cap: float = maxf(_water_mask_params.x, 0.001)
+			var seg_half_h: float = maxf(_water_mask_params.y, 0.0)
+			var cy: float = clampf(mask_local.y, -seg_half_h, seg_half_h)
+			var d: Vector3 = mask_local - Vector3(0.0, cy, 0.0)
+			return d.length_squared() <= r_cap * r_cap
+		_:
+			return false
 
 
 func is_point_blocked_by_boat(world_position: Vector3) -> bool:
@@ -205,17 +332,73 @@ func _sync_boat_mask_uniforms() -> void:
 		return
 	_shader_material.set_shader_parameter(&"boat_mask_enabled", _boat_mask_enabled)
 	_shader_material.set_shader_parameter(&"boat_inv_transform", _boat_inv_transform)
-	_shader_material.set_shader_parameter(&"hull_bounds_min", _hull_bounds_min)
-	_shader_material.set_shader_parameter(&"hull_bounds_max", _hull_bounds_max)
-	_shader_material.set_shader_parameter(&"hull_bow_taper_x", _hull_bow_taper_x)
-	_shader_material.set_shader_parameter(&"hull_bow_tip_half_width", _hull_bow_tip_half_width)
 	_shader_material.set_shader_parameter(&"cabin_box_center", _cabin_box_center)
 	_shader_material.set_shader_parameter(&"cabin_box_half_extents", _cabin_box_half_extents)
+	_shader_material.set_shader_parameter(&"water_mask_enabled", _boat_mask_enabled and _water_mask_enabled)
+	_shader_material.set_shader_parameter(&"water_mask_shape_type", _water_mask_shape_type)
+	_shader_material.set_shader_parameter(&"water_mask_inv_transform", _water_mask_inv_transform)
+	_shader_material.set_shader_parameter(&"water_mask_params", _water_mask_params)
+	_shader_material.set_shader_parameter(&"water_mask_taper", _water_mask_taper)
 	_shader_material.set_shader_parameter(&"boat_calm_enabled", _boat_mask_enabled and boat_calm_enabled)
 	_shader_material.set_shader_parameter(&"boat_calm_center", _boat_calm_center)
 	_shader_material.set_shader_parameter(&"boat_calm_inner_radius", boat_calm_inner_radius)
 	_shader_material.set_shader_parameter(&"boat_calm_outer_radius", boat_calm_outer_radius)
 	_shader_material.set_shader_parameter(&"boat_min_wave_scale", boat_min_wave_scale)
+
+
+func _sync_bow_trail_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+
+	var count: int = mini(_bow_trail.size(), MAX_BOW_TRAIL_POINTS)
+	if count == 0 and _last_synced_bow_trail_count == 0:
+		return
+
+	var packed_pos := PackedVector4Array()
+	var packed_meta := PackedVector4Array()
+	packed_pos.resize(MAX_BOW_TRAIL_POINTS)
+	packed_meta.resize(MAX_BOW_TRAIL_POINTS)
+
+	var min_x: float = INF
+	var min_z: float = INF
+	var max_x: float = -INF
+	var max_z: float = -INF
+	var max_hw: float = 0.25
+	var max_age: float = 0.0
+
+	for i: int in range(count):
+		var pt: Dictionary = _bow_trail[i]
+		var p: Vector2 = pt["pos"] as Vector2
+		var age: float = float(pt["age"])
+		var strength: float = float(pt["strength"])
+		var hw: float = float(pt["half_width"])
+		var max_life: float = float(pt["max_life"])
+		var conn: float = float(pt["connected_to_next"])
+
+		packed_pos[i] = Vector4(p.x, p.y, age, strength)
+		packed_meta[i] = Vector4(hw, max_life, conn, 0.0)
+
+		min_x = minf(min_x, p.x)
+		min_z = minf(min_z, p.y)
+		max_x = maxf(max_x, p.x)
+		max_z = maxf(max_z, p.y)
+		max_hw = maxf(max_hw, hw)
+		max_age = maxf(max_age, age)
+
+	var bounds := Vector4.ZERO
+	if count >= 2:
+		var pad: float = max_hw + bow_wake_spread_speed * pow(max_age, 0.88) + 4.5
+		bounds = Vector4(min_x - pad, min_z - pad, max_x + pad, max_z + pad)
+
+	_last_synced_bow_trail_count = count
+	_shader_material.set_shader_parameter(&"bow_trail_count", count)
+	_shader_material.set_shader_parameter(&"bow_trail_pos", packed_pos)
+	_shader_material.set_shader_parameter(&"bow_trail_meta", packed_meta)
+	_shader_material.set_shader_parameter(&"bow_trail_bounds", bounds)
+	_shader_material.set_shader_parameter(&"bow_wake_spread_speed", bow_wake_spread_speed)
+	_shader_material.set_shader_parameter(&"bow_wake_amplitude", bow_wake_amplitude)
 
 
 func _sync_calm_zone_uniforms() -> void:

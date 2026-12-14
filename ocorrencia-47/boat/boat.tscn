@@ -5,14 +5,22 @@
 [ext_resource type="Script" uid="uid://benvcpu64kcts" path="res://boat/boat_collision_rig.gd" id="3_col_rig"]
 [ext_resource type="Script" uid="uid://cixsftjv3dlxv" path="res://boat/boat_deck_water.gd" id="4_deck_water"]
 [ext_resource type="PackedScene" path="res://boat/tether/tether_reel.tscn" id="5_tether_reel"]
+[ext_resource type="Script" uid="uid://btwgjd18geyjt" path="res://boat/boat_water_mask.gd" id="6_water_mask"]
+[ext_resource type="Script" uid="uid://dkh7kkyjgkq6w" path="res://boat/boat_bow_wave.gd" id="7_bow_wave"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_cabin_water"]
-size = Vector3(2.75, 1.3, 1.62)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_hphdo"]
+points = PackedVector3Array(1, 0, 0.5, -1, 0, 0.5, 1, 1, 0.5, 1, 0, -0.5, -1, 0, -0.5, 1, 1, -0.5, -1, 1, 0.5, -1, 1, -0.5, -2, 0, 0, -2, 0.5, 0)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_panel"]
 radius = 1.1
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_jsmgm"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_water_mask"]
+size = Vector3(5.325, 1.6, 1.405)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bow_wave"]
+size = Vector3(0.95, 0.75, 0.9)
 
 [node name="Boat" type="Node3D" unique_id=2041100355]
 script = ExtResource("1_boat")
@@ -31,8 +39,9 @@ collision_layer = 2
 collision_mask = 0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CabinCollision" unique_id=998265623]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.545, 0.78, 0.025)
-shape = SubResource("BoxShape3D_cabin_water")
+transform = Transform3D(0.8366587, 0, 0, 0, 1.2068739, 0, 0, 0, 1.5887809, -1.0943625, 0.1438061, 0.025)
+visible = false
+shape = SubResource("ConvexPolygonShape3D_hphdo")
 
 [node name="BuoyancyPoints" type="Node3D" parent="." unique_id=130351291]
 
@@ -78,7 +87,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.329283, 0.608988, -0.425667
 [node name="Lights" type="Node3D" parent="MountPoints" unique_id=1971444032]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.93, 1.5, 0.03)
 
-[node name="DeckLantern" type="OmniLight3D" parent="MountPoints/Lights" groups=["fear_light_source"]]
+[node name="DeckLantern" type="OmniLight3D" parent="MountPoints/Lights" unique_id=1236082572 groups=["fear_light_source"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, -0.45, -0.03)
 light_color = Color(0.95, 0.85, 0.68, 1)
 light_energy = 0.65
@@ -86,5 +95,29 @@ omni_range = 4.5
 
 [node name="DeckWater" type="Node3D" parent="." unique_id=1338006335]
 script = ExtResource("4_deck_water")
+
+[node name="WaterMaskVolume" type="Area3D" parent="." unique_id=1412345671]
+collision_layer = 0
+collision_mask = 0
+input_ray_pickable = false
+monitoring = false
+monitorable = false
+script = ExtResource("6_water_mask")
+
+[node name="MaskShape" type="CollisionShape3D" parent="WaterMaskVolume" unique_id=1412345672]
+transform = Transform3D(0.95054793, 0, 0, 0, 1, 0, 0, 0, 1, -0.015, -0.25, 0.022)
+shape = SubResource("BoxShape3D_water_mask")
+
+[node name="BowWaveArea" type="Area3D" parent="." unique_id=1412345673]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.55, -0.04, 0)
+collision_layer = 0
+collision_mask = 0
+input_ray_pickable = false
+monitoring = false
+monitorable = false
+script = ExtResource("7_bow_wave")
+
+[node name="BowCollisionShape" type="CollisionShape3D" parent="BowWaveArea" unique_id=1412345674]
+shape = SubResource("BoxShape3D_bow_wave")
 
 [editable path="MountPoints/TetherReel"]

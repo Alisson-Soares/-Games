@@ -2,6 +2,8 @@ class_name Boat
 extends Node3D
 ## Embarcação de resgate modular: flutuação nas ondas, propulsão, piloto automático e máscara de água.
 
+const MPS_TO_KMH: float = 3.6
+
 @export var ocean: Ocean = null
 @export var waterline_offset: float = 0.18
 @export var heave_smoothing: float = 6.0
@@ -10,17 +12,17 @@ extends Node3D
 @export var max_tilt_degrees: float = 22.0
 
 @export_group("Propulsion")
-@export var max_forward_speed: float = 8.0
+@export var max_forward_speed: float = 11.5
 @export var max_reverse_speed: float = 3.5
-@export var acceleration: float = 4.0
+@export var acceleration: float = 4.5
 @export var turn_speed_radians: float = 0.9
 
-@export_group("Water Cutout Mask")
-@export var gray_hull_bounds_min: Vector3 = Vector3(-2.777, -0.554, -0.780)
-@export var gray_hull_bounds_max: Vector3 = Vector3(2.748, 0.550, 0.825)
-@export var gray_hull_bow_taper_x: float = -2.088
-@export var gray_hull_bow_tip_half_width: float = 0.185
-@export var hull_mask_inset: float = 0.10
+@export_group("Bow Wave & Planing")
+@export var bow_split_speed_kmh: float = 30.0
+@export var bow_split_ramp_kmh: float = 10.0
+@export_range(0.0, 0.85, 0.01) var bow_wave_tilt_reduction: float = 0.45
+@export_range(0.0, 0.75, 0.01) var bow_wave_heave_reduction: float = 0.22
+@export var bow_split_blend_speed: float = 3.5
 
 @export_group("Navigation Safety")
 @export var min_navigable_depth: float = 1.8
@@ -29,6 +31,8 @@ extends Node3D
 @onready var visual_root: Node3D = $VisualRoot as Node3D
 @onready var collision_body: BoatCollisionRig = $CollisionBody as BoatCollisionRig
 @onready var cabin_collision: StaticBody3D = $CabinCollision as StaticBody3D
+@onready var water_mask_volume: BoatWaterMask = $WaterMaskVolume as BoatWaterMask
+@onready var bow_wave_area: BoatBowWave = $BowWaveArea as BoatBowWave
 @onready var buoyancy_points: Node3D = $BuoyancyPoints as Node3D
 @onready var bow_point: Marker3D = $BuoyancyPoints/BowPoint as Marker3D
 @onready var stern_point: Marker3D = $BuoyancyPoints/SternPoint as Marker3D
@@ -44,6 +48,7 @@ var current_forward_speed: float = 0.0
 
 var _pilot_throttle: float = 0.0
 var _pilot_steer: float = 0.0
+var _bow_split_intensity: float = 0.0
 var _last_frame_delta_position: Vector3 = Vector3.ZERO
 var _last_frame_delta_yaw: float = 0.0
 var _previous_global_transform: Transform3D = Transform3D.IDENTITY
@@ -65,7 +70,9 @@ func _physics_process(delta: float) -> void:
 	_previous_yaw = rotation.y
 
 	_update_propulsion(delta)
+	_update_bow_split_intensity(delta)
 	_update_buoyancy(delta)
+	_update_bow_wake_emission()
 	_sync_ocean_water_mask()
 
 	_last_frame_delta_position = global_position - _previous_global_transform.origin
@@ -174,6 +181,29 @@ func _constrain_boat_navigation(delta_move: Vector3) -> Vector3:
 	return constrained
 
 
+func _update_bow_split_intensity(delta: float) -> void:
+	var target_intensity: float = 0.0
+	var speed_kmh: float = get_forward_speed_kmh()
+	var threshold_kmh: float = maxf(bow_split_speed_kmh, 0.0)
+	if ocean != null and bow_wave_area != null and speed_kmh > threshold_kmh:
+		var contact: float = bow_wave_area.get_water_contact_factor(ocean)
+		if contact > 0.0:
+			var excess_kmh: float = speed_kmh - threshold_kmh
+			var ramp: float = maxf(bow_split_ramp_kmh, 0.5)
+			var speed_factor: float = clampf(0.35 + 0.65 * (excess_kmh / ramp), 0.0, 1.0)
+			target_intensity = speed_factor * contact
+
+	var blend_alpha: float = 1.0 - exp(-maxf(bow_split_blend_speed, 0.1) * delta)
+	_bow_split_intensity = lerpf(_bow_split_intensity, target_intensity, blend_alpha)
+	if _bow_split_intensity < 0.001 and target_intensity <= 0.0:
+		_bow_split_intensity = 0.0
+
+
+func _update_bow_wake_emission() -> void:
+	if bow_wave_area != null:
+		bow_wave_area.update_bow_wake(ocean, _bow_split_intensity)
+
+
 func _update_buoyancy(delta: float) -> void:
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
@@ -183,12 +213,17 @@ func _update_buoyancy(delta: float) -> void:
 		return
 
 	var target: Dictionary = _sample_buoyancy_target()
-	var target_y: float = target["y"] as float
-	var target_rot_x: float = target["rot_x"] as float
-	var target_rot_z: float = target["rot_z"] as float
+	var wave_base_y: float = ocean.global_position.y + waterline_offset
+	var heave_scale: float = 1.0 - clampf(bow_wave_heave_reduction, 0.0, 0.95) * _bow_split_intensity
+	var tilt_scale: float = 1.0 - clampf(bow_wave_tilt_reduction, 0.0, 0.95) * _bow_split_intensity
 
-	var heave_alpha: float = 1.0 - exp(-heave_smoothing * delta)
-	var tilt_alpha: float = 1.0 - exp(-tilt_smoothing * delta)
+	var target_y: float = lerpf(wave_base_y, target["y"] as float, heave_scale)
+	var target_rot_x: float = (target["rot_x"] as float) * tilt_scale
+	var target_rot_z: float = (target["rot_z"] as float) * tilt_scale
+
+	var smooth_scale: float = lerpf(1.0, 0.74, _bow_split_intensity)
+	var heave_alpha: float = 1.0 - exp(-heave_smoothing * smooth_scale * delta)
+	var tilt_alpha: float = 1.0 - exp(-tilt_smoothing * smooth_scale * delta)
 
 	global_position.y = lerpf(global_position.y, target_y, heave_alpha)
 	rotation.x = lerp_angle(rotation.x, target_rot_x, tilt_alpha)
@@ -223,41 +258,43 @@ func _sample_buoyancy_target() -> Dictionary:
 	}
 
 
-func get_effective_hull_water_mask() -> Dictionary:
-	var inset: float = maxf(hull_mask_inset, 0.0)
-	var min_pt := Vector3(
-		gray_hull_bounds_min.x + inset,
-		gray_hull_bounds_min.y,
-		gray_hull_bounds_min.z + inset
-	)
-	var max_pt := Vector3(
-		gray_hull_bounds_max.x - inset,
-		gray_hull_bounds_max.y,
-		gray_hull_bounds_max.z - inset
-	)
-	var tip_half_w: float = maxf(gray_hull_bow_tip_half_width - inset, 0.05)
-	return {
-		"min": min_pt,
-		"max": max_pt,
-		"bow_taper_x": gray_hull_bow_taper_x,
-		"bow_tip_half_width": tip_half_w,
-	}
+func get_forward_speed_kmh() -> float:
+	return maxf(current_forward_speed, 0.0) * MPS_TO_KMH
+
+
+func get_bow_split_speed_mps() -> float:
+	return maxf(bow_split_speed_kmh, 0.0) / MPS_TO_KMH
+
+
+func get_bow_split_intensity() -> float:
+	return _bow_split_intensity
 
 
 func _sync_ocean_water_mask() -> void:
 	if ocean == null:
 		return
-	var hull_mask: Dictionary = get_effective_hull_water_mask()
 	var cabin_box: Dictionary = get_cabin_box_local()
+	var mask_data: Dictionary = (
+		water_mask_volume.get_shader_mask_data()
+		if water_mask_volume != null
+		else {
+			"enabled": false,
+			"shape_type": -1,
+			"inv_transform": Transform3D.IDENTITY,
+			"params": Vector4.ZERO,
+			"taper": Vector2.ZERO,
+		}
+	)
 	ocean.update_boat_water_mask(
 		true,
 		global_transform,
-		hull_mask["min"] as Vector3,
-		hull_mask["max"] as Vector3,
-		float(hull_mask["bow_taper_x"]),
-		float(hull_mask["bow_tip_half_width"]),
 		cabin_box["center"] as Vector3,
-		cabin_box["half_extents"] as Vector3
+		cabin_box["half_extents"] as Vector3,
+		bool(mask_data["enabled"]),
+		int(mask_data["shape_type"]),
+		mask_data["inv_transform"] as Transform3D,
+		mask_data["params"] as Vector4,
+		mask_data["taper"] as Vector2
 	)
 
 
@@ -266,15 +303,35 @@ func get_cabin_box_local() -> Dictionary:
 		for child: Node in cabin_collision.get_children():
 			if child is CollisionShape3D:
 				var col: CollisionShape3D = child as CollisionShape3D
+				if col.shape == null:
+					continue
+				var local_aabb: AABB
 				if col.shape is BoxShape3D:
 					var box: BoxShape3D = col.shape as BoxShape3D
+					local_aabb = AABB(-box.size * 0.5, box.size)
+				else:
+					var debug_mesh: ArrayMesh = col.shape.get_debug_mesh()
+					if debug_mesh == null:
+						continue
+					local_aabb = debug_mesh.get_aabb()
+				var xform: Transform3D = cabin_collision.transform * col.transform
+				var boat_aabb: AABB = xform * local_aabb
+				# Mantém a cabine impermeável sem invadir a linha d'água da proa (-X).
+				var min_pt := Vector3(
+					maxf(boat_aabb.position.x, -2.35),
+					maxf(boat_aabb.position.y, 0.28),
+					boat_aabb.position.z
+				)
+				var max_pt: Vector3 = boat_aabb.end
+				if max_pt.x > min_pt.x and max_pt.y > min_pt.y and max_pt.z > min_pt.z:
+					var clamped_aabb := AABB(min_pt, max_pt - min_pt)
 					return {
-						"center": cabin_collision.transform.origin + col.transform.origin,
-						"half_extents": box.size * 0.5,
+						"center": clamped_aabb.get_center(),
+						"half_extents": clamped_aabb.size * 0.5,
 					}
 	return {
-		"center": Vector3(-1.545, 0.78, 0.025),
-		"half_extents": Vector3(1.375, 0.65, 0.81),
+		"center": Vector3(-1.35, 0.82, 0.025),
+		"half_extents": Vector3(0.95, 0.54, 0.75),
 	}
 
 

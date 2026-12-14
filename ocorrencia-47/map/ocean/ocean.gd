@@ -75,23 +75,44 @@ func get_wave_calm_factor(world_position: Vector3) -> float:
 func update_boat_water_mask(
 	enabled: bool,
 	boat_global_transform: Transform3D,
-	hull_min: Vector3,
-	hull_max: Vector3,
-	bow_taper_x: float,
-	bow_tip_half_width: float,
 	cabin_center_local: Vector3,
-	cabin_half_extents: Vector3
+	cabin_half_extents: Vector3,
+	water_mask_enabled: bool,
+	water_mask_shape_type: int,
+	water_mask_inv_transform: Transform3D,
+	water_mask_params: Vector4,
+	water_mask_taper: Vector2
 ) -> void:
 	if waves_node != null:
 		waves_node.update_boat_water_mask(
 			enabled,
 			boat_global_transform,
-			hull_min,
-			hull_max,
-			bow_taper_x,
-			bow_tip_half_width,
 			cabin_center_local,
-			cabin_half_extents
+			cabin_half_extents,
+			water_mask_enabled,
+			water_mask_shape_type,
+			water_mask_inv_transform,
+			water_mask_params,
+			water_mask_taper
+		)
+
+
+func update_bow_wake_trail(
+	active: bool,
+	world_pos: Vector3,
+	bow_half_width: float,
+	strength: float,
+	segment_spacing: float = 1.2,
+	max_life: float = 3.0
+) -> void:
+	if waves_node != null:
+		waves_node.update_bow_wake_trail(
+			active,
+			world_pos,
+			bow_half_width,
+			strength,
+			segment_spacing,
+			max_life
 		)
 
 
