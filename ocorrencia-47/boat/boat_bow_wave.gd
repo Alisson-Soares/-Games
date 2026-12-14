@@ -27,6 +27,24 @@ func get_active_collision_shape() -> CollisionShape3D:
 	return null
 
 
+func fit_to_hull_aabb(hull_aabb: AABB, waterline_local_y: float) -> void:
+	if hull_aabb.size.length_squared() <= 0.0001:
+		return
+	transform = Transform3D(
+		Basis.IDENTITY,
+		Vector3(hull_aabb.position.x + 0.55, waterline_local_y + 0.04, hull_aabb.get_center().z)
+	)
+	var col_shape: CollisionShape3D = get_active_collision_shape()
+	if col_shape != null and col_shape.shape is BoxShape3D:
+		col_shape.transform = Transform3D.IDENTITY
+		var box: BoxShape3D = col_shape.shape as BoxShape3D
+		box.size = Vector3(
+			clampf(hull_aabb.size.x * 0.16, 0.6, 1.4),
+			clampf(hull_aabb.size.y * 0.70, 0.5, 1.2),
+			clampf(hull_aabb.size.z * 0.48, 0.5, 1.2)
+		)
+
+
 func get_bow_world_bounds() -> Dictionary:
 	var col_shape: CollisionShape3D = get_active_collision_shape()
 	if col_shape == null or col_shape.shape == null:

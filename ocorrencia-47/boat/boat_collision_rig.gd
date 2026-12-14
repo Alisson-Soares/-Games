@@ -21,6 +21,19 @@ enum CollisionMode {
 	"helice",
 	"base_helice",
 	"carretel_corda",
+	"volante",
+	"manete",
+	"base_manete",
+	"botao_farol",
+	"botao_sirene",
+	"sensor_produnidade",
+	"sensor_velocidade",
+	"cube_001",
+	"cube_002",
+	"cube_005",
+	"cube.001",
+	"cube.002",
+	"cube.005",
 ])
 @export var auto_build_on_ready: bool = true
 
@@ -66,13 +79,14 @@ func rebuild_collision() -> int:
 		if _is_mesh_ignored(mesh_instance.name):
 			continue
 
-		var shape: Shape3D = _build_shape_for_mesh(mesh_instance.mesh)
+		var rel_xform: Transform3D = _compute_relative_transform(mesh_instance, visual_root)
+		var shape: Shape3D = _build_shape_for_mesh(mesh_instance.mesh, rel_xform)
 		if shape == null:
 			continue
 
 		var col_shape := CollisionShape3D.new()
 		col_shape.name = _make_unique_name(AUTO_PREFIX + mesh_instance.name, used_names)
-		col_shape.transform = _compute_relative_transform(mesh_instance, visual_root)
+		col_shape.transform = Transform3D.IDENTITY
 		col_shape.shape = shape
 		add_child(col_shape)
 		created_count += 1
@@ -107,30 +121,66 @@ func fit_cabin_water_blocker(cabin_body: StaticBody3D) -> void:
 		return
 	var meshes: Array[MeshInstance3D] = []
 	_collect_mesh_instances(visual_root, meshes)
+	var cabin_mesh: MeshInstance3D = null
 	for mesh_instance: MeshInstance3D in meshes:
 		if mesh_instance.mesh == null:
 			continue
-		if mesh_instance.name.to_lower().contains("cabine"):
-			var local_aabb: AABB = mesh_instance.mesh.get_aabb()
-			var rel_xform: Transform3D = _compute_relative_transform(mesh_instance, visual_root)
-			var cabin_aabb: AABB = rel_xform * local_aabb
-			for child: Node in cabin_body.get_children():
-				if child is CollisionShape3D:
-					var col: CollisionShape3D = child as CollisionShape3D
-					var box := BoxShape3D.new()
-					box.size = cabin_aabb.size + Vector3(0.02, 0.02, 0.03)
-					col.shape = box
-					col.transform = Transform3D(Basis.IDENTITY, cabin_aabb.get_center())
-					break
-			return
+		var lower_name: String = mesh_instance.name.to_lower()
+		if lower_name == "cabine":
+			cabin_mesh = mesh_instance
+			break
+		if cabin_mesh == null and lower_name.contains("cabine"):
+			cabin_mesh = mesh_instance
+	if cabin_mesh == null:
+		return
+
+	var local_aabb: AABB = cabin_mesh.mesh.get_aabb()
+	var rel_xform: Transform3D = _compute_relative_transform_to(cabin_mesh, cabin_body, visual_root)
+	var cabin_aabb: AABB = rel_xform * local_aabb
+	for child: Node in cabin_body.get_children():
+		if child is CollisionShape3D:
+			var col: CollisionShape3D = child as CollisionShape3D
+			var box := BoxShape3D.new()
+			box.size = cabin_aabb.size + Vector3(0.01, 0.01, 0.01)
+			col.shape = box
+			col.transform = Transform3D(Basis.IDENTITY, cabin_aabb.get_center())
+			break
 
 
-func _build_shape_for_mesh(mesh: Mesh) -> Shape3D:
+func _build_shape_for_mesh(mesh: Mesh, rel_xform: Transform3D) -> Shape3D:
 	match collision_mode:
 		CollisionMode.TRIMESH_PER_PART:
-			return mesh.create_trimesh_shape()
+			var src_faces: PackedVector3Array = mesh.get_faces()
+			if src_faces.is_empty():
+				return null
+			var transformed_faces := PackedVector3Array()
+			transformed_faces.resize(src_faces.size())
+			var flip_winding: bool = rel_xform.basis.determinant() < 0.0
+			for i: int in range(0, src_faces.size(), 3):
+				var v0: Vector3 = rel_xform * src_faces[i]
+				var v1: Vector3 = rel_xform * src_faces[i + 1]
+				var v2: Vector3 = rel_xform * src_faces[i + 2]
+				transformed_faces[i] = v0
+				if flip_winding:
+					transformed_faces[i + 1] = v2
+					transformed_faces[i + 2] = v1
+				else:
+					transformed_faces[i + 1] = v1
+					transformed_faces[i + 2] = v2
+			var concave := ConcavePolygonShape3D.new()
+			concave.set_faces(transformed_faces)
+			return concave
 		CollisionMode.CONVEX_PER_PART:
-			return mesh.create_convex_shape(true, true)
+			var base_convex: ConvexPolygonShape3D = mesh.create_convex_shape(true, true)
+			if base_convex == null:
+				return null
+			var src_pts: PackedVector3Array = base_convex.points
+			var dst_pts := PackedVector3Array()
+			dst_pts.resize(src_pts.size())
+			for i: int in range(src_pts.size()):
+				dst_pts[i] = rel_xform * src_pts[i]
+			base_convex.points = dst_pts
+			return base_convex
 		_:
 			return null
 
@@ -154,12 +204,16 @@ func _collect_mesh_instances(root: Node, out_meshes: Array[MeshInstance3D]) -> v
 
 
 func _compute_relative_transform(target: Node3D, visual_root: Node3D) -> Transform3D:
-	if is_inside_tree() and target.is_inside_tree():
-		return global_transform.affine_inverse() * target.global_transform
+	return _compute_relative_transform_to(target, self, visual_root)
+
+
+func _compute_relative_transform_to(target: Node3D, reference_node: Node3D, visual_root: Node3D) -> Transform3D:
+	if reference_node.is_inside_tree() and target.is_inside_tree():
+		return reference_node.global_transform.affine_inverse() * target.global_transform
 	var xform_in_visual: Transform3D = _transform_up_to(target, visual_root)
 	var visual_parent: Node = visual_root.get_parent()
-	if visual_parent == get_parent():
-		return transform.affine_inverse() * visual_root.transform * xform_in_visual
+	if visual_parent == reference_node.get_parent():
+		return reference_node.transform.affine_inverse() * visual_root.transform * xform_in_visual
 	return visual_root.transform * xform_in_visual
 
 

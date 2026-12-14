@@ -30,14 +30,14 @@ var _shader_material: ShaderMaterial = null
 
 var _boat_mask_enabled: bool = false
 var _boat_inv_transform: Transform3D = Transform3D.IDENTITY
-var _cabin_box_center: Vector3 = Vector3(-1.545, 0.78, 0.025)
-var _cabin_box_half_extents: Vector3 = Vector3(1.375, 0.65, 0.81)
+var _cabin_box_center: Vector3 = Vector3(-1.155, 0.937, 0.033)
+var _cabin_box_half_extents: Vector3 = Vector3(1.186, 0.669, 0.780)
 
 var _water_mask_enabled: bool = false
 var _water_mask_shape_type: int = 0
 var _water_mask_inv_transform: Transform3D = Transform3D.IDENTITY
-var _water_mask_params: Vector4 = Vector4(2.6625, 0.8, 0.7025, 0.0)
-var _water_mask_taper: Vector2 = Vector2(0.11, 0.12)
+var _water_mask_params: Vector4 = Vector4(2.821, 0.6815, 0.812, 0.0)
+var _water_mask_taper: Vector2 = Vector2(0.18, 0.08)
 
 var _calm_zones: Array[Vector4] = []
 var _boat_calm_center: Vector2 = Vector2.ZERO

@@ -17,14 +17,14 @@ uniform vec3 foam_color : source_color = vec3(0.55, 0.64, 0.68);
 
 uniform bool boat_mask_enabled = false;
 uniform mat4 boat_inv_transform = mat4(1.0);
-uniform vec3 cabin_box_center = vec3(-1.545, 0.78, 0.025);
-uniform vec3 cabin_box_half_extents = vec3(1.375, 0.65, 0.81);
+uniform vec3 cabin_box_center = vec3(-1.155, 0.937, 0.033);
+uniform vec3 cabin_box_half_extents = vec3(1.186, 0.669, 0.780);
 
 uniform bool water_mask_enabled = false;
 uniform int water_mask_shape_type = 0; // 0=Box, 1=Sphere, 2=Cylinder, 3=Capsule
 uniform mat4 water_mask_inv_transform = mat4(1.0);
-uniform vec4 water_mask_params = vec4(2.6625, 0.8, 0.7025, 0.0);
-uniform vec2 water_mask_taper = vec2(0.11, 0.12);
+uniform vec4 water_mask_params = vec4(2.821, 0.6815, 0.812, 0.0);
+uniform vec2 water_mask_taper = vec2(0.18, 0.08);
 
 const int MAX_BOW_TRAIL_POINTS = 36;
 uniform int bow_trail_count = 0;

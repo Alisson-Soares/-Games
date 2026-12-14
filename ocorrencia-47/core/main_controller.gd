@@ -25,7 +25,7 @@ func _ready() -> void:
 	if player != null:
 		if boat != null:
 			player.set_boat(boat)
-			player.global_position = boat.to_global(Vector3(1.1, 0.24, 0.0))
+			player.global_position = boat.get_deck_spawn_global_position()
 		if ocean_node != null:
 			player.set_ocean(ocean_node)
 

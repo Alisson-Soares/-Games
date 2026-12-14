@@ -380,6 +380,14 @@ func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> 
 	var sampled: PackedVector3Array = _sample_polyline(waypoints, ROPE_NODE_COUNT)
 	var sag_max: float = (1.0 - stretch_ratio) * 0.30
 	var boat_ref: Boat = _boat if _boat != null else _resolve_boat()
+	var hull_aabb: AABB = boat_ref.get_hull_aabb_local() if boat_ref != null else AABB()
+	var cabin_aabb: AABB = boat_ref.get_cabin_aabb_local() if boat_ref != null else AABB()
+	var deck_y: float = boat_ref.get_deck_floor_y_local() if boat_ref != null else 0.0
+	var aft_min_x: float = cabin_aabb.end.x - 0.15
+	var aft_max_x: float = hull_aabb.end.x - 0.12
+	var hull_center_z: float = hull_aabb.get_center().z
+	var deck_half_z: float = maxf(hull_aabb.size.z * 0.5 - 0.07, 0.3)
+	var deck_clamp_y: float = deck_y + 0.03
 
 	for i: int in range(1, ROPE_NODE_COUNT - 1):
 		var t: float = float(i) / float(ROPE_NODE_COUNT - 1)
@@ -392,8 +400,14 @@ func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> 
 
 		if boat_ref != null:
 			var lp: Vector3 = boat_ref.to_local(pt)
-			if lp.x >= -0.25 and lp.x <= 2.70 and absf(lp.z) <= 0.85 and lp.y >= -0.10 and lp.y < 0.18:
-				lp.y = 0.18
+			if (
+				lp.x >= aft_min_x
+				and lp.x <= aft_max_x
+				and absf(lp.z - hull_center_z) <= deck_half_z
+				and lp.y >= deck_y - 0.25
+				and lp.y < deck_clamp_y
+			):
+				lp.y = deck_clamp_y
 				pt = boat_ref.to_global(lp)
 		sampled[i] = pt
 
@@ -410,29 +424,53 @@ func _compute_boat_guide_points_local(attach_world: Vector3) -> Array[Vector3]:
 		return guides
 
 	var lp: Vector3 = _boat.to_local(attach_world)
+	var hull_aabb: AABB = _boat.get_hull_aabb_local()
+	var cabin_aabb: AABB = _boat.get_cabin_aabb_local()
+	var deck_y: float = _boat.get_deck_floor_y_local()
+	var reel_local: Vector3 = _boat.to_local(get_reel_center_global_position())
+
+	var hull_center_z: float = hull_aabb.get_center().z
+	var deck_half_z: float = maxf(hull_aabb.size.z * 0.5 - 0.07, 0.3)
+	var aft_min_x: float = cabin_aabb.end.x - 0.15
+	var aft_max_x: float = hull_aabb.end.x - 0.12
+	var gunwale_y: float = hull_aabb.end.y
+	var rail_y: float = maxf(gunwale_y + 0.02, deck_y + 0.26)
+	var port_inner_z: float = hull_aabb.position.z + 0.05
+	var port_edge_z: float = hull_aabb.position.z - 0.06
+	var starboard_inner_z: float = hull_aabb.end.z - 0.06
+	var stern_clear_x: float = hull_aabb.end.x + 0.05
 
 	# 1. Sobre o convés traseiro aberto: ligação direta sem guias extras.
-	if lp.x >= -0.20 and lp.x <= 2.70 and absf(lp.z) <= 0.85 and lp.y >= 0.15:
+	if (
+		lp.x >= aft_min_x
+		and lp.x <= aft_max_x
+		and absf(lp.z - hull_center_z) <= deck_half_z
+		and lp.y >= deck_y - 0.10
+	):
 		return guides
 
 	# 2. Lado do carretel (bombordo, -Z): guia simples na borda superior para não cortar o casco.
-	if lp.z <= -0.85:
-		if lp.y < 0.50:
-			guides.append(Vector3(clampf(lp.x, -1.90, 2.50), 0.52, -0.96))
+	if lp.z <= port_inner_z:
+		if lp.y < gunwale_y:
+			guides.append(Vector3(
+				clampf(lp.x, cabin_aabb.position.x + 0.85, hull_aabb.end.x - 0.33),
+				gunwale_y - 0.02,
+				port_edge_z
+			))
 		return guides
 
 	# 3. Lado oposto (estibordo / escada, +Z) ou popa: contorna pela popa ou pela proa.
-	if lp.x >= -1.35:
-		guides.append(Vector3(2.88, 0.54, -0.45))
-		if lp.z > 0.88 and lp.y < 0.48:
-			guides.append(Vector3(2.88, 0.46, 0.90))
+	if lp.x >= cabin_aabb.get_center().x:
+		guides.append(Vector3(stern_clear_x, rail_y, reel_local.z))
+		if lp.z > starboard_inner_z and lp.y < gunwale_y:
+			guides.append(Vector3(stern_clear_x, gunwale_y - 0.06, hull_aabb.end.z - 0.04))
 		return guides
 
 	# 4. À frente da cabine / proa: contorna externamente a lateral de bombordo e a proa.
-	guides.append(Vector3(-0.15, 0.56, -0.98))
-	guides.append(Vector3(-3.02, 0.56, -0.88))
-	if lp.z > -0.10:
-		guides.append(Vector3(-3.26, 0.56, 0.02))
+	guides.append(Vector3(aft_min_x, rail_y, port_edge_z - 0.02))
+	guides.append(Vector3(hull_aabb.position.x + 0.15, rail_y, hull_aabb.position.z + 0.02))
+	if lp.z > hull_center_z - 0.12:
+		guides.append(Vector3(hull_aabb.position.x - 0.09, rail_y, hull_center_z))
 	return guides
 
 

@@ -19,15 +19,36 @@ var _player: Player = null
 var _boat: Boat = null
 var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
+var _pilot_crosshair: ColorRect = null
 
 
 func _ready() -> void:
 	_setup_oxygen_bar_style()
+	_setup_pilot_crosshair()
 	if overlay_root != null:
 		_enforce_mouse_filter_ignore(overlay_root)
 	if game_over_overlay != null:
 		game_over_overlay.visible = false
 	_sync_oxygen_ui()
+
+
+func _setup_pilot_crosshair() -> void:
+	if overlay_root == null:
+		return
+	_pilot_crosshair = ColorRect.new()
+	_pilot_crosshair.name = "PilotCrosshair"
+	_pilot_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pilot_crosshair.color = Color(0.86, 0.92, 0.96, 0.72)
+	_pilot_crosshair.anchor_left = 0.5
+	_pilot_crosshair.anchor_top = 0.5
+	_pilot_crosshair.anchor_right = 0.5
+	_pilot_crosshair.anchor_bottom = 0.5
+	_pilot_crosshair.offset_left = -2.0
+	_pilot_crosshair.offset_top = -2.0
+	_pilot_crosshair.offset_right = 2.0
+	_pilot_crosshair.offset_bottom = 2.0
+	_pilot_crosshair.visible = false
+	overlay_root.add_child(_pilot_crosshair)
 
 
 func _setup_oxygen_bar_style() -> void:
@@ -128,8 +149,31 @@ func _process(_delta: float) -> void:
 			depth_text,
 		]
 
+	var aimed_btn: StringName = _update_pilot_crosshair(sm)
 	if prompt_label != null:
-		prompt_label.text = "" if (_oxygen_system != null and _oxygen_system.is_dead) else _resolve_prompt(sm)
+		prompt_label.text = "" if (_oxygen_system != null and _oxygen_system.is_dead) else _resolve_prompt(sm, aimed_btn)
+
+
+func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
+	var dead: bool = _oxygen_system != null and _oxygen_system.is_dead
+	var show_crosshair: bool = (
+		not dead
+		and sm.get_main_state() == PlayerStateMachine.MainState.PILOTING
+		and sm.last_pilot_camera_mode == PlayerStateMachine.PilotCameraMode.CABIN_FP
+	)
+	if _pilot_crosshair != null:
+		_pilot_crosshair.visible = show_crosshair
+	if not show_crosshair or _boat == null or _player == null or _player.camera_rig == null:
+		return &""
+
+	var aimed_btn: StringName = _boat.get_aimed_panel_button(_player.camera_rig.camera)
+	if _pilot_crosshair != null:
+		_pilot_crosshair.color = (
+			Color(1.0, 0.94, 0.65, 0.95)
+			if aimed_btn != &""
+			else Color(0.86, 0.92, 0.96, 0.68)
+		)
+	return aimed_btn
 
 
 func _format_tether_status(sm: PlayerStateMachine) -> String:
@@ -176,18 +220,43 @@ func _on_respawn_completed() -> void:
 		game_over_overlay.visible = false
 
 
-func _resolve_prompt(sm: PlayerStateMachine) -> String:
+func _resolve_prompt(sm: PlayerStateMachine, aimed_btn: StringName = &"") -> String:
 	var main_state: PlayerStateMachine.MainState = sm.get_main_state()
 	if main_state == PlayerStateMachine.MainState.PILOTING:
-		return "[E] Sair do Leme | [Tab] Câmera | [Clique] Piloto Automático"
+		if aimed_btn == &"botao_farol":
+			var farol_verb: String = "Desligar" if (_boat != null and _boat.is_headlight_enabled()) else "Ligar"
+			return "[Clique] %s Farol" % farol_verb
+		if aimed_btn == &"botao_sirene":
+			var sirene_verb: String = "Desligar" if (_boat != null and _boat.is_siren_enabled()) else "Ligar"
+			return "[Clique] %s Sirene" % sirene_verb
+		return "[%s] Sair | [%s] Câmera | [%s] Piloto Auto | [%s] Farol | [%s] Sirene" % [
+			_get_action_key_label(&"interact", "E"),
+			_get_action_key_label(&"toggle_camera", "Tab"),
+			_get_action_key_label(&"toggle_autopilot", "T"),
+			_get_action_key_label(&"toggle_headlight", "1"),
+			_get_action_key_label(&"toggle_siren", "2"),
+		]
 
 	var nearby: StringName = _player.get_nearby_interaction_group()
 	match nearby:
 		&"boat_control_panel":
-			return "[E] Pilotar Barco"
+			return "[%s] Pilotar Barco" % _get_action_key_label(&"interact", "E")
 		&"boat_tether_winch":
-			return "[E] Soltar Cabo" if sm.has_tether_attached else "[E] Amarrar Cabo"
+			var key_lbl: String = _get_action_key_label(&"interact", "E")
+			return "[%s] Soltar Cabo" % key_lbl if sm.has_tether_attached else "[%s] Amarrar Cabo" % key_lbl
 		&"boat_ladder":
 			if main_state == PlayerStateMachine.MainState.SWIMMING:
-				return "[E] Subir Escada"
+				return "[%s] Subir Escada" % _get_action_key_label(&"interact", "E")
 	return ""
+
+
+func _get_action_key_label(action_name: StringName, fallback: String) -> String:
+	if not InputMap.has_action(action_name):
+		return fallback
+	for ev: InputEvent in InputMap.action_get_events(action_name):
+		if ev is InputEventKey:
+			var kev: InputEventKey = ev as InputEventKey
+			var code: Key = kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
+			if code != KEY_NONE:
+				return OS.get_keycode_string(code)
+	return fallback

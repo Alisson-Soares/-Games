@@ -3,6 +3,7 @@ extends Node3D
 ## Embarcação de resgate modular: flutuação nas ondas, propulsão, piloto automático e máscara de água.
 
 const MPS_TO_KMH: float = 3.6
+const PANEL_BUTTON_COLLISION_LAYER: int = 1 << 7
 
 @export var ocean: Ocean = null
 @export var waterline_offset: float = 0.18
@@ -28,9 +29,24 @@ const MPS_TO_KMH: float = 3.6
 @export var min_navigable_depth: float = 1.8
 @export var operational_boundary_margin: float = 8.0
 
+@export_group("Lights & Beacon")
+@export var headlight_enabled: bool = true:
+	set(value):
+		headlight_enabled = value
+		_apply_light_states()
+@export var siren_enabled: bool = true:
+	set(value):
+		siren_enabled = value
+		_apply_light_states()
+@export var farol_pitch_degrees: float = -7.0
+@export var siren_rotation_speed: float = 4.2
+@export var siren_pulse_speed: float = 5.5
+@export var siren_omni_min_energy: float = 0.9
+@export var siren_omni_max_energy: float = 2.4
+
 @onready var visual_root: Node3D = $VisualRoot as Node3D
 @onready var collision_body: BoatCollisionRig = $CollisionBody as BoatCollisionRig
-@onready var cabin_collision: StaticBody3D = $CabinCollision as StaticBody3D
+@onready var cabin_collision: StaticBody3D = get_node_or_null(NodePath("CabinCollision")) as StaticBody3D
 @onready var water_mask_volume: BoatWaterMask = $WaterMaskVolume as BoatWaterMask
 @onready var bow_wave_area: BoatBowWave = $BowWaveArea as BoatBowWave
 @onready var buoyancy_points: Node3D = $BuoyancyPoints as Node3D
@@ -38,9 +54,16 @@ const MPS_TO_KMH: float = 3.6
 @onready var stern_point: Marker3D = $BuoyancyPoints/SternPoint as Marker3D
 @onready var port_point: Marker3D = $BuoyancyPoints/PortPoint as Marker3D
 @onready var starboard_point: Marker3D = $BuoyancyPoints/StarboardPoint as Marker3D
+@onready var cabin_marker: Node3D = $MountPoints/Cabin as Node3D
 @onready var control_panel_marker: Node3D = $MountPoints/ControlPanel as Node3D
 @onready var ladder_marker: Node3D = $MountPoints/Ladder as Node3D
 @onready var tether_reel: TetherReel = $MountPoints/TetherReel as TetherReel
+@onready var lights_root: Node3D = $MountPoints/Lights as Node3D
+@onready var deck_lantern: OmniLight3D = get_node_or_null(NodePath("MountPoints/Lights/DeckLantern")) as OmniLight3D
+@onready var farol_light: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/FarolLight")) as SpotLight3D
+@onready var sirene_light: SireneLight = get_node_or_null(NodePath("MountPoints/Lights/SireneLight")) as SireneLight
+@onready var sirene_omni: OmniLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneOmni")) as OmniLight3D
+@onready var sirene_beacon_spot: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneBeaconSpot")) as SpotLight3D
 
 var autopilot_enabled: bool = false
 var autopilot_target_speed: float = 0.0
@@ -53,11 +76,18 @@ var _last_frame_delta_position: Vector3 = Vector3.ZERO
 var _last_frame_delta_yaw: float = 0.0
 var _previous_global_transform: Transform3D = Transform3D.IDENTITY
 var _previous_yaw: float = 0.0
+var _model_parts_cache: Dictionary = {}
+var _farol_lens_material: BaseMaterial3D = null
+var _sirene_dome_material: BaseMaterial3D = null
+var _panel_buttons_root: Node3D = null
+var _farol_button_area: Area3D = null
+var _sirene_button_area: Area3D = null
 
 
 func _ready() -> void:
 	add_to_group(&"boat")
 	process_physics_priority = -10
+	_sync_boat_structure_from_visual(true)
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
 	snap_to_ocean_surface()
@@ -154,9 +184,10 @@ func _constrain_boat_navigation(delta_move: Vector3) -> Vector3:
 	if move_xz.length_squared() <= 0.000001:
 		return constrained
 
+	var lead_dist: float = maxf(get_hull_aabb_local().size.x * 0.45, 1.5)
 	var probe_dir: Vector2 = move_xz.normalized()
 	var center_pos := Vector3(global_position.x + constrained.x, 0.0, global_position.z + constrained.z)
-	var lead_pos := Vector3(center_pos.x + probe_dir.x * 2.4, 0.0, center_pos.z + probe_dir.y * 2.4)
+	var lead_pos := Vector3(center_pos.x + probe_dir.x * lead_dist, 0.0, center_pos.z + probe_dir.y * lead_dist)
 	var h_center: float = ocean.get_seabed_height(center_pos)
 	var h_lead: float = ocean.get_seabed_height(lead_pos)
 
@@ -299,39 +330,36 @@ func _sync_ocean_water_mask() -> void:
 
 
 func get_cabin_box_local() -> Dictionary:
-	if cabin_collision != null:
-		for child: Node in cabin_collision.get_children():
-			if child is CollisionShape3D:
-				var col: CollisionShape3D = child as CollisionShape3D
-				if col.shape == null:
-					continue
-				var local_aabb: AABB
-				if col.shape is BoxShape3D:
-					var box: BoxShape3D = col.shape as BoxShape3D
-					local_aabb = AABB(-box.size * 0.5, box.size)
-				else:
-					var debug_mesh: ArrayMesh = col.shape.get_debug_mesh()
-					if debug_mesh == null:
-						continue
-					local_aabb = debug_mesh.get_aabb()
-				var xform: Transform3D = cabin_collision.transform * col.transform
-				var boat_aabb: AABB = xform * local_aabb
-				# Mantém a cabine impermeável sem invadir a linha d'água da proa (-X).
-				var min_pt := Vector3(
-					maxf(boat_aabb.position.x, -2.35),
-					maxf(boat_aabb.position.y, 0.28),
-					boat_aabb.position.z
-				)
-				var max_pt: Vector3 = boat_aabb.end
-				if max_pt.x > min_pt.x and max_pt.y > min_pt.y and max_pt.z > min_pt.z:
-					var clamped_aabb := AABB(min_pt, max_pt - min_pt)
-					return {
-						"center": clamped_aabb.get_center(),
-						"half_extents": clamped_aabb.size * 0.5,
-					}
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	if cabin_aabb.size.length_squared() > 0.0001:
+		# Mantém a cabine impermeável sem invadir a proa afunilada (-X) nem ultrapassar o costado.
+		var inset_x_bow: float = cabin_aabb.size.x * 0.15
+		var inset_z: float = minf(0.04, cabin_aabb.size.z * 0.08)
+		var min_pt := Vector3(
+			cabin_aabb.position.x + inset_x_bow,
+			cabin_aabb.position.y,
+			cabin_aabb.position.z + inset_z
+		)
+		var max_pt := Vector3(
+			cabin_aabb.end.x,
+			cabin_aabb.end.y,
+			cabin_aabb.end.z - inset_z
+		)
+		if max_pt.x > min_pt.x and max_pt.y > min_pt.y and max_pt.z > min_pt.z:
+			var clamped_aabb := AABB(min_pt, max_pt - min_pt)
+			return {
+				"center": clamped_aabb.get_center(),
+				"half_extents": clamped_aabb.size * 0.5,
+			}
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var fallback_center := Vector3(
+		hull_aabb.position.x + hull_aabb.size.x * 0.30,
+		get_deck_floor_y_local() + 0.65,
+		hull_aabb.get_center().z
+	)
 	return {
-		"center": Vector3(-1.35, 0.82, 0.025),
-		"half_extents": Vector3(0.95, 0.54, 0.75),
+		"center": fallback_center,
+		"half_extents": Vector3(hull_aabb.size.x * 0.20, 0.65, hull_aabb.size.z * 0.42),
 	}
 
 
@@ -360,6 +388,32 @@ func toggle_autopilot() -> bool:
 	return autopilot_enabled
 
 
+func set_headlight_enabled(enabled: bool) -> void:
+	headlight_enabled = enabled
+
+
+func toggle_headlight() -> bool:
+	headlight_enabled = not headlight_enabled
+	return headlight_enabled
+
+
+func is_headlight_enabled() -> bool:
+	return headlight_enabled
+
+
+func set_siren_enabled(enabled: bool) -> void:
+	siren_enabled = enabled
+
+
+func toggle_siren() -> bool:
+	siren_enabled = not siren_enabled
+	return siren_enabled
+
+
+func is_siren_enabled() -> bool:
+	return siren_enabled
+
+
 func get_last_frame_delta_position() -> Vector3:
 	return _last_frame_delta_position
 
@@ -369,13 +423,29 @@ func get_last_frame_delta_yaw() -> float:
 
 
 func get_pilot_stand_global_position() -> Vector3:
-	return to_global(Vector3(-1.05, 0.28, 0.0))
+	var deck_y: float = get_deck_floor_y_local()
+	var wheel_info: Dictionary = get_part_bounds_local("volante")
+	if bool(wheel_info["valid"]):
+		var wheel_aabb: AABB = wheel_info["aabb"] as AABB
+		return to_global(Vector3(wheel_aabb.end.x + 0.45, deck_y + 0.02, wheel_aabb.get_center().z))
+
+	var panel_info: Dictionary = get_part_bounds_local("painel de controle")
+	if bool(panel_info["valid"]):
+		var panel_aabb: AABB = panel_info["aabb"] as AABB
+		return to_global(Vector3(panel_aabb.end.x + 0.45, deck_y + 0.02, panel_aabb.get_center().z))
+
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	return to_global(Vector3(cabin_aabb.get_center().x + 0.25, deck_y + 0.02, cabin_aabb.get_center().z))
 
 
 func get_tether_anchor_global_position() -> Vector3:
 	if tether_reel != null:
 		return tether_reel.get_anchor_global_position()
-	return to_global(Vector3(2.329, 0.609, -0.426))
+	var reel_info: Dictionary = get_part_bounds_local("carretel_corda")
+	if bool(reel_info["valid"]):
+		return to_global(reel_info["origin"] as Vector3)
+	var hull_aabb: AABB = get_hull_aabb_local()
+	return to_global(Vector3(hull_aabb.end.x - 0.5, get_deck_floor_y_local() + 0.45, hull_aabb.position.z + 0.45))
 
 
 func get_tether_reel() -> TetherReel:
@@ -383,13 +453,146 @@ func get_tether_reel() -> TetherReel:
 
 
 func get_deck_spawn_global_position() -> Vector3:
-	return to_global(Vector3(1.1, 0.24, 0.0))
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var base_corda_info: Dictionary = get_part_bounds_local("base_corda")
+	var aft_start_x: float = cabin_aabb.end.x
+	var aft_end_x: float = (
+		(base_corda_info["aabb"] as AABB).position.x
+		if bool(base_corda_info["valid"])
+		else hull_aabb.end.x - 0.65
+	)
+	var spawn_x: float = lerpf(aft_start_x, maxf(aft_end_x, aft_start_x + 0.5), 0.5)
+	return to_global(Vector3(spawn_x, get_deck_floor_y_local() + 0.04, hull_aabb.get_center().z))
 
 
 func get_deck_return_global_position() -> Vector3:
-	if ladder_marker != null:
-		return to_global(Vector3(1.4, 0.26, 0.30))
-	return to_global(Vector3(1.1, 0.26, 0.0))
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+	var ladder_info: Dictionary = get_part_bounds_local("escada")
+	if bool(ladder_info["valid"]):
+		var escada_aabb: AABB = ladder_info["aabb"] as AABB
+		var ret_x: float = clampf(
+			escada_aabb.get_center().x - 0.30,
+			cabin_aabb.end.x + 0.45,
+			hull_aabb.end.x - 0.65
+		)
+		var ret_z: float = clampf(
+			escada_aabb.get_center().z - 0.50,
+			hull_aabb.position.z + 0.35,
+			hull_aabb.end.z - 0.35
+		)
+		return to_global(Vector3(ret_x, deck_y + 0.05, ret_z))
+	return get_deck_spawn_global_position()
+
+
+func get_camera_focus_global_position() -> Vector3:
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+	var focus_y: float = lerpf(deck_y, cabin_aabb.end.y, 0.45)
+	return to_global(Vector3(hull_aabb.get_center().x, focus_y, hull_aabb.get_center().z))
+
+
+func get_hull_aabb_local() -> AABB:
+	var hull_info: Dictionary = get_part_bounds_local("casco")
+	if bool(hull_info["valid"]):
+		return hull_info["aabb"] as AABB
+	var visual_aabb: AABB = _compute_visual_aabb_local()
+	if visual_aabb.size.length_squared() > 0.0001:
+		return visual_aabb
+	return AABB(Vector3(-3.169, -0.554, -0.901), Vector3(6.002, 1.094, 1.846))
+
+
+func get_cabin_aabb_local() -> AABB:
+	var cabin_info: Dictionary = get_part_bounds_local("cabine")
+	if bool(cabin_info["valid"]):
+		return cabin_info["aabb"] as AABB
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var deck_y: float = hull_aabb.position.y + hull_aabb.size.y * 0.74
+	return AABB(
+		Vector3(hull_aabb.position.x + hull_aabb.size.x * 0.07, deck_y, hull_aabb.position.z + 0.11),
+		Vector3(hull_aabb.size.x * 0.46, 1.34, hull_aabb.size.z * 0.89)
+	)
+
+
+func get_deck_floor_y_local() -> float:
+	var cabin_info: Dictionary = get_part_bounds_local("cabine")
+	var base_corda_info: Dictionary = get_part_bounds_local("base_corda")
+	if bool(cabin_info["valid"]) and bool(base_corda_info["valid"]):
+		var c_y: float = (cabin_info["aabb"] as AABB).position.y
+		var b_y: float = (base_corda_info["aabb"] as AABB).position.y
+		return minf(c_y, b_y)
+	if bool(base_corda_info["valid"]):
+		return (base_corda_info["aabb"] as AABB).position.y
+	if bool(cabin_info["valid"]):
+		return (cabin_info["aabb"] as AABB).position.y
+	var hull_aabb: AABB = get_hull_aabb_local()
+	return hull_aabb.position.y + hull_aabb.size.y * 0.74
+
+
+func get_deck_bounds_local(strict: bool = false) -> AABB:
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+	var hull_center_z: float = hull_aabb.get_center().z
+	var x_min: float = hull_aabb.position.x + (0.30 if strict else 0.20)
+	var x_max: float = hull_aabb.end.x - (0.18 if strict else 0.08)
+	var y_min: float = deck_y - (0.18 if strict else 0.22)
+	var y_max: float = maxf(
+		cabin_aabb.end.y + (0.25 if strict else 0.10),
+		deck_y + (1.60 if strict else 1.40)
+	)
+	var half_z: float = hull_aabb.size.z * (0.43 if strict else 0.47)
+	var min_pt := Vector3(x_min, y_min, hull_center_z - half_z)
+	var size_vec := Vector3(
+		maxf(x_max - x_min, 0.5),
+		maxf(y_max - y_min, 0.5),
+		maxf(half_z * 2.0, 0.4)
+	)
+	return AABB(min_pt, size_vec)
+
+
+func is_local_point_on_deck(local_pos: Vector3, strict: bool = false) -> bool:
+	return get_deck_bounds_local(strict).has_point(local_pos)
+
+
+func find_visual_part(part_name: String, allow_substring_fallback: bool = false) -> MeshInstance3D:
+	if visual_root == null:
+		return null
+	if _model_parts_cache.is_empty():
+		_refresh_model_part_cache()
+	var key: String = part_name.strip_edges().to_lower()
+	if _model_parts_cache.has(key):
+		var cached: MeshInstance3D = _model_parts_cache[key] as MeshInstance3D
+		if is_instance_valid(cached):
+			return cached
+	if allow_substring_fallback and not key.is_empty():
+		for cached_name: String in _model_parts_cache.keys():
+			if cached_name.contains(key):
+				var candidate: MeshInstance3D = _model_parts_cache[cached_name] as MeshInstance3D
+				if is_instance_valid(candidate):
+					return candidate
+	return null
+
+
+func get_part_bounds_local(part_name: String, allow_substring_fallback: bool = false) -> Dictionary:
+	var mesh_node: MeshInstance3D = find_visual_part(part_name, allow_substring_fallback)
+	if mesh_node == null or mesh_node.mesh == null:
+		return {
+			"valid": false,
+			"aabb": AABB(),
+			"origin": Vector3.ZERO,
+			"node": null,
+		}
+	var to_boat: Transform3D = _transform_to_boat_local(mesh_node)
+	return {
+		"valid": true,
+		"aabb": to_boat * mesh_node.mesh.get_aabb(),
+		"origin": to_boat.origin,
+		"node": mesh_node,
+	}
 
 
 func set_ocean(target_ocean: Ocean) -> void:
@@ -423,11 +626,12 @@ func swap_visual_scene(
 		return null
 
 	visual_root.add_child(instance)
+	_farol_lens_material = null
+	_sirene_dome_material = null
 
 	if should_rebuild_collisions:
 		rebuild_collisions()
-	if refit_buoyancy:
-		fit_buoyancy_points_to_visual()
+	_sync_boat_structure_from_visual(refit_buoyancy)
 
 	_sync_ocean_water_mask()
 	return instance
@@ -436,7 +640,7 @@ func swap_visual_scene(
 func fit_buoyancy_points_to_visual(margin_ratio: float = 0.8) -> void:
 	if visual_root == null:
 		return
-	var bounds: AABB = _compute_visual_aabb_local()
+	var bounds: AABB = get_hull_aabb_local()
 	if bounds.size.length_squared() <= 0.0001:
 		return
 
@@ -455,22 +659,290 @@ func fit_buoyancy_points_to_visual(margin_ratio: float = 0.8) -> void:
 		starboard_point.position = Vector3(center.x, 0.0, center.z + half_z)
 
 
+func _sync_boat_structure_from_visual(refit_buoyancy: bool = true) -> void:
+	_refresh_model_part_cache()
+	if refit_buoyancy:
+		fit_buoyancy_points_to_visual()
+
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+
+	if collision_body != null and cabin_collision != null:
+		collision_body.fit_cabin_water_blocker(cabin_collision)
+	if water_mask_volume != null:
+		water_mask_volume.fit_to_hull_aabb(hull_aabb, deck_y)
+	if bow_wave_area != null:
+		bow_wave_area.fit_to_hull_aabb(hull_aabb, -waterline_offset)
+
+	var cabin_info: Dictionary = get_part_bounds_local("cabine")
+	if cabin_marker != null:
+		cabin_marker.position = (
+			cabin_info["origin"] as Vector3
+			if bool(cabin_info["valid"])
+			else cabin_aabb.get_center()
+		)
+
+	var panel_info: Dictionary = get_part_bounds_local("painel de controle")
+	if control_panel_marker != null:
+		if bool(panel_info["valid"]):
+			control_panel_marker.position = (panel_info["aabb"] as AABB).get_center()
+		else:
+			control_panel_marker.position = Vector3(
+				cabin_aabb.position.x + cabin_aabb.size.x * 0.35,
+				deck_y + 0.45,
+				cabin_aabb.get_center().z
+			)
+
+	var ladder_info: Dictionary = get_part_bounds_local("escada")
+	if ladder_marker != null and bool(ladder_info["valid"]):
+		ladder_marker.position = (ladder_info["aabb"] as AABB).get_center()
+
+	var reel_info: Dictionary = get_part_bounds_local("carretel_corda")
+	if tether_reel != null and bool(reel_info["valid"]):
+		tether_reel.position = reel_info["origin"] as Vector3
+
+	_sync_lights_from_visual(cabin_aabb)
+	_sync_panel_buttons_from_visual()
+
+
+func _sync_lights_from_visual(cabin_aabb: AABB) -> void:
+	if lights_root != null:
+		lights_root.transform = Transform3D.IDENTITY
+
+	if deck_lantern != null and deck_lantern.position.is_zero_approx():
+		deck_lantern.position = Vector3(
+			cabin_aabb.end.x - 0.35,
+			cabin_aabb.end.y - 0.25,
+			cabin_aabb.get_center().z
+		)
+
+	var farol_info: Dictionary = get_part_bounds_local("farol")
+	if farol_light != null and bool(farol_info["valid"]):
+		var farol_aabb: AABB = farol_info["aabb"] as AABB
+		farol_light.position = Vector3(
+			farol_aabb.position.x - 0.05,
+			farol_aabb.get_center().y,
+			farol_aabb.get_center().z
+		)
+		farol_light.transform.basis = Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, deg_to_rad(farol_pitch_degrees))
+		var farol_mesh: MeshInstance3D = farol_info["node"] as MeshInstance3D
+		if farol_mesh != null and farol_mesh.mesh != null and farol_mesh.mesh.get_surface_count() > 1:
+			_farol_lens_material = _ensure_unique_surface_material(farol_mesh, 1)
+
+	var sirene_info: Dictionary = get_part_bounds_local("sirene")
+	if sirene_light != null and bool(sirene_info["valid"]):
+		var sirene_aabb: AABB = sirene_info["aabb"] as AABB
+		sirene_light.position = Vector3(
+			sirene_aabb.get_center().x,
+			lerpf(sirene_aabb.position.y, sirene_aabb.end.y, 0.78),
+			sirene_aabb.get_center().z
+		)
+		sirene_light.rotation_speed_rad = siren_rotation_speed
+		sirene_light.pulse_speed = siren_pulse_speed
+		sirene_light.omni_min_energy = siren_omni_min_energy
+		sirene_light.omni_max_energy = siren_omni_max_energy
+		var sirene_mesh: MeshInstance3D = sirene_info["node"] as MeshInstance3D
+		if sirene_mesh != null and sirene_mesh.mesh != null and sirene_mesh.mesh.get_surface_count() > 0:
+			_sirene_dome_material = _ensure_unique_surface_material(sirene_mesh, 0)
+		sirene_light.set_dome_material(_sirene_dome_material)
+
+	_apply_light_states()
+
+
+func _sync_panel_buttons_from_visual() -> void:
+	if _panel_buttons_root == null or not is_instance_valid(_panel_buttons_root):
+		_panel_buttons_root = get_node_or_null(NodePath("PanelButtonHitboxes")) as Node3D
+	if _panel_buttons_root == null:
+		_panel_buttons_root = Node3D.new()
+		_panel_buttons_root.name = "PanelButtonHitboxes"
+		add_child(_panel_buttons_root)
+	_panel_buttons_root.transform = Transform3D.IDENTITY
+
+	_farol_button_area = _ensure_panel_button_hitbox(
+		_farol_button_area,
+		"FarolButtonArea",
+		&"botao_farol",
+		PackedStringArray(["botao_farol"])
+	)
+	_sirene_button_area = _ensure_panel_button_hitbox(
+		_sirene_button_area,
+		"SireneButtonArea",
+		&"botao_sirene",
+		PackedStringArray(["botao_sirene", "cube_005", "cube.005"])
+	)
+
+
+func _ensure_panel_button_hitbox(
+	existing_area: Area3D,
+	area_name: String,
+	button_id: StringName,
+	part_candidates: PackedStringArray
+) -> Area3D:
+	var btn_info: Dictionary = {}
+	for candidate: String in part_candidates:
+		var info: Dictionary = get_part_bounds_local(candidate)
+		if bool(info["valid"]):
+			btn_info = info
+			break
+
+	var area: Area3D = existing_area
+	if area == null or not is_instance_valid(area):
+		area = _panel_buttons_root.get_node_or_null(NodePath(area_name)) as Area3D
+	if area == null:
+		area = Area3D.new()
+		area.name = area_name
+		_panel_buttons_root.add_child(area)
+
+	area.set_meta(&"panel_button_id", button_id)
+	area.collision_layer = PANEL_BUTTON_COLLISION_LAYER
+	area.collision_mask = 0
+	area.monitoring = false
+	area.monitorable = true
+	area.input_ray_pickable = true
+
+	if btn_info.is_empty():
+		area.visible = false
+		return area
+
+	area.visible = true
+	var btn_aabb: AABB = btn_info["aabb"] as AABB
+	area.transform = Transform3D(Basis.IDENTITY, btn_aabb.get_center())
+
+	var col_shape: CollisionShape3D = area.get_node_or_null(NodePath("CollisionShape3D")) as CollisionShape3D
+	if col_shape == null:
+		col_shape = CollisionShape3D.new()
+		col_shape.name = "CollisionShape3D"
+		area.add_child(col_shape)
+
+	var box: BoxShape3D = col_shape.shape as BoxShape3D
+	if box == null:
+		box = BoxShape3D.new()
+		col_shape.shape = box
+	box.size = Vector3(
+		maxf(btn_aabb.size.x + 0.025, 0.055),
+		maxf(btn_aabb.size.y + 0.02, 0.075),
+		clampf(btn_aabb.size.z + 0.006, 0.036, 0.048)
+	)
+	col_shape.transform = Transform3D.IDENTITY
+	return area
+
+
+func get_aimed_panel_button(camera: Camera3D, max_distance: float = 2.5) -> StringName:
+	if camera == null or not is_inside_tree() or not camera.is_inside_tree():
+		return &""
+	var vp: Viewport = camera.get_viewport()
+	if vp == null:
+		return &""
+	var world_3d: World3D = get_world_3d()
+	if world_3d == null:
+		return &""
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
+	if space_state == null:
+		return &""
+
+	var screen_center: Vector2 = vp.get_visible_rect().size * 0.5
+	var ray_origin: Vector3 = camera.project_ray_origin(screen_center)
+	var ray_dir: Vector3 = camera.project_ray_normal(screen_center)
+	var query := PhysicsRayQueryParameters3D.create(
+		ray_origin,
+		ray_origin + ray_dir * max_distance,
+		PANEL_BUTTON_COLLISION_LAYER
+	)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	query.hit_from_inside = true
+
+	var hit: Dictionary = space_state.intersect_ray(query)
+	if hit.is_empty():
+		return &""
+	var collider: Variant = hit.get("collider", null)
+	if collider is Area3D:
+		var area: Area3D = collider as Area3D
+		if area.has_meta(&"panel_button_id"):
+			return StringName(str(area.get_meta(&"panel_button_id")))
+	return &""
+
+
+func activate_panel_button(button_id: StringName) -> bool:
+	match button_id:
+		&"botao_farol":
+			toggle_headlight()
+			return true
+		&"botao_sirene":
+			toggle_siren()
+			return true
+		_:
+			return false
+
+
+func _ensure_unique_surface_material(mesh_instance: MeshInstance3D, surface_idx: int) -> BaseMaterial3D:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return null
+	if surface_idx < 0 or surface_idx >= mesh_instance.mesh.get_surface_count():
+		return null
+	var mat: Material = mesh_instance.get_surface_override_material(surface_idx)
+	if mat == null:
+		mat = mesh_instance.mesh.surface_get_material(surface_idx)
+	if mat is BaseMaterial3D:
+		var dup_mat: BaseMaterial3D = (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+		mesh_instance.set_surface_override_material(surface_idx, dup_mat)
+		return dup_mat
+	return null
+
+
+func _apply_light_states() -> void:
+	if farol_light != null:
+		farol_light.visible = headlight_enabled
+	if _farol_lens_material != null:
+		_farol_lens_material.emission_enabled = headlight_enabled
+		_farol_lens_material.emission = Color(1.0, 0.94, 0.80, 1.0)
+		_farol_lens_material.emission_energy_multiplier = 2.6 if headlight_enabled else 0.0
+
+	if sirene_light != null:
+		sirene_light.set_dome_material(_sirene_dome_material)
+		sirene_light.set_enabled(siren_enabled)
+	else:
+		if sirene_omni != null:
+			sirene_omni.visible = siren_enabled
+			if not siren_enabled:
+				sirene_omni.light_energy = 0.0
+		if sirene_beacon_spot != null:
+			sirene_beacon_spot.visible = siren_enabled
+		if _sirene_dome_material != null:
+			_sirene_dome_material.emission_enabled = siren_enabled
+			_sirene_dome_material.emission = Color(1.0, 0.28, 0.06, 1.0)
+			if not siren_enabled:
+				_sirene_dome_material.emission_energy_multiplier = 0.0
+
+
+func _refresh_model_part_cache() -> void:
+	_model_parts_cache.clear()
+	if visual_root == null:
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_visual_meshes(visual_root, meshes)
+	for mesh_instance: MeshInstance3D in meshes:
+		var key: String = mesh_instance.name.strip_edges().to_lower()
+		if not key.is_empty() and not _model_parts_cache.has(key):
+			_model_parts_cache[key] = mesh_instance
+		if mesh_instance.mesh != null and not mesh_instance.mesh.resource_name.is_empty():
+			var mesh_key: String = mesh_instance.mesh.resource_name.strip_edges().to_lower()
+			if not mesh_key.is_empty() and not _model_parts_cache.has(mesh_key):
+				_model_parts_cache[mesh_key] = mesh_instance
+
+
 func _compute_visual_aabb_local() -> AABB:
 	var combined := AABB()
 	var has_bounds: bool = false
 	var meshes: Array[MeshInstance3D] = []
 	_collect_visual_meshes(visual_root, meshes)
 
-	var boat_inv: Transform3D = global_transform.affine_inverse() if is_inside_tree() else Transform3D.IDENTITY
 	for mesh_instance: MeshInstance3D in meshes:
 		if mesh_instance.mesh == null:
 			continue
 		var local_aabb: AABB = mesh_instance.mesh.get_aabb()
-		var to_boat: Transform3D = (
-			boat_inv * mesh_instance.global_transform
-			if is_inside_tree() and mesh_instance.is_inside_tree()
-			else _transform_to_boat(mesh_instance)
-		)
+		var to_boat: Transform3D = _transform_to_boat_local(mesh_instance)
 		var transformed_aabb: AABB = to_boat * local_aabb
 		if not has_bounds:
 			combined = transformed_aabb
@@ -482,10 +954,18 @@ func _compute_visual_aabb_local() -> AABB:
 
 
 func _collect_visual_meshes(root: Node, out_meshes: Array[MeshInstance3D]) -> void:
+	if root == null:
+		return
 	if root is MeshInstance3D:
 		out_meshes.append(root as MeshInstance3D)
 	for child: Node in root.get_children():
 		_collect_visual_meshes(child, out_meshes)
+
+
+func _transform_to_boat_local(node: Node3D) -> Transform3D:
+	if is_inside_tree() and node.is_inside_tree():
+		return global_transform.affine_inverse() * node.global_transform
+	return _transform_to_boat(node)
 
 
 func _transform_to_boat(node: Node3D) -> Transform3D:

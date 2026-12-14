@@ -24,10 +24,27 @@ func handle_input(event: InputEvent) -> void:
 		state_machine.transition_to(&"Walking")
 	elif event.is_action_pressed(&"toggle_camera"):
 		state_machine.toggle_pilot_camera_mode()
-	elif event.is_action_pressed(&"panel_click"):
+	elif event.is_action_pressed(&"toggle_autopilot"):
 		if player.boat != null:
 			player.boat.toggle_autopilot()
 			state_machine.substate_changed.emit()
+	elif event.is_action_pressed(&"toggle_headlight"):
+		if player.boat != null:
+			player.boat.toggle_headlight()
+			state_machine.substate_changed.emit()
+	elif event.is_action_pressed(&"toggle_siren"):
+		if player.boat != null:
+			player.boat.toggle_siren()
+			state_machine.substate_changed.emit()
+	elif event.is_action_pressed(&"panel_click"):
+		if (
+			player.boat != null
+			and state_machine.last_pilot_camera_mode == PlayerStateMachine.PilotCameraMode.CABIN_FP
+		):
+			var cam: Camera3D = player.camera_rig.camera if player.camera_rig != null else null
+			var btn_id: StringName = player.boat.get_aimed_panel_button(cam)
+			if btn_id != &"" and player.boat.activate_panel_button(btn_id):
+				state_machine.substate_changed.emit()
 
 
 func physics_process(_delta: float) -> void:

@@ -2,11 +2,14 @@ class_name StateWalking
 extends PlayerState
 ## Locomoção a pé (andar/correr) sobre barco, doca e superfícies sólidas.
 
+const MAX_BOAT_MICRO_STEP_LIMIT: float = 0.0199
+
 @export var walk_speed: float = 3.5
 @export var sprint_speed: float = 6.0
 @export var jump_velocity: float = 4.5
 @export var gravity: float = 14.0
 @export var water_enter_submersion: float = 0.22
+@export_range(0.0, 0.0199, 0.0005) var boat_micro_step_height: float = 0.0195
 
 
 func enter() -> void:
@@ -73,7 +76,11 @@ func physics_process(delta: float) -> void:
 	else:
 		player.velocity.y -= gravity * delta
 
+	var was_on_floor: bool = player.is_on_floor()
+	var pre_move_xform: Transform3D = player.global_transform
 	player.move_and_slide()
+	if on_boat and was_on_floor and not jumping and wish_dir != Vector3.ZERO and boat_micro_step_height > 0.0:
+		_try_step_over_boat_micro_barrier(pre_move_xform, wish_dir, current_speed, delta)
 	if on_boat and not jumping and player.velocity.y <= 0.0:
 		player.apply_floor_snap()
 
@@ -87,3 +94,70 @@ func physics_process(delta: float) -> void:
 		should_enter = not player.is_on_boat() and player.global_position.y < player.get_water_height() - water_enter_submersion
 	if should_enter:
 		state_machine.enter_water()
+
+
+func _try_step_over_boat_micro_barrier(
+	pre_move_xform: Transform3D,
+	wish_dir: Vector3,
+	current_speed: float,
+	delta: float
+) -> void:
+	var desired_horiz := Vector3(wish_dir.x, 0.0, wish_dir.z) * current_speed * delta
+	var desired_len: float = desired_horiz.length()
+	if desired_len <= 0.0001:
+		return
+
+	var actual_horiz := Vector3(
+		player.global_position.x - pre_move_xform.origin.x,
+		0.0,
+		player.global_position.z - pre_move_xform.origin.z
+	)
+	if actual_horiz.length() >= desired_len * 0.85:
+		return
+
+	var hit_step_obstacle: bool = false
+	for i: int in range(player.get_slide_collision_count()):
+		var col: KinematicCollision3D = player.get_slide_collision(i)
+		if col == null:
+			continue
+		if col.get_normal().dot(Vector3.UP) < 0.55:
+			var collider: Object = col.get_collider()
+			if collider is Node and (collider as Node).is_in_group(&"boat_cabin_water_blocker"):
+				return
+			hit_step_obstacle = true
+	if not hit_step_obstacle:
+		return
+
+	var step_cap: float = minf(boat_micro_step_height, MAX_BOAT_MICRO_STEP_LIMIT)
+	var up_col := KinematicCollision3D.new()
+	if player.test_move(pre_move_xform, Vector3.UP * step_cap, up_col):
+		return
+
+	var lifted_xform: Transform3D = pre_move_xform.translated(Vector3.UP * step_cap)
+	var fwd_col := KinematicCollision3D.new()
+	var probe_horiz: Vector3 = wish_dir * maxf(desired_len, 0.015)
+	if player.test_move(lifted_xform, probe_horiz, fwd_col):
+		return
+
+	var advanced_xform: Transform3D = lifted_xform.translated(desired_horiz)
+	var down_col := KinematicCollision3D.new()
+	if not player.test_move(advanced_xform, Vector3.DOWN * (step_cap + 0.01), down_col):
+		return
+	if down_col.get_normal().dot(Vector3.UP) < 0.65:
+		return
+
+	var down_collider: Object = down_col.get_collider()
+	if down_collider is Node and (down_collider as Node).is_in_group(&"boat_cabin_water_blocker"):
+		return
+
+	var landed_y: float = advanced_xform.origin.y + down_col.get_travel().y
+	var step_rise: float = landed_y - pre_move_xform.origin.y
+	if step_rise <= 0.0001 or step_rise >= 0.02:
+		return
+
+	var landed_pos := Vector3(advanced_xform.origin.x, landed_y, advanced_xform.origin.z)
+	if player.boat == null or not player.boat.is_local_point_on_deck(player.boat.to_local(landed_pos), false):
+		return
+
+	player.global_position = landed_pos
+	player.velocity.y = 0.0

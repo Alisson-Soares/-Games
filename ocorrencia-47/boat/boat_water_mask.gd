@@ -17,13 +17,13 @@ enum MaskShapeType {
 		_mark_preview_dirty()
 
 ## Fração do comprimento (-X) de uma BoxShape3D que afunila em direção à proa (0.0 = caixa reta).
-@export_range(0.0, 1.0, 0.01) var bow_taper_ratio: float = 0.11:
+@export_range(0.0, 1.0, 0.01) var bow_taper_ratio: float = 0.18:
 	set(value):
 		bow_taper_ratio = clampf(value, 0.0, 1.0)
 		_mark_preview_dirty()
 
 ## Fração da meia-largura da BoxShape3D mantida na ponta da proa (-X).
-@export_range(0.0, 1.0, 0.01) var bow_tip_width_ratio: float = 0.12:
+@export_range(0.0, 1.0, 0.01) var bow_tip_width_ratio: float = 0.08:
 	set(value):
 		bow_tip_width_ratio = clampf(value, 0.0, 1.0)
 		_mark_preview_dirty()
@@ -59,6 +59,52 @@ func get_active_collision_shape() -> CollisionShape3D:
 			if not col.disabled and col.shape != null:
 				return col
 	return null
+
+
+func fit_to_hull_aabb(hull_aabb: AABB, deck_y: float) -> void:
+	if hull_aabb.size.length_squared() <= 0.0001:
+		return
+	var col_shape: CollisionShape3D = get_node_or_null(NodePath("MaskShape")) as CollisionShape3D
+	if col_shape == null:
+		col_shape = get_active_collision_shape()
+	if col_shape == null:
+		col_shape = CollisionShape3D.new()
+		col_shape.name = "MaskShape"
+		add_child(col_shape)
+
+	var box: BoxShape3D = col_shape.shape as BoxShape3D
+	if box == null:
+		box = BoxShape3D.new()
+		col_shape.shape = box
+
+	var x_min: float = hull_aabb.position.x + 0.22
+	var x_max: float = hull_aabb.end.x - 0.14
+	if x_max <= x_min + 0.2:
+		x_min = hull_aabb.position.x
+		x_max = hull_aabb.end.x
+	var y_min: float = hull_aabb.position.y - 0.45
+	var y_max: float = deck_y + 0.10
+	if y_max <= y_min + 0.2:
+		y_max = hull_aabb.end.y
+	var size_z: float = hull_aabb.size.z * 0.88
+
+	var center := Vector3(
+		(x_min + x_max) * 0.5,
+		(y_min + y_max) * 0.5,
+		hull_aabb.get_center().z
+	)
+	var size := Vector3(
+		maxf(x_max - x_min, 0.5),
+		maxf(y_max - y_min, 0.5),
+		maxf(size_z, 0.4)
+	)
+
+	transform = Transform3D.IDENTITY
+	col_shape.transform = Transform3D(Basis.IDENTITY, center)
+	box.size = size
+	bow_taper_ratio = 0.18
+	bow_tip_width_ratio = 0.08
+	_mark_preview_dirty()
 
 
 func get_shader_mask_data() -> Dictionary:

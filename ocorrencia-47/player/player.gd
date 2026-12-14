@@ -136,27 +136,14 @@ func is_on_boat() -> bool:
 	if boat == null:
 		return false
 	var local_pos: Vector3 = boat.to_local(global_position)
-	var inside_deck_bounds: bool = (
-		local_pos.x >= -2.95
-		and local_pos.x <= 2.75
-		and absf(local_pos.z) <= 0.88
-		and local_pos.y >= 0.05
-		and local_pos.y <= 1.65
-	)
-	if not inside_deck_bounds:
+	if not boat.is_local_point_on_deck(local_pos, false):
 		return false
 	for i: int in range(get_slide_collision_count()):
 		var col: KinematicCollision3D = get_slide_collision(i)
 		if col != null and col.get_collider() == boat.collision_body:
 			if col.get_normal().dot(Vector3.UP) >= 0.55:
 				return true
-	return (
-		local_pos.x >= -2.85
-		and local_pos.x <= 2.65
-		and absf(local_pos.z) <= 0.80
-		and local_pos.y >= 0.08
-		and local_pos.y <= 1.85
-	)
+	return boat.is_local_point_on_deck(local_pos, true)
 
 
 func is_touching_walkable_surface() -> bool:

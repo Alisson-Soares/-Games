@@ -102,7 +102,7 @@ func _apply_pilot_boat_tp(delta: float) -> void:
 		_apply_first_person(walk_eye_height)
 		return
 
-	var focus: Vector3 = _player.boat.global_position + Vector3(0.0, 0.9, 0.0)
+	var focus: Vector3 = _player.boat.get_camera_focus_global_position()
 	var orbit_basis := Basis(Vector3.UP, _player.boat.rotation.y + _pilot_orbit_yaw) * Basis(Vector3.RIGHT, _pilot_orbit_pitch)
 	var desired_pos: Vector3 = focus + orbit_basis * Vector3(0.0, 0.0, pilot_tp_distance) + Vector3(0.0, pilot_tp_height * 0.25, 0.0)
 

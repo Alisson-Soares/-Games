@@ -18,7 +18,16 @@ const REMAPPABLE_ACTIONS: Array[Dictionary] = [
 	{"action": &"swim_down", "label": "Descer (Nado)"},
 	{"action": &"interact", "label": "Interagir / Cabo"},
 	{"action": &"toggle_camera", "label": "Alternar Câmera"},
+	{"action": &"toggle_headlight", "label": "Alternar Farol"},
+	{"action": &"toggle_siren", "label": "Alternar Sirene"},
+	{"action": &"toggle_autopilot", "label": "Piloto Automático"},
 ]
+
+const DEFAULT_FALLBACK_KEYS: Dictionary = {
+	&"toggle_headlight": KEY_1,
+	&"toggle_siren": KEY_2,
+	&"toggle_autopilot": KEY_T,
+}
 
 const MIN_BRIGHTNESS: float = 0.65
 const MAX_BRIGHTNESS: float = 1.50
@@ -44,9 +53,19 @@ var _weather_ref: WeatherSystem = null
 
 
 func _ready() -> void:
+	_ensure_required_input_actions()
 	_capture_default_controls()
 	_ensure_audio_buses()
 	load_from_disk()
+
+
+func _ensure_required_input_actions() -> void:
+	for action_name: StringName in DEFAULT_FALLBACK_KEYS.keys():
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		if get_action_keycode(action_name) == KEY_NONE:
+			var fallback_key: Key = DEFAULT_FALLBACK_KEYS[action_name] as Key
+			_set_action_key(action_name, fallback_key)
 
 
 func _capture_default_controls() -> void:
