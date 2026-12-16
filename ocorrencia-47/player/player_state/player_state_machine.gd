@@ -4,6 +4,7 @@ extends Node
 
 signal state_changed(state_name: StringName)
 signal substate_changed()
+signal tether_transferred_to_target(target: RescueTarget)
 
 enum MainState {
 	WALKING,
@@ -19,6 +20,7 @@ enum PilotCameraMode {
 @export var initial_state: PlayerState
 
 var current_state: PlayerState = null
+var previous_state_name: StringName = &""
 var is_sprinting: bool = false
 var has_tether_attached: bool = false
 var is_linked: bool = false
@@ -58,6 +60,7 @@ func transition_to(state_name: StringName) -> void:
 	var next_state: PlayerState = get_node_or_null(NodePath(state_name)) as PlayerState
 	if next_state == null or next_state == current_state:
 		return
+	previous_state_name = current_state.name if current_state != null else &""
 	if current_state != null:
 		current_state.exit()
 	current_state = next_state
@@ -110,11 +113,40 @@ func exit_water_to_walking() -> void:
 	transition_to(&"Walking")
 
 
+func transfer_tether_to_heavy_target(target: RescueTarget) -> bool:
+	if current_state == null or current_state.name != &"SwimLinked" or not is_linked:
+		return false
+	if target == null or not is_instance_valid(target) or not target.can_attach_tether():
+		return false
+	var owner_player: Player = get_parent() as Player
+	if owner_player == null or owner_player.tether_cable == null:
+		return false
+	if not owner_player.tether_cable.transfer_to_heavy_target(target):
+		return false
+
+	is_linked = false
+	has_tether_attached = false
+	transition_to(&"SwimFree")
+	tether_transferred_to_target.emit(target)
+	return true
+
+
 func cut_tether() -> void:
+	var changed: bool = false
 	if current_state != null and current_state.name == &"SwimLinked":
 		is_linked = false
 		has_tether_attached = false
 		transition_to(&"SwimFree")
+		changed = true
+
+	var owner_player: Player = get_parent() as Player
+	if owner_player != null and owner_player.tether_cable != null:
+		if owner_player.tether_cable.is_attached_to_heavy_target() or owner_player.tether_cable.is_linked:
+			owner_player.tether_cable.force_release_all(&"cable_cut")
+			changed = true
+
+	if changed:
+		substate_changed.emit()
 
 
 func toggle_pilot_camera_mode() -> PilotCameraMode:

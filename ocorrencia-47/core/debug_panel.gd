@@ -339,9 +339,15 @@ func refresh_readout() -> void:
 		if _player.oxygen_system != null:
 			o2_text = "%.0f/%.0f" % [_player.oxygen_system.current_oxygen, _player.oxygen_system.max_oxygen]
 		if _player.tether_cable != null:
-			rope_text = "%.1f/%.0fm" % [
+			var rope_suffix: String = ""
+			if _player.tether_cable.is_winching_heavy_target():
+				rope_suffix = " (Içando)"
+			elif _player.tether_cable.is_attached_to_heavy_target():
+				rope_suffix = " (Alvo)"
+			rope_text = "%.1f/%.0fm%s" % [
 				_player.tether_cable.get_current_length(),
 				_player.tether_cable.get_max_length(),
+				rope_suffix,
 			]
 
 	_stats_label.text = "FPS: %d | Clima: %s | %s | Seed: %s\nEstado: %s | Bioma: %s | O2: %s | Corda: %s" % [

@@ -455,6 +455,22 @@ func get_tether_reel() -> TetherReel:
 	return tether_reel
 
 
+func get_heavy_cargo_stow_local_position(slot_index: int = 0, object_half_height: float = 0.28) -> Vector3:
+	var hull_aabb: AABB = get_hull_aabb_local()
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+	var col_idx: int = slot_index % 2
+	var layer_idx: int = int(slot_index / 2)
+	var stow_x: float = clampf(
+		cabin_aabb.end.x + 0.38 + float(col_idx) * 0.65,
+		cabin_aabb.end.x + 0.30,
+		hull_aabb.end.x - 0.85
+	)
+	var stow_y: float = deck_y + object_half_height + float(layer_idx) * (object_half_height * 2.0 + 0.02)
+	var stow_z: float = hull_aabb.get_center().z - hull_aabb.size.z * 0.28
+	return Vector3(stow_x, stow_y, stow_z)
+
+
 func get_deck_spawn_global_position() -> Vector3:
 	var hull_aabb: AABB = get_hull_aabb_local()
 	var cabin_aabb: AABB = get_cabin_aabb_local()

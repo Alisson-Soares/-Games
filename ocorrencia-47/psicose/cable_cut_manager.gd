@@ -17,9 +17,7 @@ func can_trigger_cut(
 ) -> bool:
 	if has_cut_occurred:
 		return false
-	if player == null or player.state_machine == null:
-		return false
-	if not player.state_machine.is_linked:
+	if not _has_active_tether(player):
 		return false
 
 	if objectives != null and objectives.is_mission_active():
@@ -28,15 +26,21 @@ func can_trigger_cut(
 
 
 func execute_cable_cut(player: Player) -> bool:
-	if has_cut_occurred or player == null or player.state_machine == null:
-		return false
-	if not player.state_machine.is_linked:
+	if has_cut_occurred or not _has_active_tether(player):
 		return false
 
 	has_cut_occurred = true
 	player.state_machine.cut_tether()
 	cable_cut_executed.emit(player.global_position)
 	return true
+
+
+func _has_active_tether(player: Player) -> bool:
+	if player == null or player.state_machine == null:
+		return false
+	if player.state_machine.is_linked:
+		return true
+	return player.tether_cable != null and player.tether_cable.is_attached_to_heavy_target()
 
 
 func reset_session() -> void:

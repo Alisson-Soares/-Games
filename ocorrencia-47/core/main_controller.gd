@@ -33,8 +33,15 @@ func _ready() -> void:
 	if weather != null and ocean_node != null:
 		weather.set_ocean(ocean_node)
 
+	if objectives != null:
+		objectives.bind_systems(boat, ocean_node, player)
+
+	if map != null and objectives != null:
+		if not map.world_generated.is_connected(_on_world_generated):
+			map.world_generated.connect(_on_world_generated)
+
 	if hud != null:
-		hud.bind_systems(player, boat)
+		hud.bind_systems(player, boat, objectives)
 
 	if psicose != null:
 		psicose.bind_systems(player, boat, ocean_node, weather, map, objectives)
@@ -45,3 +52,8 @@ func _ready() -> void:
 	if menu_manager != null:
 		menu_manager.call(&"bind_systems", game_settings, player, weather, map, psicose, hud)
 		menu_manager.call(&"open_main_menu")
+
+
+func _on_world_generated(_seed_value: int, _summary: Dictionary) -> void:
+	if objectives != null:
+		objectives.resnap_idle_targets()

@@ -18,6 +18,7 @@ const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
 
 var _player: Player = null
 var _boat: Boat = null
+var _objectives: ObjectivesManager = null
 var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
@@ -97,11 +98,16 @@ func _enforce_mouse_filter_ignore(root: Control) -> void:
 			_enforce_mouse_filter_ignore(child as Control)
 
 
-func bind_systems(target_player: Player, target_boat: Boat) -> void:
+func bind_systems(
+	target_player: Player,
+	target_boat: Boat,
+	target_objectives: ObjectivesManager = null
+) -> void:
 	_disconnect_oxygen_signals()
 	_disconnect_item_signals()
 	_player = target_player
 	_boat = target_boat
+	_objectives = target_objectives
 	_oxygen_system = _player.oxygen_system if _player != null else null
 	_item_controller = _player.item_controller if _player != null else null
 
@@ -183,12 +189,16 @@ func _process(_delta: float) -> void:
 			var info: Dictionary = _player.ocean.get_seabed_info_at(_player.global_position.x, _player.global_position.z)
 			if not info.is_empty():
 				depth_text = " | Fundo: %.1fm (%s)" % [float(info.get("depth", 0.0)), str(info.get("biome_name", ""))]
-		status_label.text = "Estado: %s%s | Cabo: %s | Piloto Auto: %s%s" % [
+		var rescue_text: String = ""
+		if _objectives != null and _objectives.get_total_target_count() > 0:
+			rescue_text = " | Resgates: %d/%d" % [_objectives.get_rescued_count(), _objectives.get_total_target_count()]
+		status_label.text = "Estado: %s%s | Cabo: %s | Piloto Auto: %s%s%s" % [
 			state_name,
 			speed_text,
 			tether_text,
 			autopilot_text,
 			depth_text,
+			rescue_text,
 		]
 
 	var aimed_btn: StringName = _update_pilot_crosshair(sm)
@@ -219,6 +229,16 @@ func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
 
 
 func _format_tether_status(sm: PlayerStateMachine) -> String:
+	if _player != null and _player.tether_cable != null:
+		if _player.tether_cable.is_winching_heavy_target():
+			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
+			var t_name: String = target.display_name if target != null else "Objeto"
+			return "Içando %s (%.1fm)" % [t_name, _player.tether_cable.get_heavy_target_distance()]
+		if _player.tether_cable.is_attached_to_heavy_target():
+			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
+			var t_name: String = target.display_name if target != null else "Objeto"
+			var stretch: float = _player.tether_cable.get_stretch_ratio()
+			return "Preso em %s (%d%%)" % [t_name, roundi(clampf(stretch, 0.0, 1.0) * 100.0)]
 	if sm.is_linked:
 		if _player != null and _player.tether_cable != null and _player.tether_cable.has_method(&"get_stretch_ratio"):
 			var stretch: float = float(_player.tether_cable.call(&"get_stretch_ratio"))
@@ -296,10 +316,27 @@ func _resolve_prompt(sm: PlayerStateMachine, aimed_btn: StringName = &"") -> Str
 			return "[%s] Pilotar Barco" % _get_action_key_label(&"interact", "E")
 		&"boat_tether_winch":
 			var key_lbl: String = _get_action_key_label(&"interact", "E")
+			if _player != null and _player.tether_cable != null and _player.tether_cable.is_attached_to_heavy_target():
+				var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
+				var target_name: String = target.display_name if target != null else "Objeto Pesado"
+				if _player.tether_cable.is_winching_heavy_target():
+					return "Içando %s... (%.1fm)" % [target_name, _player.tether_cable.get_heavy_target_distance()]
+				return "[%s] Ativar Guincho (Içar %s)" % [key_lbl, target_name]
 			return "[%s] Soltar Cabo" % key_lbl if sm.has_tether_attached else "[%s] Amarrar Cabo" % key_lbl
 		&"boat_ladder":
 			if main_state == PlayerStateMachine.MainState.SWIMMING:
 				return "[%s] Subir Escada" % _get_action_key_label(&"interact", "E")
+		&"heavy_rescue_target":
+			var key_lbl: String = _get_action_key_label(&"interact", "E")
+			var target: RescueTarget = _player.get_nearby_heavy_rescue_target(true)
+			if target != null:
+				if sm.is_linked and target.can_attach_tether():
+					return "[%s] Prender Cabo em %s" % [key_lbl, target.display_name]
+				if target.is_tethered():
+					return "Cabo preso em %s — volte ao barco para ativar o guincho" % target.display_name
+				if _player.tether_cable != null and _player.tether_cable.is_attached_to_heavy_target():
+					return "Cabo já preso em outro objeto — recolha no barco"
+				return "Amarre-se ao cabo no barco para resgatar %s" % target.display_name
 	return ""
 
 

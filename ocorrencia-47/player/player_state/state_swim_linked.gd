@@ -34,6 +34,10 @@ func handle_input(event: InputEvent) -> void:
 	if player == null or state_machine == null:
 		return
 	if event.is_action_pressed(&"interact"):
+		var heavy_target: RescueTarget = player.get_nearby_heavy_rescue_target(false)
+		if heavy_target != null and heavy_target.can_attach_tether():
+			state_machine.transfer_tether_to_heavy_target(heavy_target)
+			return
 		if player.get_nearby_interaction_group() == &"boat_ladder" and player.boat != null:
 			player.global_position = player.boat.get_deck_return_global_position()
 			player.velocity = Vector3.ZERO

@@ -7,19 +7,21 @@ extends PlayerState
 
 
 func enter() -> void:
+	var from_linked: bool = state_machine != null and state_machine.previous_state_name == &"SwimLinked"
 	if state_machine != null:
 		state_machine.is_linked = false
 		state_machine.set_sprinting(false)
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-		var entry_vy: float = player.velocity.y
-		player.velocity = Vector3(
-			player.velocity.x * 0.82,
-			clampf(entry_vy * 0.72, -6.5, 1.5),
-			player.velocity.z * 0.82
-		)
-		if player.ocean != null and player.ocean.has_method(&"notify_player_water_entry"):
-			player.ocean.notify_player_water_entry(entry_vy)
+		if not from_linked:
+			var entry_vy: float = player.velocity.y
+			player.velocity = Vector3(
+				player.velocity.x * 0.82,
+				clampf(entry_vy * 0.72, -6.5, 1.5),
+				player.velocity.z * 0.82
+			)
+			if player.ocean != null and player.ocean.has_method(&"notify_player_water_entry"):
+				player.ocean.notify_player_water_entry(entry_vy)
 		if player.tether_cable != null:
 			player.tether_cable.set_linked(false)
 

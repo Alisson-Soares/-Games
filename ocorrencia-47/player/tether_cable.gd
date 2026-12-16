@@ -14,21 +14,22 @@ var _attach_target: Node3D = null
 func set_tether_reel(reel: TetherReel) -> void:
 	_tether_reel = reel
 	if _tether_reel != null:
-		_tether_reel.set_linked(is_linked)
 		if _attach_target != null:
-			_tether_reel.set_attach_target(_attach_target)
+			_tether_reel.set_player_attach_target(_attach_target)
+		if not _tether_reel.is_attached_to_heavy_target():
+			_tether_reel.set_linked(is_linked)
 
 
 func set_attach_target(target_node: Node3D) -> void:
 	_attach_target = target_node
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:
-		reel.set_attach_target(target_node)
+		reel.set_player_attach_target(target_node)
 
 
 func step_rope(player_attach_position: Vector3, delta: float) -> void:
 	var reel: TetherReel = _resolve_tether_reel()
-	if reel != null:
+	if reel != null and not reel.is_attached_to_heavy_target():
 		reel.step_rope_simulation(player_attach_position, delta)
 
 
@@ -38,17 +39,69 @@ func _resolve_tether_reel() -> TetherReel:
 		if boat_node != null:
 			_tether_reel = boat_node.get_tether_reel()
 			if _tether_reel != null:
-				_tether_reel.set_linked(is_linked)
 				if _attach_target != null:
-					_tether_reel.set_attach_target(_attach_target)
+					_tether_reel.set_player_attach_target(_attach_target)
+				if not _tether_reel.is_attached_to_heavy_target():
+					_tether_reel.set_linked(is_linked)
 	return _tether_reel
 
 
 func set_linked(linked: bool) -> void:
-	is_linked = linked
 	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.is_attached_to_heavy_target():
+		is_linked = false
+		return
+	is_linked = linked
 	if reel != null:
 		reel.set_linked(linked)
+
+
+func transfer_to_heavy_target(target: RescueTarget) -> bool:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel == null or target == null or not is_instance_valid(target):
+		return false
+	if reel.attach_to_heavy_target(target):
+		is_linked = false
+		return true
+	return false
+
+
+func start_heavy_winch() -> bool:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel == null:
+		return false
+	return reel.start_heavy_winch()
+
+
+func force_release_all(reason: StringName = &"reset") -> void:
+	is_linked = false
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		reel.force_release_all(reason)
+
+
+func is_attached_to_heavy_target() -> bool:
+	var reel: TetherReel = _resolve_tether_reel()
+	return reel != null and reel.is_attached_to_heavy_target()
+
+
+func is_winching_heavy_target() -> bool:
+	var reel: TetherReel = _resolve_tether_reel()
+	return reel != null and reel.is_winching_heavy()
+
+
+func get_attached_heavy_target() -> RescueTarget:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_attached_heavy_target()
+	return null
+
+
+func get_heavy_target_distance() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_heavy_target_distance()
+	return 0.0
 
 
 func apply_tether_constraint_full(
@@ -56,6 +109,12 @@ func apply_tether_constraint_full(
 	desired_velocity: Vector3,
 	delta: float
 ) -> Dictionary:
+	if not is_linked or is_attached_to_heavy_target():
+		return {
+			"velocity": desired_velocity,
+			"clamped_position": player_position,
+			"position_clamped": false,
+		}
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:
 		return reel.apply_elastic_constraint(player_position, desired_velocity, delta)
@@ -72,7 +131,7 @@ func apply_tether_constraint(
 	desired_velocity: Vector3,
 	delta: float
 ) -> Vector3:
-	if not is_linked:
+	if not is_linked or is_attached_to_heavy_target():
 		return desired_velocity
 
 	var reel: TetherReel = _resolve_tether_reel()
@@ -123,6 +182,8 @@ func get_current_length() -> float:
 
 
 func get_tension_factor() -> float:
+	if not is_linked or is_attached_to_heavy_target():
+		return 0.0
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:
 		return reel.get_tension_factor()

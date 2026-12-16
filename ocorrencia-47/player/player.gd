@@ -140,12 +140,12 @@ func respawn_on_boat() -> void:
 	velocity = Vector3.ZERO
 	if item_controller != null:
 		item_controller.on_player_respawned()
+	if tether_cable != null:
+		tether_cable.force_release_all(&"player_respawn")
 	if state_machine != null:
 		state_machine.is_linked = false
 		state_machine.has_tether_attached = false
 		state_machine.transition_to(&"Walking")
-	if tether_cable != null:
-		tether_cable.set_linked(false)
 	if boat != null:
 		global_position = boat.get_deck_spawn_global_position()
 
@@ -195,6 +195,31 @@ func apply_boat_coupling(include_vertical_tilt: bool = true) -> void:
 		camera_rig.add_yaw_offset(delta_yaw)
 
 
+func get_nearby_heavy_rescue_target(include_tethered: bool = false) -> RescueTarget:
+	if interaction_detector == null:
+		return null
+	var best_target: RescueTarget = null
+	var best_dist_sq: float = INF
+	var overlapping: Array[Area3D] = interaction_detector.get_overlapping_areas()
+	for area: Area3D in overlapping:
+		if area == null or not area.is_in_group(&"heavy_rescue_target"):
+			continue
+		var target_node: Variant = area.get_meta(&"rescue_target", null)
+		var rescue_target: RescueTarget = target_node as RescueTarget
+		if rescue_target == null and area.get_parent() is RescueTarget:
+			rescue_target = area.get_parent() as RescueTarget
+		if rescue_target == null or not is_instance_valid(rescue_target) or not rescue_target.is_heavy:
+			continue
+		var valid_state: bool = rescue_target.can_attach_tether() or (include_tethered and rescue_target.is_tethered())
+		if not valid_state:
+			continue
+		var d_sq: float = global_position.distance_squared_to(rescue_target.get_tether_attach_global_position())
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			best_target = rescue_target
+	return best_target
+
+
 func get_nearby_interaction_group() -> StringName:
 	var overlapping: Array[Area3D] = []
 	if interaction_detector != null:
@@ -211,4 +236,7 @@ func get_nearby_interaction_group() -> StringName:
 	for area: Area3D in overlapping:
 		if area.is_in_group(&"boat_ladder"):
 			return &"boat_ladder"
+
+	if get_nearby_heavy_rescue_target(true) != null:
+		return &"heavy_rescue_target"
 	return &""

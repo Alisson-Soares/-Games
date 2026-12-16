@@ -35,9 +35,14 @@ func handle_input(event: InputEvent) -> void:
 		if target_group == &"boat_control_panel":
 			state_machine.transition_to(&"Piloting")
 		elif target_group == &"boat_tether_winch":
-			var attached: bool = state_machine.toggle_tether_attached()
-			if player.tether_cable != null:
-				player.tether_cable.set_linked(attached)
+			if player.tether_cable != null and player.tether_cable.is_attached_to_heavy_target():
+				if not player.tether_cable.is_winching_heavy_target():
+					if player.tether_cable.start_heavy_winch():
+						state_machine.substate_changed.emit()
+			else:
+				var attached: bool = state_machine.toggle_tether_attached()
+				if player.tether_cable != null:
+					player.tether_cable.set_linked(attached)
 
 
 func physics_process(delta: float) -> void:
@@ -85,7 +90,12 @@ func physics_process(delta: float) -> void:
 	if on_boat and not jumping and player.velocity.y <= 0.0:
 		player.apply_floor_snap()
 
-	if state_machine.has_tether_attached and player.tether_cable != null and player.boat != null:
+	if (
+		state_machine.has_tether_attached
+		and player.tether_cable != null
+		and player.boat != null
+		and not player.tether_cable.is_attached_to_heavy_target()
+	):
 		player.tether_cable.step_rope(player.get_tether_attach_global_position(), delta)
 
 	var should_enter: bool = false

@@ -4,6 +4,16 @@ extends Node3D
 
 signal player_entered_reel(player_body: Node3D)
 signal player_exited_reel(player_body: Node3D)
+signal heavy_target_attached(target: RescueTarget)
+signal heavy_target_winch_started(target: RescueTarget)
+signal heavy_target_rescued(target: RescueTarget)
+signal heavy_target_detached(target: RescueTarget, reason: StringName)
+
+enum AttachmentMode {
+	DETACHED = 0,
+	PLAYER = 1,
+	HEAVY_TARGET = 2,
+}
 
 const ROPE_NODE_COUNT: int = 17
 const ROPE_SIDES: int = 4
@@ -26,6 +36,10 @@ const COIL_REBUILD_EPSILON_TURNS: float = 0.015
 @export var base_rope_color: Color = Color(0.74, 0.72, 0.65, 1.0)
 @export var yellow_rope_color: Color = Color(0.98, 0.85, 0.12, 1.0)
 @export var red_rope_color: Color = Color(0.95, 0.12, 0.10, 1.0)
+
+@export_group("Heavy Winch")
+@export var heavy_winch_speed: float = 3.2
+@export var heavy_winch_arrival_distance: float = 0.85
 
 @onready var coil_pivot: Node3D = $CoilPivot as Node3D
 @onready var spool_coil: MeshInstance3D = $CoilPivot/SpoolCoil as MeshInstance3D
@@ -58,9 +72,15 @@ var _active_layers: int = 0
 var _spool_rotation_radians: float = 0.0
 var _last_built_turns: float = -1.0
 
+var attachment_mode: AttachmentMode = AttachmentMode.DETACHED
+var attached_heavy_target: RescueTarget = null
+var is_winching_heavy_target: bool = false
+
 var _rope_points: PackedVector3Array = PackedVector3Array()
 var _attach_target: Node3D = null
+var _player_attach_target: Node3D = null
 var _boat: Boat = null
+var _rescued_stow_count: int = 0
 
 
 func _ready() -> void:
@@ -110,8 +130,158 @@ func _process(_delta: float) -> void:
 	_redraw_deployed_rope()
 
 
+func _physics_process(delta: float) -> void:
+	if attachment_mode != AttachmentMode.HEAVY_TARGET:
+		return
+	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
+		force_release_all(&"target_invalid")
+		return
+
+	if is_winching_heavy_target:
+		var pull_goal: Vector3 = get_heavy_winch_pull_target_global_position()
+		var attach_world: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+		var attach_offset: Vector3 = attach_world - attached_heavy_target.global_position
+		var target_origin_goal: Vector3 = pull_goal - attach_offset
+
+		attached_heavy_target.global_position = attached_heavy_target.global_position.move_toward(
+			target_origin_goal,
+			heavy_winch_speed * delta
+		)
+		var current_basis: Basis = attached_heavy_target.global_transform.basis.orthonormalized()
+		attached_heavy_target.global_transform.basis = current_basis.slerp(
+			Basis.IDENTITY,
+			minf(delta * 4.0, 1.0)
+		)
+
+		var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+		step_rope_simulation(new_attach, delta)
+		if new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
+			_complete_heavy_winch_rescue()
+	else:
+		step_rope_simulation(attached_heavy_target.get_tether_attach_global_position(), delta)
+
+
+func set_player_attach_target(target_node: Node3D) -> void:
+	_player_attach_target = target_node
+	if attachment_mode != AttachmentMode.HEAVY_TARGET:
+		_attach_target = target_node
+
+
 func set_attach_target(target_node: Node3D) -> void:
 	_attach_target = target_node
+	if attachment_mode != AttachmentMode.HEAVY_TARGET and _player_attach_target == null:
+		_player_attach_target = target_node
+
+
+func attach_to_heavy_target(target: RescueTarget) -> bool:
+	if target == null or not is_instance_valid(target) or not target.can_attach_tether():
+		return false
+	if attachment_mode == AttachmentMode.HEAVY_TARGET and attached_heavy_target != null and attached_heavy_target != target:
+		return false
+
+	attachment_mode = AttachmentMode.HEAVY_TARGET
+	attached_heavy_target = target
+	is_winching_heavy_target = false
+	is_linked = true
+	_attach_target = target.get_tether_attach_node()
+
+	target.on_tether_attached(self)
+	step_rope_simulation(target.get_tether_attach_global_position(), 0.0)
+	heavy_target_attached.emit(target)
+	return true
+
+
+func start_heavy_winch() -> bool:
+	if (
+		attachment_mode != AttachmentMode.HEAVY_TARGET
+		or attached_heavy_target == null
+		or not is_instance_valid(attached_heavy_target)
+		or is_winching_heavy_target
+	):
+		return false
+
+	is_winching_heavy_target = true
+	attached_heavy_target.on_winch_started()
+	heavy_target_winch_started.emit(attached_heavy_target)
+	return true
+
+
+func detach_heavy_target(reason: StringName = &"detached") -> void:
+	force_release_all(reason)
+
+
+func force_release_all(reason: StringName = &"reset") -> void:
+	var prev_target: RescueTarget = attached_heavy_target
+	attached_heavy_target = null
+	is_winching_heavy_target = false
+	attachment_mode = AttachmentMode.DETACHED
+	is_linked = false
+	_attach_target = _player_attach_target
+
+	current_length = 0.0
+	stretch_ratio = 0.0
+	current_color = base_rope_color
+	_update_spool_state_and_mesh(0.0, true)
+	if rope_mesh != null:
+		rope_mesh.visible = false
+	if _rope_immediate_mesh != null:
+		_rope_immediate_mesh.clear_surfaces()
+
+	if prev_target != null and is_instance_valid(prev_target):
+		prev_target.on_tether_released(reason)
+		heavy_target_detached.emit(prev_target, reason)
+
+
+func _complete_heavy_winch_rescue() -> void:
+	var rescued_target: RescueTarget = attached_heavy_target
+	attached_heavy_target = null
+	is_winching_heavy_target = false
+	attachment_mode = AttachmentMode.DETACHED
+	is_linked = false
+	_attach_target = _player_attach_target
+
+	current_length = 0.0
+	stretch_ratio = 0.0
+	current_color = base_rope_color
+	_update_spool_state_and_mesh(0.0, true)
+	if rope_mesh != null:
+		rope_mesh.visible = false
+	if _rope_immediate_mesh != null:
+		_rope_immediate_mesh.clear_surfaces()
+
+	if rescued_target != null and is_instance_valid(rescued_target):
+		var stow_slot: int = _rescued_stow_count
+		_rescued_stow_count += 1
+		rescued_target.on_rescued(_boat, stow_slot)
+		heavy_target_rescued.emit(rescued_target)
+
+
+func is_attached_to_heavy_target() -> bool:
+	return attachment_mode == AttachmentMode.HEAVY_TARGET and attached_heavy_target != null and is_instance_valid(attached_heavy_target)
+
+
+func is_attached_to_player() -> bool:
+	return attachment_mode == AttachmentMode.PLAYER and is_linked
+
+
+func is_winching_heavy() -> bool:
+	return is_attached_to_heavy_target() and is_winching_heavy_target
+
+
+func get_attached_heavy_target() -> RescueTarget:
+	if is_attached_to_heavy_target():
+		return attached_heavy_target
+	return null
+
+
+func get_heavy_target_distance() -> float:
+	if not is_attached_to_heavy_target():
+		return 0.0
+	return get_anchor_global_position().distance_to(attached_heavy_target.get_tether_attach_global_position())
+
+
+func get_heavy_winch_pull_target_global_position() -> Vector3:
+	return get_anchor_global_position() + Vector3(0.0, -0.15, 0.0)
 
 
 func _setup_activation_area() -> void:
@@ -228,8 +398,12 @@ func set_max_length(new_max: float) -> void:
 
 
 func set_linked(linked: bool) -> void:
+	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+		# Mantém o cabo preso ao objeto pesado mesmo quando o jogador transiciona de estado.
+		return
 	is_linked = linked
 	if not linked:
+		attachment_mode = AttachmentMode.DETACHED
 		current_length = 0.0
 		stretch_ratio = 0.0
 		current_color = base_rope_color
@@ -239,6 +413,9 @@ func set_linked(linked: bool) -> void:
 		if _rope_immediate_mesh != null:
 			_rope_immediate_mesh.clear_surfaces()
 	else:
+		attachment_mode = AttachmentMode.PLAYER
+		if _player_attach_target != null and is_instance_valid(_player_attach_target):
+			_attach_target = _player_attach_target
 		_update_spool_state_and_mesh(current_length, true)
 
 
@@ -306,7 +483,7 @@ func apply_elastic_constraint(
 	stretch_ratio = clampf(dist / maxf(max_length, 0.1), 0.0, 1.0)
 	current_color = evaluate_rope_color(stretch_ratio)
 
-	if not is_linked or dist <= 0.001:
+	if not is_linked or attachment_mode != AttachmentMode.PLAYER or dist <= 0.001:
 		return {
 			"velocity": desired_velocity,
 			"clamped_position": player_position,
