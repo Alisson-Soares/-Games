@@ -36,6 +36,28 @@ const MAX_MASK_PLANES: int = 24
 @export var bow_wake_spread_speed: float = 2.05
 @export var bow_wake_amplitude: float = 0.16
 
+@export_group("Underwater Light Breakup")
+@export_range(0.0, 1.5, 0.02) var underwater_light_wave_warp: float = 0.42:
+	set(value):
+		underwater_light_wave_warp = clampf(value, 0.0, 1.5)
+		_sync_underwater_light_breakup_uniforms()
+@export_range(0.0, 1.0, 0.02) var underwater_light_facet_contrast: float = 0.72:
+	set(value):
+		underwater_light_facet_contrast = clampf(value, 0.0, 1.0)
+		_sync_underwater_light_breakup_uniforms()
+@export_range(0.0, 1.0, 0.02) var underwater_light_noise_strength: float = 0.55:
+	set(value):
+		underwater_light_noise_strength = clampf(value, 0.0, 1.0)
+		_sync_underwater_light_breakup_uniforms()
+@export_range(0.2, 8.0, 0.05) var underwater_light_noise_scale: float = 1.65:
+	set(value):
+		underwater_light_noise_scale = clampf(value, 0.2, 8.0)
+		_sync_underwater_light_breakup_uniforms()
+@export_range(0.0, 3.0, 0.05) var underwater_light_noise_speed: float = 0.45:
+	set(value):
+		underwater_light_noise_speed = clampf(value, 0.0, 3.0)
+		_sync_underwater_light_breakup_uniforms()
+
 var wave_time: float = 0.0
 var _shader_material: ShaderMaterial = null
 
@@ -112,8 +134,21 @@ func sync_shader_parameters() -> void:
 	_sync_calm_zone_uniforms()
 	_sync_wave_variation_uniforms()
 	_sync_bow_trail_uniforms()
+	_sync_underwater_light_breakup_uniforms()
 	if not _water_lights_initialized:
 		_sync_empty_water_lights()
+
+
+func _sync_underwater_light_breakup_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	_shader_material.set_shader_parameter(&"underwater_light_wave_warp", underwater_light_wave_warp)
+	_shader_material.set_shader_parameter(&"underwater_light_facet_contrast", underwater_light_facet_contrast)
+	_shader_material.set_shader_parameter(&"underwater_light_noise_strength", underwater_light_noise_strength)
+	_shader_material.set_shader_parameter(&"underwater_light_noise_scale", underwater_light_noise_scale)
+	_shader_material.set_shader_parameter(&"underwater_light_noise_speed", underwater_light_noise_speed)
 
 
 func update_boat_water_mask(

@@ -71,6 +71,11 @@ uniform float surface_light_brighten : hint_range(0.0, 2.5) = 1.1;
 uniform vec3 underwater_ceiling_color : source_color = vec3(0.012, 0.032, 0.052);
 uniform vec3 underwater_light_tint : source_color = vec3(0.75, 0.92, 0.98);
 uniform float underwater_origin_intensity : hint_range(0.0, 4.0) = 1.85;
+uniform float underwater_light_wave_warp : hint_range(0.0, 1.5) = 0.42;
+uniform float underwater_light_facet_contrast : hint_range(0.0, 1.0) = 0.72;
+uniform float underwater_light_noise_strength : hint_range(0.0, 1.0) = 0.55;
+uniform float underwater_light_noise_scale : hint_range(0.2, 8.0) = 1.65;
+uniform float underwater_light_noise_speed : hint_range(0.0, 3.0) = 0.45;
 
 vec3 safe_normalize(vec3 v, vec3 fallback) {
 	float l = length(v);
@@ -455,6 +460,20 @@ void fragment() {
 	if (underwater_view > 0.005 && active_lights > 0) {
 		vec3 cam_to_surf = safe_normalize(v_world_pos - cam_pos, vec3(0.0, 1.0, 0.0));
 		float dist_cam_surf = length(v_world_pos - cam_pos);
+		vec2 normal_tilt = world_normal.xz;
+		float noise_scale = max(underwater_light_noise_scale, 0.1);
+		float noise_drift = wave_time * underwater_light_noise_speed;
+		vec2 uv_a = v_world_pos.xz * noise_scale + vec2(noise_drift * 0.65, -noise_drift * 0.42);
+		vec2 uv_b = vec2(v_world_pos.x * 0.72 - v_world_pos.z * 0.69, v_world_pos.x * 0.69 + v_world_pos.z * 0.72) * (noise_scale * 1.95) + vec2(-noise_drift * 0.51, noise_drift * 0.77);
+		float n_a = wave_value_noise(uv_a);
+		float n_b = wave_value_noise(uv_b);
+		float surf_noise = n_a * 0.62 + n_b * 0.38;
+		float noise_signed = surf_noise * 2.0 - 1.0;
+		vec2 noise_vec = vec2(n_a * 2.0 - 1.0, n_b * 2.0 - 1.0);
+		float crest_t = clamp((v_wave_height + 0.35) * 1.35, 0.0, 1.0);
+		float crest_mod = mix(1.0, mix(0.66, 1.30, crest_t), underwater_light_facet_contrast);
+		float noise_mod = mix(1.0, 0.48 + 0.92 * surf_noise, underwater_light_noise_strength);
+
 		for (int i = 0; i < active_lights; i++) {
 			vec3 light_pos = water_light_pos_range[i].xyz;
 			float light_range = max(water_light_pos_range[i].w, 0.1);
@@ -479,22 +498,38 @@ void fragment() {
 			vec3 to_surf = v_world_pos - light_pos;
 			float air_dist = length(to_surf);
 			vec3 air_dir = to_surf / max(air_dist, 0.0001);
+			vec3 wave_perturb = vec3(
+				normal_tilt.x * underwater_light_wave_warp + noise_vec.x * underwater_light_noise_strength * 0.28,
+				(clamp(v_wave_height, -0.5, 0.5) * 0.35 + noise_signed * 0.18) * underwater_light_wave_warp,
+				normal_tilt.y * underwater_light_wave_warp + noise_vec.y * underwater_light_noise_strength * 0.28
+			);
+			vec3 warped_air_dir = safe_normalize(air_dir + wave_perturb, air_dir);
 			float cone_patch = 1.0;
 			if (light_type == 0) {
 				float cos_outer = water_light_angles_curve[i].x;
 				float cos_inner = max(water_light_angles_curve[i].y, cos_outer + 0.005);
-				cone_patch = smoothstep(cos_outer - 0.04, cos_inner, dot(air_dir, spot_dir));
+				float edge_jitter = (noise_signed * 0.055 * underwater_light_noise_strength) + (clamp(v_wave_height, -0.5, 0.5) * 0.045 * underwater_light_wave_warp);
+				cone_patch = smoothstep(cos_outer - 0.05 + edge_jitter, cos_inner + edge_jitter * 0.5, dot(warped_air_dir, spot_dir));
 			}
 			float air_atten = light_type == 2 ? 1.0 : pow(clamp(1.0 - air_dist / light_range, 0.0, 1.0), 1.15);
 			float entry_patch = cone_patch * air_atten;
 
 			vec3 surf_to_light = safe_normalize(light_pos - v_world_pos, vec3(0.0, 1.0, 0.0));
-			float align = max(dot(cam_to_surf, surf_to_light), 0.0);
+			vec3 warped_cam_to_surf = safe_normalize(cam_to_surf + wave_perturb * 0.55, cam_to_surf);
+			float align = max(dot(warped_cam_to_surf, surf_to_light), 0.0);
 			float origin_core = pow(align, 14.0) * 1.45 + pow(align, 4.0) * 0.35;
 
-			float entry_dist = length(v_world_pos.xz - entry_pt.xz);
+			vec2 halo_offset = (v_world_pos.xz - entry_pt.xz)
+				+ normal_tilt * (entry_r * 0.45 * underwater_light_wave_warp)
+				+ noise_vec * (entry_r * 0.32 * underwater_light_noise_strength);
+			float entry_dist = length(halo_offset);
 			float entry_halo = exp(-(entry_dist * entry_dist) / max(entry_r * entry_r * 1.6, 1.0));
-			float facet_shimmer = 0.65 + 0.55 * clamp(abs(dot(world_normal, surf_to_light)), 0.0, 1.0);
+
+			float ndotl_uw = clamp(abs(dot(world_normal, surf_to_light)), 0.0, 1.0);
+			vec3 half_uw = safe_normalize(surf_to_light - cam_to_surf, vec3(0.0, -1.0, 0.0));
+			float facet_glint = pow(clamp(abs(dot(world_normal, half_uw)), 0.0, 1.0), 10.0) * 0.55;
+			float facet_base = mix(0.65 + 0.55 * ndotl_uw, 0.24 + 1.08 * pow(ndotl_uw, 1.85) + facet_glint, underwater_light_facet_contrast);
+			float facet_shimmer = facet_base * crest_mod * noise_mod;
 
 			float uw_contrib = (entry_patch * 0.72 + max(entry_patch, entry_halo * 0.65) * origin_core) * facet_shimmer * depth_atten * intensity * underwater_origin_intensity;
 			vec3 tinted_col = mix(light_col, light_col * underwater_light_tint, clamp(cam_depth / pen_depth, 0.0, 1.0) * 0.65);
