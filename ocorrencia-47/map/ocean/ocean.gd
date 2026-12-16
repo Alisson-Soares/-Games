@@ -194,6 +194,18 @@ func get_wave_calm_factor(world_position: Vector3) -> float:
 	return waves_node.get_wave_calm_factor(Vector2(world_position.x, world_position.z))
 
 
+func set_wave_variation_seed(seed_value: int) -> void:
+	if waves_node != null:
+		waves_node.set_wave_variation_seed(seed_value)
+
+
+func get_wave_variation_factor(world_position: Vector3) -> float:
+	if waves_node == null:
+		return 1.0
+	var factors: Vector2 = waves_node.get_wave_variation_factors(Vector2(world_position.x, world_position.z))
+	return factors.x * 0.65 + factors.y * 0.35
+
+
 func update_boat_water_mask(
 	enabled: bool,
 	boat_global_transform: Transform3D,
@@ -203,7 +215,8 @@ func update_boat_water_mask(
 	water_mask_shape_type: int,
 	water_mask_inv_transform: Transform3D,
 	water_mask_params: Vector4,
-	water_mask_taper: Vector2
+	water_mask_taper: Vector2,
+	water_mask_planes: PackedVector4Array = PackedVector4Array()
 ) -> void:
 	if waves_node != null:
 		waves_node.update_boat_water_mask(
@@ -215,7 +228,8 @@ func update_boat_water_mask(
 			water_mask_shape_type,
 			water_mask_inv_transform,
 			water_mask_params,
-			water_mask_taper
+			water_mask_taper,
+			water_mask_planes
 		)
 
 
@@ -321,6 +335,7 @@ func get_current_velocity(_world_position: Vector3) -> Vector3:
 
 
 func generate_seabed(seed_value: int, radius: float = -1.0, start_pos: Vector3 = Vector3.ZERO) -> Dictionary:
+	set_wave_variation_seed(seed_value)
 	if seabed_node == null:
 		return {}
 	return seabed_node.generate(seed_value, radius, start_pos)

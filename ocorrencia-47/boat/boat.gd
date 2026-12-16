@@ -315,6 +315,7 @@ func _sync_ocean_water_mask() -> void:
 			"inv_transform": Transform3D.IDENTITY,
 			"params": Vector4.ZERO,
 			"taper": Vector2.ZERO,
+			"planes": PackedVector4Array(),
 		}
 	)
 	ocean.update_boat_water_mask(
@@ -326,7 +327,8 @@ func _sync_ocean_water_mask() -> void:
 		int(mask_data["shape_type"]),
 		mask_data["inv_transform"] as Transform3D,
 		mask_data["params"] as Vector4,
-		mask_data["taper"] as Vector2
+		mask_data["taper"] as Vector2,
+		mask_data.get("planes", PackedVector4Array()) as PackedVector4Array
 	)
 
 

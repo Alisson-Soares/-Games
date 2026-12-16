@@ -59,7 +59,7 @@ func physics_process(delta: float) -> void:
 	else:
 		wish_dir = Vector3.ZERO
 
-	var desired_velocity: Vector3 = wish_dir * swim_speed
+	var desired_velocity: Vector3 = wish_dir * (swim_speed * player.get_move_speed_multiplier())
 
 	if player.tether_cable != null and player.boat != null:
 		var constraint: Dictionary = player.tether_cable.apply_tether_constraint_full(

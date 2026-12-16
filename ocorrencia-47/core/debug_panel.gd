@@ -11,6 +11,7 @@ var _settings: GameSettings = null
 var _stats_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
+var _items_label: Label = null
 var _status_label: Label = null
 
 var _rope_slider: HSlider = null
@@ -257,6 +258,36 @@ func _build_ui() -> void:
 	reset_btn.pressed.connect(_on_reset_psychosis_pressed)
 	util_row.add_child(reset_btn)
 
+	# --- Hotbar e Itens (Teste) ---
+	var items_header := Label.new()
+	items_header.text = "Hotbar e Itens (Teste)"
+	items_header.add_theme_font_size_override("font_size", 14)
+	items_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(items_header)
+
+	_items_label = Label.new()
+	_items_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_items_label.add_theme_font_size_override("font_size", 12)
+	_items_label.add_theme_color_override("font_color", Color(0.76, 0.90, 0.94, 1.0))
+	content.add_child(_items_label)
+
+	var items_row := HFlowContainer.new()
+	items_row.add_theme_constant_override("h_separation", 8)
+	items_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(items_row)
+
+	var clear_cd_btn := Button.new()
+	clear_cd_btn.text = "Zerar Cooldowns (Itens)"
+	clear_cd_btn.focus_mode = Control.FOCUS_NONE
+	clear_cd_btn.pressed.connect(_on_reset_item_cooldowns_pressed)
+	items_row.add_child(clear_cd_btn)
+
+	var restore_items_btn := Button.new()
+	restore_items_btn.text = "Restaurar Itens Iniciais"
+	restore_items_btn.focus_mode = Control.FOCUS_NONE
+	restore_items_btn.pressed.connect(_on_restore_initial_items_pressed)
+	items_row.add_child(restore_items_btn)
+
 	_status_label = Label.new()
 	_status_label.text = ""
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -349,6 +380,24 @@ func refresh_readout() -> void:
 			prereq_cnt,
 			cd,
 			"Sim" if cut_done else "Não",
+		]
+
+	if _items_label != null and _player != null and _player.item_controller != null:
+		var item_snap: Dictionary = _player.item_controller.get_debug_snapshot()
+		var flash_str: String = "ON" if bool(item_snap.get("flashlight_on", false)) else "OFF"
+		var calm_pts: float = float(item_snap.get("calmative_remaining_points", 0.0))
+		var calm_t: float = float(item_snap.get("calmative_time_left", 0.0))
+		var caf_spd: float = float(item_snap.get("caffeine_speed_left", 0.0))
+		var caf_rep: float = float(item_snap.get("caffeine_repeat_elapsed", -1.0))
+		var caf_vis: float = float(item_snap.get("caffeine_vision_penalty_left", 0.0))
+		var rep_str: String = ("%.0fs" % caf_rep) if caf_rep >= 0.0 else "-"
+		_items_label.text = "Lanterna: %s | Calmante: -%.1f pts (%.0fs) | Cafeína Vel+: %.0fs | Janela 5m: %s | Visão-: %.0fs" % [
+			flash_str,
+			calm_pts,
+			calm_t,
+			caf_spd,
+			rep_str,
+			caf_vis,
 		]
 
 
@@ -474,6 +523,22 @@ func _on_reset_psychosis_pressed() -> void:
 		_psicose.reset_fear_and_psychosis()
 		if _status_label != null:
 			_status_label.text = "Medo e estados de psicose reiniciados."
+	refresh_readout()
+
+
+func _on_reset_item_cooldowns_pressed() -> void:
+	if _player != null and _player.item_controller != null:
+		_player.item_controller.reset_all_cooldowns()
+		if _status_label != null:
+			_status_label.text = "Cooldowns dos itens zerados."
+	refresh_readout()
+
+
+func _on_restore_initial_items_pressed() -> void:
+	if _player != null and _player.item_controller != null:
+		_player.item_controller.restore_initial_items()
+		if _status_label != null:
+			_status_label.text = "Itens iniciais da hotbar restaurados."
 	refresh_readout()
 
 

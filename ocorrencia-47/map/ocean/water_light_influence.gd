@@ -158,7 +158,11 @@ func _build_light_entry(light: Light3D, water_level_y: float) -> Dictionary:
 	else:
 		return {}
 
-	var refracted_dir: Vector3 = _compute_refracted_direction(dir, light_type)
+	var refracted_dir: Vector3 = (
+		dir.normalized()
+		if (pos.y <= water_level_y and light_type == LightType.SPOT)
+		else _compute_refracted_direction(dir, light_type)
+	)
 	var spot_angle_rad: float = deg_to_rad(spot_angle_deg)
 	var inner_angle_rad: float = deg_to_rad(inner_angle_deg)
 	var cos_outer: float = cos(spot_angle_rad)

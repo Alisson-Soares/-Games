@@ -9,21 +9,27 @@ enum MaskShapeType {
 	SPHERE = 1,
 	CYLINDER = 2,
 	CAPSULE = 3,
+	CONVEX = 4,
 }
+
+const MAX_CONVEX_PLANES: int = 24
 
 @export var mask_enabled: bool = true:
 	set(value):
 		mask_enabled = value
 		_mark_preview_dirty()
 
-## Fração do comprimento (-X) de uma BoxShape3D que afunila em direção à proa (0.0 = caixa reta).
-@export_range(0.0, 1.0, 0.01) var bow_taper_ratio: float = 0.18:
+## Se true, ajusta automaticamente MaskShape ao AABB do casco ao iniciar. Desative para manter o MaskShape editado manualmente.
+@export var auto_fit_to_hull: bool = false
+
+## Fração do comprimento (-X) de uma BoxShape3D que afunila em direção à proa (0.0 = caixa exata igual ao MaskShape).
+@export_range(0.0, 1.0, 0.01) var bow_taper_ratio: float = 0.0:
 	set(value):
 		bow_taper_ratio = clampf(value, 0.0, 1.0)
 		_mark_preview_dirty()
 
 ## Fração da meia-largura da BoxShape3D mantida na ponta da proa (-X).
-@export_range(0.0, 1.0, 0.01) var bow_tip_width_ratio: float = 0.08:
+@export_range(0.0, 1.0, 0.01) var bow_tip_width_ratio: float = 1.0:
 	set(value):
 		bow_tip_width_ratio = clampf(value, 0.0, 1.0)
 		_mark_preview_dirty()
@@ -31,6 +37,8 @@ enum MaskShapeType {
 var _preview_mesh_instance: MeshInstance3D = null
 var _preview_dirty: bool = true
 var _last_preview_signature: String = ""
+var _cached_convex_shape_id: int = 0
+var _cached_convex_planes: PackedVector4Array = PackedVector4Array()
 
 
 func _ready() -> void:
@@ -61,7 +69,9 @@ func get_active_collision_shape() -> CollisionShape3D:
 	return null
 
 
-func fit_to_hull_aabb(hull_aabb: AABB, deck_y: float) -> void:
+func fit_to_hull_aabb(hull_aabb: AABB, deck_y: float, force: bool = false) -> void:
+	if not force and not auto_fit_to_hull and get_active_collision_shape() != null:
+		return
 	if hull_aabb.size.length_squared() <= 0.0001:
 		return
 	var col_shape: CollisionShape3D = get_node_or_null(NodePath("MaskShape")) as CollisionShape3D
@@ -102,8 +112,6 @@ func fit_to_hull_aabb(hull_aabb: AABB, deck_y: float) -> void:
 	transform = Transform3D.IDENTITY
 	col_shape.transform = Transform3D(Basis.IDENTITY, center)
 	box.size = size
-	bow_taper_ratio = 0.18
-	bow_tip_width_ratio = 0.08
 	_mark_preview_dirty()
 
 
@@ -128,6 +136,7 @@ func get_shader_mask_data() -> Dictionary:
 			"inv_transform": safe_xform.affine_inverse(),
 			"params": Vector4(maxf(half.x, 0.001), maxf(half.y, 0.001), maxf(half.z, 0.001), 0.0),
 			"taper": Vector2(bow_taper_ratio, bow_tip_width_ratio),
+			"planes": PackedVector4Array(),
 		}
 
 	if shape is SphereShape3D:
@@ -139,6 +148,7 @@ func get_shader_mask_data() -> Dictionary:
 			"inv_transform": safe_xform.affine_inverse(),
 			"params": Vector4(r, r, r, 0.0),
 			"taper": Vector2.ZERO,
+			"planes": PackedVector4Array(),
 		}
 
 	if shape is CylinderShape3D:
@@ -149,6 +159,7 @@ func get_shader_mask_data() -> Dictionary:
 			"inv_transform": safe_xform.affine_inverse(),
 			"params": Vector4(maxf(cyl.radius, 0.001), maxf(cyl.height * 0.5, 0.001), 0.0, 0.0),
 			"taper": Vector2.ZERO,
+			"planes": PackedVector4Array(),
 		}
 
 	if shape is CapsuleShape3D:
@@ -161,9 +172,22 @@ func get_shader_mask_data() -> Dictionary:
 			"inv_transform": safe_xform.affine_inverse(),
 			"params": Vector4(r_cap, seg_half_h, 0.0, 0.0),
 			"taper": Vector2.ZERO,
+			"planes": PackedVector4Array(),
 		}
 
-	# Fallback genérico (ex.: ConvexPolygonShape3D / ConcavePolygonShape3D) via AABB da malha de debug.
+	if shape is ConvexPolygonShape3D:
+		var planes: PackedVector4Array = _get_convex_planes_cached(shape as ConvexPolygonShape3D)
+		if not planes.is_empty():
+			return {
+				"enabled": true,
+				"shape_type": MaskShapeType.CONVEX,
+				"inv_transform": safe_xform.affine_inverse(),
+				"params": Vector4.ZERO,
+				"taper": Vector2.ZERO,
+				"planes": planes,
+			}
+
+	# Fallback genérico via AABB da malha de debug.
 	var debug_mesh: ArrayMesh = shape.get_debug_mesh()
 	if debug_mesh != null:
 		var aabb: AABB = debug_mesh.get_aabb()
@@ -181,6 +205,7 @@ func get_shader_mask_data() -> Dictionary:
 					0.0
 				),
 				"taper": Vector2.ZERO,
+				"planes": PackedVector4Array(),
 			}
 
 	return _make_disabled_data()
@@ -200,7 +225,59 @@ func _make_disabled_data() -> Dictionary:
 		"inv_transform": Transform3D.IDENTITY,
 		"params": Vector4.ZERO,
 		"taper": Vector2.ZERO,
+		"planes": PackedVector4Array(),
 	}
+
+
+func _get_convex_planes_cached(convex: ConvexPolygonShape3D) -> PackedVector4Array:
+	var shape_id: int = convex.get_instance_id()
+	if shape_id == _cached_convex_shape_id and not _cached_convex_planes.is_empty():
+		return _cached_convex_planes
+
+	var planes := PackedVector4Array()
+	var debug_mesh: ArrayMesh = convex.get_debug_mesh()
+	if debug_mesh == null or debug_mesh.get_surface_count() == 0:
+		return planes
+
+	var arrays: Array = debug_mesh.surface_get_arrays(0)
+	if arrays.is_empty():
+		return planes
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	if verts.size() < 3:
+		return planes
+
+	var center := Vector3.ZERO
+	for v: Vector3 in verts:
+		center += v
+	center /= float(verts.size())
+
+	var tri_count: int = verts.size() / 3
+	for t: int in range(tri_count):
+		var a: Vector3 = verts[t * 3]
+		var b: Vector3 = verts[t * 3 + 1]
+		var c: Vector3 = verts[t * 3 + 2]
+		var n: Vector3 = (b - a).cross(c - a)
+		var len_sq: float = n.length_squared()
+		if len_sq < 0.0000001:
+			continue
+		n /= sqrt(len_sq)
+		if n.dot(a - center) < 0.0:
+			n = -n
+		var d: float = -n.dot(a)
+
+		var duplicate: bool = false
+		for existing: Vector4 in planes:
+			if existing.x * n.x + existing.y * n.y + existing.z * n.z > 0.9985 and absf(existing.w - d) < 0.002:
+				duplicate = true
+				break
+		if not duplicate:
+			planes.append(Vector4(n.x, n.y, n.z, d))
+			if planes.size() >= MAX_CONVEX_PLANES:
+				break
+
+	_cached_convex_shape_id = shape_id
+	_cached_convex_planes = planes
+	return planes
 
 
 func _safe_global_transform(node: Node3D) -> Transform3D:

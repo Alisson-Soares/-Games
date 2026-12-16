@@ -14,6 +14,7 @@ extends Node
 const MAX_CALM_ZONES: int = 16
 const MAX_BOW_TRAIL_POINTS: int = 36
 const MAX_WATER_LIGHTS: int = 8
+const MAX_MASK_PLANES: int = 24
 
 @export_group("Wave Calm Zones")
 @export_range(0.05, 1.0, 0.01) var coast_min_wave_scale: float = 0.28
@@ -21,6 +22,15 @@ const MAX_WATER_LIGHTS: int = 8
 @export var boat_calm_inner_radius: float = 4.5
 @export var boat_calm_outer_radius: float = 16.0
 @export_range(0.1, 1.0, 0.01) var boat_min_wave_scale: float = 0.58
+
+@export_group("Wave Occurrence Variation")
+@export var wave_variation_enabled: bool = true
+@export_range(0.002, 0.08, 0.001) var wave_variation_scale: float = 0.018
+@export var wave_variation_drift: Vector2 = Vector2(0.011, 0.007)
+@export_range(0.1, 1.0, 0.01) var wave_variation_min: float = 0.42
+@export_range(1.0, 1.8, 0.01) var wave_variation_max: float = 1.42
+@export_range(0.5, 1.2, 0.01) var boat_max_variation_scale: float = 1.0
+@export var wave_variation_seed: int = 47
 
 @export_group("Bow Wave Wake")
 @export var bow_wake_spread_speed: float = 2.05
@@ -38,7 +48,9 @@ var _water_mask_enabled: bool = false
 var _water_mask_shape_type: int = 0
 var _water_mask_inv_transform: Transform3D = Transform3D.IDENTITY
 var _water_mask_params: Vector4 = Vector4(2.821, 0.6815, 0.812, 0.0)
-var _water_mask_taper: Vector2 = Vector2(0.18, 0.08)
+var _water_mask_taper: Vector2 = Vector2(0.0, 1.0)
+var _water_mask_planes: PackedVector4Array = PackedVector4Array()
+var _water_mask_plane_count: int = 0
 
 var _calm_zones: Array[Vector4] = []
 var _boat_calm_center: Vector2 = Vector2.ZERO
@@ -46,11 +58,13 @@ var _bow_trail: Array[Dictionary] = []
 var _bow_trail_active: bool = false
 var _last_synced_bow_trail_count: int = -1
 var _water_lights_initialized: bool = false
+var _wave_variation_seed_offset: Vector4 = Vector4(13.7, -27.4, -41.2, 19.8)
 
 
 func _ready() -> void:
 	process_physics_priority = -20
 	_shader_material = _get_ocean_material()
+	set_wave_variation_seed(wave_variation_seed)
 	sync_shader_parameters()
 
 
@@ -96,6 +110,7 @@ func sync_shader_parameters() -> void:
 	_shader_material.set_shader_parameter(&"wave_4", wave_4)
 	_sync_boat_mask_uniforms()
 	_sync_calm_zone_uniforms()
+	_sync_wave_variation_uniforms()
 	_sync_bow_trail_uniforms()
 	if not _water_lights_initialized:
 		_sync_empty_water_lights()
@@ -110,7 +125,8 @@ func update_boat_water_mask(
 	water_mask_shape_type: int,
 	water_mask_inv_transform: Transform3D,
 	water_mask_params: Vector4,
-	water_mask_taper: Vector2
+	water_mask_taper: Vector2,
+	water_mask_planes: PackedVector4Array = PackedVector4Array()
 ) -> void:
 	_boat_mask_enabled = enabled
 	_boat_inv_transform = boat_global_transform.affine_inverse()
@@ -121,6 +137,10 @@ func update_boat_water_mask(
 	_water_mask_inv_transform = water_mask_inv_transform
 	_water_mask_params = water_mask_params
 	_water_mask_taper = water_mask_taper
+	_water_mask_plane_count = mini(water_mask_planes.size(), MAX_MASK_PLANES)
+	_water_mask_planes.resize(MAX_MASK_PLANES)
+	for i: int in range(_water_mask_plane_count):
+		_water_mask_planes[i] = water_mask_planes[i]
 	_boat_calm_center = Vector2(boat_global_transform.origin.x, boat_global_transform.origin.z)
 	_sync_boat_mask_uniforms()
 
@@ -225,21 +245,85 @@ func get_calm_zone_count() -> int:
 	return _calm_zones.size()
 
 
-func get_wave_calm_factor(xz: Vector2) -> float:
+func set_wave_variation_seed(seed_value: int) -> void:
+	wave_variation_seed = seed_value
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(seed_value) ^ 0x5A17E47
+	_wave_variation_seed_offset = Vector4(
+		rng.randf_range(-180.0, 180.0),
+		rng.randf_range(-180.0, 180.0),
+		rng.randf_range(-180.0, 180.0),
+		rng.randf_range(-180.0, 180.0)
+	)
+	_sync_wave_variation_uniforms()
+
+
+func _get_coast_calm_factor(xz: Vector2) -> float:
 	var factor: float = 1.0
 	for zone: Vector4 in _calm_zones:
 		var d: float = xz.distance_to(Vector2(zone.x, zone.y))
 		var t: float = smoothstep(zone.z, maxf(zone.w, zone.z + 0.01), d)
 		factor = minf(factor, lerpf(coast_min_wave_scale, 1.0, t))
-	if _boat_mask_enabled and boat_calm_enabled:
-		var db: float = xz.distance_to(_boat_calm_center)
-		var tb: float = smoothstep(
-			boat_calm_inner_radius,
-			maxf(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
-			db
-		)
-		factor = minf(factor, lerpf(boat_min_wave_scale, 1.0, tb))
 	return factor
+
+
+func _get_boat_calm_proximity(xz: Vector2) -> float:
+	if not _boat_mask_enabled or not boat_calm_enabled:
+		return 0.0
+	var db: float = xz.distance_to(_boat_calm_center)
+	var tb: float = smoothstep(
+		boat_calm_inner_radius,
+		maxf(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
+		db
+	)
+	return 1.0 - tb
+
+
+func get_wave_calm_factor(xz: Vector2) -> float:
+	var factor: float = _get_coast_calm_factor(xz)
+	if _boat_mask_enabled and boat_calm_enabled:
+		var boat_prox: float = _get_boat_calm_proximity(xz)
+		factor = minf(factor, lerpf(1.0, boat_min_wave_scale, boat_prox))
+	return factor
+
+
+func get_wave_variation_factors(xz: Vector2, at_time: float = -1.0) -> Vector2:
+	if not wave_variation_enabled:
+		return Vector2.ONE
+	var t: float = wave_time if at_time < 0.0 else at_time
+	var s: float = maxf(wave_variation_scale, 0.0005)
+	var p1 := Vector2(
+		xz.x * s + wave_variation_drift.x * t + _wave_variation_seed_offset.x,
+		xz.y * s + wave_variation_drift.y * t + _wave_variation_seed_offset.y
+	)
+	var p2 := Vector2(
+		xz.x * (s * 2.15) - wave_variation_drift.x * (t * 1.45) + _wave_variation_seed_offset.z,
+		xz.y * (s * 2.15) - wave_variation_drift.y * (t * 1.45) + _wave_variation_seed_offset.w
+	)
+	var n1: float = _wave_value_noise(p1)
+	var n2: float = _wave_value_noise(p2)
+	var swell_mod: float = lerpf(
+		wave_variation_min,
+		wave_variation_max,
+		smoothstep(0.18, 0.84, n1 * 0.68 + n2 * 0.32)
+	)
+	var chop_mod: float = lerpf(
+		wave_variation_min * 0.72,
+		wave_variation_max * 1.12,
+		smoothstep(0.20, 0.82, n1 * 0.55 + n2 * 0.45)
+	)
+
+	var boat_prox: float = _get_boat_calm_proximity(xz)
+	if boat_prox > 0.001:
+		swell_mod = lerpf(swell_mod, minf(swell_mod, boat_max_variation_scale), boat_prox)
+		chop_mod = lerpf(chop_mod, minf(chop_mod, boat_max_variation_scale), boat_prox)
+
+	var coast_factor: float = _get_coast_calm_factor(xz)
+	var coast_t: float = smoothstep(coast_min_wave_scale, 1.0, coast_factor)
+	swell_mod = lerpf(minf(swell_mod, 1.0), swell_mod, coast_t)
+	chop_mod = lerpf(minf(chop_mod, 1.0), chop_mod, coast_t)
+
+	return Vector2(swell_mod, chop_mod)
 
 
 func is_point_inside_cabin(world_position: Vector3) -> bool:
@@ -287,6 +371,14 @@ func is_point_inside_hull_cavity(world_position: Vector3) -> bool:
 			var cy: float = clampf(mask_local.y, -seg_half_h, seg_half_h)
 			var d: Vector3 = mask_local - Vector3(0.0, cy, 0.0)
 			return d.length_squared() <= r_cap * r_cap
+		4:
+			if _water_mask_plane_count <= 0:
+				return false
+			for i: int in range(_water_mask_plane_count):
+				var pl: Vector4 = _water_mask_planes[i]
+				if pl.x * mask_local.x + pl.y * mask_local.y + pl.z * mask_local.z + pl.w > 0.0:
+					return false
+			return true
 		_:
 			return false
 
@@ -297,11 +389,11 @@ func is_point_blocked_by_boat(world_position: Vector3) -> bool:
 
 func get_wave_displacement_at_rest(rest_xz: Vector2, at_time: float = -1.0) -> Vector3:
 	var t: float = wave_time if at_time < 0.0 else at_time
-	var disp: Vector3 = _gerstner_offset(wave_1, rest_xz, t)
-	disp += _gerstner_offset(wave_2, rest_xz, t)
-	disp += _gerstner_offset(wave_3, rest_xz, t)
-	disp += _gerstner_offset(wave_4, rest_xz, t)
-	return disp * get_wave_calm_factor(rest_xz)
+	var calm_factor: float = get_wave_calm_factor(rest_xz)
+	var var_factors: Vector2 = get_wave_variation_factors(rest_xz, t)
+	var swell_disp: Vector3 = _gerstner_offset(wave_1, rest_xz, t) + _gerstner_offset(wave_2, rest_xz, t)
+	var chop_disp: Vector3 = _gerstner_offset(wave_3, rest_xz, t) + _gerstner_offset(wave_4, rest_xz, t)
+	return (swell_disp * var_factors.x + chop_disp * var_factors.y) * calm_factor
 
 
 func get_wave_displacement(world_position: Vector3, at_time: float = -1.0) -> Vector3:
@@ -343,6 +435,10 @@ func _sync_boat_mask_uniforms() -> void:
 	_shader_material.set_shader_parameter(&"water_mask_inv_transform", _water_mask_inv_transform)
 	_shader_material.set_shader_parameter(&"water_mask_params", _water_mask_params)
 	_shader_material.set_shader_parameter(&"water_mask_taper", _water_mask_taper)
+	if _water_mask_planes.size() != MAX_MASK_PLANES:
+		_water_mask_planes.resize(MAX_MASK_PLANES)
+	_shader_material.set_shader_parameter(&"water_mask_plane_count", _water_mask_plane_count)
+	_shader_material.set_shader_parameter(&"water_mask_planes", _water_mask_planes)
 	_shader_material.set_shader_parameter(&"boat_calm_enabled", _boat_mask_enabled and boat_calm_enabled)
 	_shader_material.set_shader_parameter(&"boat_calm_center", _boat_calm_center)
 	_shader_material.set_shader_parameter(&"boat_calm_inner_radius", boat_calm_inner_radius)
@@ -417,6 +513,53 @@ func _sync_calm_zone_uniforms() -> void:
 	_shader_material.set_shader_parameter(&"calm_zone_count", _calm_zones.size())
 	_shader_material.set_shader_parameter(&"calm_zones", packed)
 	_shader_material.set_shader_parameter(&"coast_min_wave_scale", coast_min_wave_scale)
+
+
+func _sync_wave_variation_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	_shader_material.set_shader_parameter(&"wave_variation_enabled", wave_variation_enabled)
+	_shader_material.set_shader_parameter(&"wave_variation_scale", wave_variation_scale)
+	_shader_material.set_shader_parameter(&"wave_variation_drift", wave_variation_drift)
+	_shader_material.set_shader_parameter(&"wave_variation_min", wave_variation_min)
+	_shader_material.set_shader_parameter(&"wave_variation_max", wave_variation_max)
+	_shader_material.set_shader_parameter(&"boat_max_variation_scale", boat_max_variation_scale)
+	_shader_material.set_shader_parameter(&"wave_variation_seed_offset", _wave_variation_seed_offset)
+
+
+func _fractf(x: float) -> float:
+	return x - floorf(x)
+
+
+func _wave_hash21(p: Vector2) -> float:
+	var p3_x: float = _fractf(p.x * 0.1031)
+	var p3_y: float = _fractf(p.y * 0.1031)
+	var p3_z: float = _fractf(p.x * 0.1031)
+	var d: float = (
+		p3_x * (p3_y + 33.33)
+		+ p3_y * (p3_z + 33.33)
+		+ p3_z * (p3_x + 33.33)
+	)
+	p3_x += d
+	p3_y += d
+	p3_z += d
+	return _fractf((p3_x + p3_y) * p3_z)
+
+
+func _wave_value_noise(p: Vector2) -> float:
+	var ix: float = floorf(p.x)
+	var iy: float = floorf(p.y)
+	var fx: float = p.x - ix
+	var fy: float = p.y - iy
+	var ux: float = fx * fx * (3.0 - 2.0 * fx)
+	var uy: float = fy * fy * (3.0 - 2.0 * fy)
+	var a: float = _wave_hash21(Vector2(ix, iy))
+	var b: float = _wave_hash21(Vector2(ix + 1.0, iy))
+	var c: float = _wave_hash21(Vector2(ix, iy + 1.0))
+	var d: float = _wave_hash21(Vector2(ix + 1.0, iy + 1.0))
+	return lerpf(lerpf(a, b, ux), lerpf(c, d, ux), uy)
 
 
 func sync_water_lights(

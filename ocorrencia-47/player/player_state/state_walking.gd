@@ -61,7 +61,8 @@ func physics_process(delta: float) -> void:
 
 	var sprinting: bool = player.is_action_held(&"sprint") and wish_dir != Vector3.ZERO
 	state_machine.set_sprinting(sprinting)
-	var current_speed: float = sprint_speed if sprinting else walk_speed
+	var base_speed: float = sprint_speed if sprinting else walk_speed
+	var current_speed: float = base_speed * player.get_move_speed_multiplier()
 
 	player.velocity.x = wish_dir.x * current_speed
 	player.velocity.z = wish_dir.z * current_speed

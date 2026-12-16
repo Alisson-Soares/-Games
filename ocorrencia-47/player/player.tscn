@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://player/player_state/state_piloting.gd" id="7_pilot"]
 [ext_resource type="Script" path="res://player/player_state/state_swim_free.gd" id="8_sfree"]
 [ext_resource type="Script" path="res://player/player_state/state_swim_linked.gd" id="9_slinked"]
+[ext_resource type="Script" path="res://player/player_item_controller.gd" id="10_items"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.16
@@ -54,6 +55,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
 
 [node name="OxygenSystem" type="Node" parent="."]
 script = ExtResource("4_oxygen")
+
+[node name="ItemController" type="Node" parent="."]
+script = ExtResource("10_items")
 
 [node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
 script = ExtResource("5_fsm")

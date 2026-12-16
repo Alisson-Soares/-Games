@@ -11,6 +11,7 @@ extends CharacterBody3D
 @onready var state_machine: PlayerStateMachine = $StateMachine as PlayerStateMachine
 @onready var interaction_detector: Area3D = $InteractionDetector as Area3D
 @onready var tether_attach_point: Marker3D = $TetherAttachPoint as Marker3D
+@onready var item_controller: PlayerItemController = get_node_or_null(NodePath("ItemController")) as PlayerItemController
 
 var is_dead: bool = false
 var input_blocked: bool = false
@@ -59,6 +60,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_rig.handle_input(event)
 	if is_dead:
 		return
+	if item_controller != null:
+		item_controller.handle_input(event)
 	if state_machine != null:
 		state_machine.handle_input(event)
 
@@ -99,6 +102,17 @@ func set_ocean(target_ocean: Ocean) -> void:
 	ocean = target_ocean
 
 
+func bind_world_systems(target_weather: WeatherSystem, target_psicose: PsicoseManager) -> void:
+	if item_controller != null:
+		item_controller.bind_world_systems(target_weather, target_psicose)
+
+
+func get_move_speed_multiplier() -> float:
+	if item_controller != null:
+		return item_controller.get_move_speed_multiplier()
+	return 1.0
+
+
 func get_water_height() -> float:
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
@@ -117,11 +131,15 @@ func is_head_underwater() -> bool:
 func on_drowned() -> void:
 	is_dead = true
 	velocity = Vector3.ZERO
+	if item_controller != null:
+		item_controller.on_player_drowned()
 
 
 func respawn_on_boat() -> void:
 	is_dead = false
 	velocity = Vector3.ZERO
+	if item_controller != null:
+		item_controller.on_player_respawned()
 	if state_machine != null:
 		state_machine.is_linked = false
 		state_machine.has_tether_attached = false

@@ -11,6 +11,8 @@ var _underwater_blend: float = 0.0
 var _submersion_depth: float = 0.0
 var _psychosis_visibility_drop: float = 0.0
 var _psychosis_visibility_target: float = 0.0
+var _caffeine_vision_penalty: float = 0.0
+var _caffeine_vision_penalty_target: float = 0.0
 var _masked_external_lights: Dictionary = {}
 var _external_light_scan_timer: float = 0.0
 var _external_lights_blocked: bool = false
@@ -50,6 +52,14 @@ func get_psychosis_visibility_drop() -> float:
 	return _psychosis_visibility_drop
 
 
+func set_caffeine_vision_penalty(intensity: float) -> void:
+	_caffeine_vision_penalty_target = clampf(intensity, 0.0, 1.0)
+
+
+func get_caffeine_vision_penalty() -> float:
+	return _caffeine_vision_penalty
+
+
 func _process(delta: float) -> void:
 	if _weather == null:
 		_weather = get_parent() as WeatherSystem
@@ -87,6 +97,7 @@ func _process(delta: float) -> void:
 	var alpha: float = 1.0 - exp(-transition_speed * delta)
 	_underwater_blend = lerpf(_underwater_blend, target_blend, alpha)
 	_psychosis_visibility_drop = lerpf(_psychosis_visibility_drop, _psychosis_visibility_target, alpha)
+	_caffeine_vision_penalty = lerpf(_caffeine_vision_penalty, _caffeine_vision_penalty_target, alpha)
 	_weather.update_rain_particles(cam_pos, _underwater_blend)
 
 	var should_block_external: bool = _submersion_depth > 0.06 and _underwater_blend > 0.35
@@ -134,8 +145,8 @@ func _process(delta: float) -> void:
 		target_sun_energy = 0.0
 
 	var blended_fog_col: Color = surf_fog_col.lerp(target_fog_col, _underwater_blend)
-	var fog_mult: float = lerpf(1.0, 1.55, _psychosis_visibility_drop)
-	var amb_mult: float = lerpf(1.0, 0.78, _psychosis_visibility_drop)
+	var fog_mult: float = lerpf(1.0, 1.55, _psychosis_visibility_drop) * lerpf(1.0, 2.5, _caffeine_vision_penalty)
+	var amb_mult: float = lerpf(1.0, 0.78, _psychosis_visibility_drop) * lerpf(1.0, 0.80, _caffeine_vision_penalty)
 	env.background_color = blended_fog_col
 	env.fog_light_color = blended_fog_col
 	env.fog_density = lerpf(surf_fog_density, target_fog_density, _underwater_blend) * fog_mult
@@ -156,12 +167,12 @@ func _apply_surface_state(
 	surface: Dictionary
 ) -> void:
 	var fog_col: Color = surface["fog_color"] as Color
-	var fog_mult: float = lerpf(1.0, 1.55, _psychosis_visibility_drop)
-	var amb_mult: float = lerpf(1.0, 0.78, _psychosis_visibility_drop)
+	var fog_mult: float = lerpf(1.0, 1.55, _psychosis_visibility_drop) * lerpf(1.0, 3.6, _caffeine_vision_penalty)
+	var amb_mult: float = lerpf(1.0, 0.78, _psychosis_visibility_drop) * lerpf(1.0, 0.80, _caffeine_vision_penalty)
 	env.background_color = fog_col
 	env.fog_light_color = fog_col
 	env.fog_density = float(surface["fog_density"]) * fog_mult
-	env.fog_sky_affect = float(surface["fog_sky_affect"])
+	env.fog_sky_affect = lerpf(float(surface["fog_sky_affect"]), 0.95, _caffeine_vision_penalty)
 	env.ambient_light_color = surface["ambient_color"] as Color
 	env.ambient_light_energy = float(surface["ambient_energy"]) * amb_mult
 	if sun != null:

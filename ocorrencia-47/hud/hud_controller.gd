@@ -5,6 +5,7 @@ extends CanvasLayer
 const OXYGEN_COLOR_NORMAL: Color = Color(0.42, 0.80, 0.96, 1.0)
 const OXYGEN_COLOR_AGONY: Color = Color(0.92, 0.28, 0.22, 1.0)
 const DEFAULT_AGONY_THRESHOLD: float = 0.10
+const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
 
 @onready var overlay_root: Control = $OverlayRoot as Control
 @onready var agony_vignette: ColorRect = $OverlayRoot/AgonyVignette as ColorRect
@@ -20,11 +21,16 @@ var _boat: Boat = null
 var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
+var _hotbar_ui: HotbarUI = null
+var _item_controller: PlayerItemController = null
+var _agony_intensity: float = 0.0
+var _vision_penalty_intensity: float = 0.0
 
 
 func _ready() -> void:
 	_setup_oxygen_bar_style()
 	_setup_pilot_crosshair()
+	_setup_hotbar_ui()
 	if overlay_root != null:
 		_enforce_mouse_filter_ignore(overlay_root)
 	if game_over_overlay != null:
@@ -51,6 +57,27 @@ func _setup_pilot_crosshair() -> void:
 	overlay_root.add_child(_pilot_crosshair)
 
 
+func _setup_hotbar_ui() -> void:
+	if overlay_root == null:
+		return
+	_hotbar_ui = HOTBAR_UI_SCRIPT.new() as HotbarUI
+	_hotbar_ui.name = "HotbarUI"
+	_hotbar_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_ui.anchor_left = 0.5
+	_hotbar_ui.anchor_top = 1.0
+	_hotbar_ui.anchor_right = 0.5
+	_hotbar_ui.anchor_bottom = 1.0
+	_hotbar_ui.offset_left = -280.0
+	_hotbar_ui.offset_top = -172.0
+	_hotbar_ui.offset_right = 280.0
+	_hotbar_ui.offset_bottom = -8.0
+	_hotbar_ui.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hotbar_ui.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	overlay_root.add_child(_hotbar_ui)
+	if game_over_overlay != null:
+		overlay_root.move_child(_hotbar_ui, game_over_overlay.get_index())
+
+
 func _setup_oxygen_bar_style() -> void:
 	if oxygen_bar == null:
 		return
@@ -72,9 +99,11 @@ func _enforce_mouse_filter_ignore(root: Control) -> void:
 
 func bind_systems(target_player: Player, target_boat: Boat) -> void:
 	_disconnect_oxygen_signals()
+	_disconnect_item_signals()
 	_player = target_player
 	_boat = target_boat
 	_oxygen_system = _player.oxygen_system if _player != null else null
+	_item_controller = _player.item_controller if _player != null else null
 
 	if _oxygen_system != null:
 		if not _oxygen_system.oxygen_changed.is_connected(_on_oxygen_changed):
@@ -86,7 +115,20 @@ func bind_systems(target_player: Player, target_boat: Boat) -> void:
 		if not _oxygen_system.respawn_completed.is_connected(_on_respawn_completed):
 			_oxygen_system.respawn_completed.connect(_on_respawn_completed)
 
+	if _item_controller != null:
+		if not _item_controller.vision_penalty_changed.is_connected(_on_vision_penalty_changed):
+			_item_controller.vision_penalty_changed.connect(_on_vision_penalty_changed)
+	if _hotbar_ui != null:
+		_hotbar_ui.bind_item_controller(_item_controller)
+
 	_sync_oxygen_ui()
+
+
+func _disconnect_item_signals() -> void:
+	if _item_controller == null:
+		return
+	if _item_controller.vision_penalty_changed.is_connected(_on_vision_penalty_changed):
+		_item_controller.vision_penalty_changed.disconnect(_on_vision_penalty_changed)
 
 
 func _disconnect_oxygen_signals() -> void:
@@ -201,11 +243,22 @@ func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:
 
 
 func _on_agony_changed(intensity: float) -> void:
+	_agony_intensity = clampf(intensity, 0.0, 1.0)
+	_apply_vignette_intensity()
+
+
+func _on_vision_penalty_changed(intensity: float) -> void:
+	_vision_penalty_intensity = clampf(intensity, 0.0, 1.0)
+	_apply_vignette_intensity()
+
+
+func _apply_vignette_intensity() -> void:
 	if agony_vignette == null:
 		return
+	var combined: float = maxf(_agony_intensity, _vision_penalty_intensity * 0.58)
 	var mat: ShaderMaterial = agony_vignette.material as ShaderMaterial
 	if mat != null:
-		mat.set_shader_parameter(&"intensity", clampf(intensity, 0.0, 1.0))
+		mat.set_shader_parameter(&"intensity", clampf(combined, 0.0, 1.0))
 
 
 func _on_drowned() -> void:

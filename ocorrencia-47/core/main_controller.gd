@@ -28,6 +28,7 @@ func _ready() -> void:
 			player.global_position = boat.get_deck_spawn_global_position()
 		if ocean_node != null:
 			player.set_ocean(ocean_node)
+		player.bind_world_systems(weather, psicose)
 
 	if weather != null and ocean_node != null:
 		weather.set_ocean(ocean_node)

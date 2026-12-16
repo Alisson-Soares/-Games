@@ -21,10 +21,13 @@ uniform vec3 cabin_box_center = vec3(-1.155, 0.937, 0.033);
 uniform vec3 cabin_box_half_extents = vec3(1.186, 0.669, 0.780);
 
 uniform bool water_mask_enabled = false;
-uniform int water_mask_shape_type = 0; // 0=Box, 1=Sphere, 2=Cylinder, 3=Capsule
+uniform int water_mask_shape_type = 0; // 0=Box, 1=Sphere, 2=Cylinder, 3=Capsule, 4=Convex
 uniform mat4 water_mask_inv_transform = mat4(1.0);
 uniform vec4 water_mask_params = vec4(2.821, 0.6815, 0.812, 0.0);
-uniform vec2 water_mask_taper = vec2(0.18, 0.08);
+uniform vec2 water_mask_taper = vec2(0.0, 1.0);
+const int MAX_MASK_PLANES = 24;
+uniform int water_mask_plane_count = 0;
+uniform vec4 water_mask_planes[24];
 
 const int MAX_BOW_TRAIL_POINTS = 36;
 uniform int bow_trail_count = 0;
@@ -43,6 +46,14 @@ uniform vec2 boat_calm_center = vec2(0.0);
 uniform float boat_calm_inner_radius = 4.5;
 uniform float boat_calm_outer_radius = 16.0;
 uniform float boat_min_wave_scale : hint_range(0.1, 1.0) = 0.58;
+
+uniform bool wave_variation_enabled = true;
+uniform float wave_variation_scale = 0.018;
+uniform vec2 wave_variation_drift = vec2(0.011, 0.007);
+uniform float wave_variation_min = 0.42;
+uniform float wave_variation_max = 1.42;
+uniform float boat_max_variation_scale = 1.0;
+uniform vec4 wave_variation_seed_offset = vec4(13.7, -27.4, -41.2, 19.8);
 
 const int MAX_WATER_LIGHTS = 8;
 uniform int water_light_count = 0;
@@ -79,7 +90,7 @@ vec3 gerstner_offset(vec4 wave, vec2 xz, float t) {
 	return vec3(d.x * a * cos(f), a * sin(f), d.y * a * cos(f));
 }
 
-float get_wave_calm_factor(vec2 xz) {
+float get_coast_calm_factor(vec2 xz) {
 	float factor = 1.0;
 	int count = min(calm_zone_count, MAX_CALM_ZONES);
 	for (int i = 0; i < count; i++) {
@@ -88,16 +99,70 @@ float get_wave_calm_factor(vec2 xz) {
 		float t = smoothstep(zone.z, max(zone.w, zone.z + 0.01), d);
 		factor = min(factor, mix(coast_min_wave_scale, 1.0, t));
 	}
+	return factor;
+}
+
+float get_boat_calm_proximity(vec2 xz) {
+	if (!boat_calm_enabled) {
+		return 0.0;
+	}
+	float db = length(xz - boat_calm_center);
+	float tb = smoothstep(
+		boat_calm_inner_radius,
+		max(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
+		db
+	);
+	return 1.0 - tb;
+}
+
+float get_wave_calm_factor(vec2 xz) {
+	float factor = get_coast_calm_factor(xz);
 	if (boat_calm_enabled) {
-		float db = length(xz - boat_calm_center);
-		float tb = smoothstep(
-			boat_calm_inner_radius,
-			max(boat_calm_outer_radius, boat_calm_inner_radius + 0.01),
-			db
-		);
-		factor = min(factor, mix(boat_min_wave_scale, 1.0, tb));
+		float boat_prox = get_boat_calm_proximity(xz);
+		factor = min(factor, mix(1.0, boat_min_wave_scale, boat_prox));
 	}
 	return factor;
+}
+
+float wave_hash21(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float wave_value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = wave_hash21(i);
+	float b = wave_hash21(i + vec2(1.0, 0.0));
+	float c = wave_hash21(i + vec2(0.0, 1.0));
+	float d = wave_hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec2 get_wave_variation_factors(vec2 xz, float t) {
+	if (!wave_variation_enabled) {
+		return vec2(1.0);
+	}
+	float s = max(wave_variation_scale, 0.0005);
+	float n1 = wave_value_noise(xz * s + wave_variation_drift * t + wave_variation_seed_offset.xy);
+	float n2 = wave_value_noise(xz * (s * 2.15) - wave_variation_drift * (t * 1.45) + wave_variation_seed_offset.zw);
+	float swell_mod = mix(wave_variation_min, wave_variation_max, smoothstep(0.18, 0.84, n1 * 0.68 + n2 * 0.32));
+	float chop_mod = mix(wave_variation_min * 0.72, wave_variation_max * 1.12, smoothstep(0.20, 0.82, n1 * 0.55 + n2 * 0.45));
+
+	float boat_prox = get_boat_calm_proximity(xz);
+	if (boat_prox > 0.001) {
+		swell_mod = mix(swell_mod, min(swell_mod, boat_max_variation_scale), boat_prox);
+		chop_mod = mix(chop_mod, min(chop_mod, boat_max_variation_scale), boat_prox);
+	}
+
+	float coast_factor = get_coast_calm_factor(xz);
+	float coast_t = smoothstep(coast_min_wave_scale, 1.0, coast_factor);
+	swell_mod = mix(min(swell_mod, 1.0), swell_mod, coast_t);
+	chop_mod = mix(min(chop_mod, 1.0), chop_mod, coast_t);
+
+	return vec2(swell_mod, chop_mod);
 }
 
 bool is_inside_water_mask_shape(vec3 world_pos) {
@@ -139,6 +204,20 @@ bool is_inside_water_mask_shape(vec3 world_pos) {
 		float cy = clamp(mask_local.y, -seg_half_h, seg_half_h);
 		vec3 d = mask_local - vec3(0.0, cy, 0.0);
 		return dot(d, d) <= r * r;
+	}
+
+	if (water_mask_shape_type == 4) {
+		int p_count = min(water_mask_plane_count, MAX_MASK_PLANES);
+		if (p_count <= 0) {
+			return false;
+		}
+		for (int i = 0; i < p_count; i++) {
+			vec4 pl = water_mask_planes[i];
+			if (dot(pl.xyz, mask_local) + pl.w > 0.0) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	return false;
@@ -283,11 +362,11 @@ float evaluate_bow_wake_foam(vec2 xz) {
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 disp = gerstner_offset(wave_1, world_pos.xz, wave_time);
-	disp += gerstner_offset(wave_2, world_pos.xz, wave_time);
-	disp += gerstner_offset(wave_3, world_pos.xz, wave_time);
-	disp += gerstner_offset(wave_4, world_pos.xz, wave_time);
-	disp *= get_wave_calm_factor(world_pos.xz);
+	float calm_factor = get_wave_calm_factor(world_pos.xz);
+	vec2 var_factors = get_wave_variation_factors(world_pos.xz, wave_time);
+	vec3 swell_disp = gerstner_offset(wave_1, world_pos.xz, wave_time) + gerstner_offset(wave_2, world_pos.xz, wave_time);
+	vec3 chop_disp = gerstner_offset(wave_3, world_pos.xz, wave_time) + gerstner_offset(wave_4, world_pos.xz, wave_time);
+	vec3 disp = (swell_disp * var_factors.x + chop_disp * var_factors.y) * calm_factor;
 	vec3 base_world_pos = (MODEL_MATRIX * vec4(VERTEX + disp, 1.0)).xyz;
 	float wake_y = evaluate_bow_wake_height(base_world_pos.xz);
 	VERTEX += disp + vec3(0.0, wake_y, 0.0);

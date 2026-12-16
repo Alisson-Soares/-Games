@@ -53,7 +53,7 @@ func physics_process(delta: float) -> void:
 	else:
 		wish_dir = Vector3.ZERO
 
-	var desired_velocity: Vector3 = wish_dir * swim_speed
+	var desired_velocity: Vector3 = wish_dir * (swim_speed * player.get_move_speed_multiplier())
 	if player.ocean != null:
 		player.velocity = player.ocean.compute_player_swim_velocity(
 			player.global_position,
