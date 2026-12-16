@@ -6,7 +6,10 @@ const SETTINGS_SCRIPT := preload("res://core/game_settings.gd")
 
 var _settings: GameSettings = null
 var _capturing_action: StringName = &""
+var _action_labels: Dictionary = {}
 var _action_buttons: Dictionary = {}
+var _header_label: Label = null
+var _hint_label: Label = null
 var _status_label: Label = null
 var _restore_btn: Button = null
 
@@ -16,6 +19,12 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
 	_build_ui()
+	LocalizationManager.connect_language_changed(_on_language_changed)
+	_apply_localized_texts()
+
+
+func _exit_tree() -> void:
+	LocalizationManager.disconnect_language_changed(_on_language_changed)
 
 
 func bind_settings(settings: GameSettings) -> void:
@@ -26,18 +35,18 @@ func bind_settings(settings: GameSettings) -> void:
 
 
 func _build_ui() -> void:
-	var header := Label.new()
-	header.text = "CONTROLES — TECLAS DE ATALHO"
-	header.add_theme_font_size_override("font_size", 16)
-	header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	add_child(header)
+	_header_label = Label.new()
+	_header_label.text = LocalizationManager.t("controls.header")
+	_header_label.add_theme_font_size_override("font_size", 16)
+	_header_label.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	add_child(_header_label)
 
-	var hint := Label.new()
-	hint.text = "Clique em qualquer tecla para redefinir. Conflitos trocam de lugar automaticamente (Pular e Subir no nado podem compartilhar tecla)."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Color(0.64, 0.74, 0.82, 0.92))
-	add_child(hint)
+	_hint_label = Label.new()
+	_hint_label.text = LocalizationManager.t("controls.hint")
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.add_theme_font_size_override("font_size", 12)
+	_hint_label.add_theme_color_override("font_color", Color(0.64, 0.74, 0.82, 0.92))
+	add_child(_hint_label)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -52,7 +61,8 @@ func _build_ui() -> void:
 
 	for entry: Dictionary in SETTINGS_SCRIPT.REMAPPABLE_ACTIONS:
 		var action_name: StringName = entry["action"]
-		var action_label: String = String(entry["label"])
+		var label_key: String = str(entry.get("label_key", ""))
+		var action_label: String = LocalizationManager.t(label_key, {}, String(action_name))
 
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -65,6 +75,7 @@ func _build_ui() -> void:
 		lbl.add_theme_font_size_override("font_size", 14)
 		lbl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.94, 1.0))
 		row.add_child(lbl)
+		_action_labels[action_name] = lbl
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(168, 32)
@@ -79,7 +90,7 @@ func _build_ui() -> void:
 	add_child(footer)
 
 	_status_label = Label.new()
-	_status_label.text = "Pronto."
+	_status_label.text = LocalizationManager.t("controls.status_ready")
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_font_size_override("font_size", 12)
@@ -87,7 +98,7 @@ func _build_ui() -> void:
 	footer.add_child(_status_label)
 
 	_restore_btn = Button.new()
-	_restore_btn.text = "Restaurar Padrão"
+	_restore_btn.text = LocalizationManager.t("common.restore_default")
 	_restore_btn.custom_minimum_size = Vector2(150, 34)
 	_restore_btn.focus_mode = Control.FOCUS_NONE
 	_restore_btn.pressed.connect(_on_restore_pressed)
@@ -98,7 +109,7 @@ func start_rebind(action_name: StringName) -> void:
 	_capturing_action = action_name
 	refresh_bindings()
 	if _status_label != null:
-		_status_label.text = "Pressione a nova tecla (Esc para cancelar)..."
+		_status_label.text = LocalizationManager.t("controls.status_press_new_key")
 
 
 func is_capturing_key() -> bool:
@@ -111,7 +122,7 @@ func cancel_capture() -> void:
 	_capturing_action = &""
 	refresh_bindings()
 	if _status_label != null:
-		_status_label.text = "Remapeamento cancelado."
+		_status_label.text = LocalizationManager.t("controls.status_cancelled")
 
 
 func consume_capture_event(event: InputEventKey) -> bool:
@@ -135,12 +146,15 @@ func consume_capture_event(event: InputEventKey) -> bool:
 		var swapped: StringName = result.get("swapped", &"")
 		if _status_label != null:
 			if swapped != &"":
-				_status_label.text = "Tecla atualizada (%s trocada com %s)." % [
-					OS.get_keycode_string(keycode),
-					String(swapped),
-				]
+				var swapped_label: String = _settings.get_action_label(swapped) if _settings.has_method(&"get_action_label") else String(swapped)
+				_status_label.text = LocalizationManager.t("controls.status_swapped", {
+					"key": OS.get_keycode_string(keycode),
+					"swapped": swapped_label,
+				})
 			else:
-				_status_label.text = "Tecla atualizada para %s." % OS.get_keycode_string(keycode)
+				_status_label.text = LocalizationManager.t("controls.status_updated", {
+					"key": OS.get_keycode_string(keycode),
+				})
 	return true
 
 
@@ -150,11 +164,33 @@ func refresh_bindings() -> void:
 		if btn == null:
 			continue
 		if _capturing_action == action_name:
-			btn.text = "[ Pressione tecla... ]"
+			btn.text = LocalizationManager.t("controls.capturing_button")
 		elif _settings != null:
 			btn.text = _settings.get_action_key_label(action_name)
 		else:
-			btn.text = "---"
+			btn.text = LocalizationManager.t("controls.unbound", {}, "---")
+
+
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localized_texts()
+
+
+func _apply_localized_texts() -> void:
+	if _header_label != null:
+		_header_label.text = LocalizationManager.t("controls.header")
+	if _hint_label != null:
+		_hint_label.text = LocalizationManager.t("controls.hint")
+	if _restore_btn != null:
+		_restore_btn.text = LocalizationManager.t("common.restore_default")
+	if _status_label != null and _capturing_action == &"":
+		_status_label.text = LocalizationManager.t("controls.status_ready")
+	for entry: Dictionary in SETTINGS_SCRIPT.REMAPPABLE_ACTIONS:
+		var action_name: StringName = entry["action"]
+		var lbl: Label = _action_labels.get(action_name, null) as Label
+		if lbl != null:
+			var label_key: String = str(entry.get("label_key", ""))
+			lbl.text = LocalizationManager.t(label_key, {}, String(action_name))
+	refresh_bindings()
 
 
 func get_button_for_action(action_name: StringName) -> Button:
@@ -167,4 +203,4 @@ func _on_restore_pressed() -> void:
 		_settings.restore_default_controls()
 	refresh_bindings()
 	if _status_label != null:
-		_status_label.text = "Controles restaurados para o padrão."
+		_status_label.text = LocalizationManager.t("controls.status_restored")

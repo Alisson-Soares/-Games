@@ -16,6 +16,7 @@ enum TargetState {
 
 @export var target_id: StringName = &"heavy_salvage_01"
 @export var display_name: String = "Caixa Preta Pesada"
+@export var display_name_key: String = "objectives.targets.heavy_black_box"
 @export var is_heavy: bool = true
 @export var snap_to_seabed_on_ready: bool = true
 @export var seabed_rest_offset_y: float = 0.28
@@ -83,6 +84,12 @@ func is_rescued() -> bool:
 
 func is_collision_enabled() -> bool:
 	return _collision_enabled
+
+
+func get_display_name() -> String:
+	if not display_name_key.is_empty():
+		return LocalizationManager.t(display_name_key, {}, display_name)
+	return display_name
 
 
 func get_tether_attach_node() -> Node3D:

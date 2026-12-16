@@ -27,11 +27,11 @@ func is_depleted() -> bool:
 
 func validate_stay_active(context: ItemUseContext) -> Dictionary:
 	if context == null or context.player == null:
-		return {"ok": false, "reason": "Contexto indisponível."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.stay_context_unavailable")}
 	if context.player.is_dead:
-		return {"ok": false, "reason": "Jogador desacordado."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.stay_player_unconscious")}
 	if context.is_piloting():
-		return {"ok": false, "reason": "Pilotando o barco."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.stay_piloting")}
 	return _validate_custom_requirements(context)
 
 
@@ -40,14 +40,14 @@ func try_activate(context: ItemUseContext) -> Dictionary:
 		if context == null or context.is_piloting():
 			return {
 				"ok": false,
-				"message": "Hotbar desabilitada durante a pilotagem.",
+				"message": LocalizationManager.t("items.common.hotbar_disabled_piloting"),
 				"consumed": false,
 				"depleted": false,
 			}
 		force_deactivate(context, "")
 		return {
 			"ok": true,
-			"message": "%s desligada." % display_name,
+			"message": LocalizationManager.t("items.common.turned_off", {"name": get_display_name()}),
 			"consumed": false,
 			"depleted": false,
 		}
@@ -66,7 +66,7 @@ func try_activate(context: ItemUseContext) -> Dictionary:
 	state_changed.emit()
 	return {
 		"ok": true,
-		"message": "%s ligada." % display_name,
+		"message": LocalizationManager.t("items.common.turned_on", {"name": get_display_name()}),
 		"consumed": false,
 		"depleted": false,
 	}
@@ -79,7 +79,7 @@ func tick(delta: float, context: ItemUseContext) -> void:
 
 	var stay_check: Dictionary = validate_stay_active(context)
 	if not bool(stay_check.get("ok", false)):
-		var reason: String = str(stay_check.get("reason", "Requisitos não atendidos."))
+		var reason: String = str(stay_check.get("reason", LocalizationManager.t("items.common.requirements_unmet")))
 		force_deactivate(context, reason)
 		auto_deactivated.emit(reason)
 		return

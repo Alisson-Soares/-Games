@@ -271,7 +271,8 @@ func refresh_visuals() -> void:
 	else:
 		_item_icon.visible = false
 		_placeholder_label.visible = true
-		_placeholder_label.text = _item.placeholder_text if _item.placeholder_text != "" else _item.short_label.left(4).to_upper()
+		var ph: String = _item.get_placeholder_text()
+		_placeholder_label.text = ph if ph != "" else _item.get_short_label().left(4).to_upper()
 		_placeholder_label.add_theme_color_override(&"font_color", _item.placeholder_color)
 
 	var on_cd: bool = _item.is_on_cooldown()
@@ -283,7 +284,7 @@ func refresh_visuals() -> void:
 	if _item is ContinuousItem:
 		_charges_badge.visible = _item.is_active
 		if _item.is_active:
-			_charges_badge.text = "ON"
+			_charges_badge.text = LocalizationManager.t("common.on", {}, "ON")
 			_charges_badge.add_theme_color_override(&"font_color", Color(1.0, 0.90, 0.42, 1.0))
 	elif remaining >= 0:
 		_charges_badge.visible = true

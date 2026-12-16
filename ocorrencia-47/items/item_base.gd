@@ -18,10 +18,14 @@ enum ItemCategory {
 @export_group("Identity & Visual")
 @export var item_id: StringName = &""
 @export var display_name: String = ""
+@export var display_name_key: String = ""
 @export var short_label: String = ""
+@export var short_label_key: String = ""
 @export var description: String = ""
+@export var description_key: String = ""
 @export var icon: Texture2D = null
 @export var placeholder_text: String = ""
+@export var placeholder_text_key: String = ""
 @export var placeholder_color: Color = Color(0.75, 0.85, 0.92, 1.0)
 
 @export_group("Usage & Timing")
@@ -71,19 +75,46 @@ func restore_charges() -> void:
 	state_changed.emit()
 
 
+func get_display_name() -> String:
+	if not display_name_key.is_empty():
+		return LocalizationManager.t(display_name_key, {}, display_name)
+	return display_name
+
+
+func get_short_label() -> String:
+	if not short_label_key.is_empty():
+		return LocalizationManager.t(short_label_key, {}, short_label)
+	return short_label
+
+
+func get_description() -> String:
+	if not description_key.is_empty():
+		return LocalizationManager.t(description_key, {}, description)
+	return description
+
+
+func get_placeholder_text() -> String:
+	if not placeholder_text_key.is_empty():
+		return LocalizationManager.t(placeholder_text_key, {}, placeholder_text)
+	return placeholder_text
+
+
 func validate_requirements(context: ItemUseContext) -> Dictionary:
 	if context == null or context.player == null:
-		return {"ok": false, "reason": "Contexto do jogador indisponível."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.context_unavailable")}
 	if context.player.is_dead:
-		return {"ok": false, "reason": "Indisponível enquanto desacordado."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.unavailable_unconscious")}
 	if context.is_piloting():
-		return {"ok": false, "reason": "Hotbar desabilitada durante a pilotagem."}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.hotbar_disabled_piloting")}
 	if is_depleted():
-		return {"ok": false, "reason": "%s sem cargas restantes." % display_name}
+		return {"ok": false, "reason": LocalizationManager.t("items.common.no_charges_left", {"name": get_display_name()})}
 	if is_on_cooldown():
 		return {
 			"ok": false,
-			"reason": "%s em recarga (%s)." % [display_name, format_time(cooldown_remaining)],
+			"reason": LocalizationManager.t("items.common.on_cooldown", {
+				"name": get_display_name(),
+				"time": format_time(cooldown_remaining),
+			}),
 		}
 	return _validate_custom_requirements(context)
 
@@ -100,7 +131,7 @@ func can_use(context: ItemUseContext) -> bool:
 func try_activate(_context: ItemUseContext) -> Dictionary:
 	return {
 		"ok": false,
-		"message": "Item sem comportamento implementado.",
+		"message": LocalizationManager.t("items.common.not_implemented"),
 		"consumed": false,
 		"depleted": is_depleted(),
 	}

@@ -482,16 +482,16 @@ func get_debug_snapshot() -> Dictionary:
 static func get_psychosis_name(ptype: PsychosisType) -> String:
 	match ptype:
 		PsychosisType.MARINE_LIFE_VANISH:
-			return "1: Vida Marinha Sumiu"
+			return LocalizationManager.t("psychosis.levels.level_1")
 		PsychosisType.VISIBILITY_DROP:
-			return "2: Visibilidade Reduzida"
+			return LocalizationManager.t("psychosis.levels.level_2")
 		PsychosisType.AUDIO_HALLUCINATION:
-			return "3: Pista Sonora"
+			return LocalizationManager.t("psychosis.levels.level_3")
 		PsychosisType.WATER_SILHOUETTES:
-			return "4: Vulto na Água"
+			return LocalizationManager.t("psychosis.levels.level_4")
 		PsychosisType.OXYGEN_DRAIN_SURGE:
-			return "5: Consumo de O2 +"
+			return LocalizationManager.t("psychosis.levels.level_5")
 		PsychosisType.CABLE_CUT:
-			return "6: Corte no Cabo"
+			return LocalizationManager.t("psychosis.levels.level_6")
 		_:
-			return "Nenhuma"
+			return LocalizationManager.t("psychosis.levels.none")

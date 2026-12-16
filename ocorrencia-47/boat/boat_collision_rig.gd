@@ -91,6 +91,16 @@ func rebuild_collision() -> int:
 		add_child(col_shape)
 		created_count += 1
 
+		if mesh_instance.name.to_lower() == "cabine":
+			var ramp_shape: Shape3D = _build_cabin_door_ramp_shape(mesh_instance.mesh, rel_xform)
+			if ramp_shape != null:
+				var ramp_col := CollisionShape3D.new()
+				ramp_col.name = _make_unique_name(AUTO_PREFIX + "CabinDoorRamp", used_names)
+				ramp_col.transform = Transform3D.IDENTITY
+				ramp_col.shape = ramp_shape
+				add_child(ramp_col)
+				created_count += 1
+
 	return created_count
 
 
@@ -183,6 +193,71 @@ func _build_shape_for_mesh(mesh: Mesh, rel_xform: Transform3D) -> Shape3D:
 			return base_convex
 		_:
 			return null
+
+
+func _build_cabin_door_ramp_shape(cabin_mesh: Mesh, rel_xform: Transform3D) -> Shape3D:
+	if cabin_mesh == null:
+		return null
+	var cabin_aabb: AABB = rel_xform * cabin_mesh.get_aabb()
+	var floor_y: float = cabin_aabb.position.y
+	var min_x_search: float = cabin_aabb.get_center().x
+	var max_x_search: float = cabin_aabb.end.x - 0.05
+
+	var faces: PackedVector3Array = cabin_mesh.get_faces()
+	var found_step: bool = false
+	var step_x: float = cabin_aabb.end.x - 0.24
+	var step_top_y: float = floor_y + 0.18
+
+	for i: int in range(0, faces.size(), 3):
+		var v0: Vector3 = rel_xform * faces[i]
+		var v1: Vector3 = rel_xform * faces[i + 1]
+		var v2: Vector3 = rel_xform * faces[i + 2]
+		var face_n: Vector3 = (v1 - v0).cross(v2 - v0)
+		if face_n.length_squared() <= 0.000001:
+			continue
+		face_n = face_n.normalized()
+		if absf(face_n.x) < 0.75:
+			continue
+
+		var avg_x: float = (v0.x + v1.x + v2.x) / 3.0
+		if avg_x < min_x_search or avg_x > max_x_search:
+			continue
+
+		var min_y: float = minf(v0.y, minf(v1.y, v2.y))
+		var max_y: float = maxf(v0.y, maxf(v1.y, v2.y))
+		if min_y <= floor_y + 0.04 and max_y > floor_y + 0.06 and max_y <= floor_y + 0.35:
+			if not found_step or max_y > step_top_y:
+				found_step = true
+				step_x = avg_x
+				step_top_y = max_y
+
+	if not found_step:
+		return null
+
+	var step_height: float = step_top_y - floor_y
+	if step_height <= 0.03:
+		return null
+
+	var ramp_len: float = clampf(step_height * 1.75, 0.25, 0.45)
+	var x0: float = step_x - ramp_len
+	var x1: float = step_x + 0.015
+	var y_bot: float = floor_y - 0.01
+	var y_top: float = step_top_y + 0.005
+	var z0: float = cabin_aabb.position.z + 0.14
+	var z1: float = cabin_aabb.end.z - 0.14
+	if z1 <= z0:
+		return null
+
+	var wedge := ConvexPolygonShape3D.new()
+	wedge.points = PackedVector3Array([
+		Vector3(x0, y_bot, z0),
+		Vector3(x0, y_bot, z1),
+		Vector3(x1, y_bot, z0),
+		Vector3(x1, y_bot, z1),
+		Vector3(x1, y_top, z0),
+		Vector3(x1, y_top, z1),
+	])
+	return wedge
 
 
 func _is_mesh_ignored(mesh_name: String) -> bool:

@@ -77,16 +77,16 @@ func cycle_weather(immediate: bool = false) -> WeatherState:
 
 func get_weather_name(state: WeatherState = current_weather) -> String:
 	if night_rain_override and (state == WeatherState.RAIN or state == WeatherState.NIGHT):
-		return "Chuva + Noite"
+		return LocalizationManager.t("weather.rain_night")
 	match state:
 		WeatherState.DAY:
-			return "Dia"
+			return LocalizationManager.t("weather.day")
 		WeatherState.NIGHT:
-			return "Noite"
+			return LocalizationManager.t("weather.night")
 		WeatherState.RAIN:
-			return "Chuva"
+			return LocalizationManager.t("weather.rain")
 		_:
-			return "Dia"
+			return LocalizationManager.t("weather.day")
 
 
 func set_night_rain_override(enabled: bool, immediate: bool = false) -> void:

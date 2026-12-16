@@ -43,7 +43,7 @@ func ensure_default_definitions() -> void:
 	definitions = [
 		SeabedBiomeDefinition.create_preset(
 			&"shallow",
-			"Águas Rasas",
+			LocalizationManager.t("biomes.shallow"),
 			0.0,
 			15.0,
 			20.0,
@@ -55,7 +55,7 @@ func ensure_default_definitions() -> void:
 		),
 		SeabedBiomeDefinition.create_preset(
 			&"oceanic",
-			"Águas Oceânicas",
+			LocalizationManager.t("biomes.oceanic"),
 			15.0,
 			50.0,
 			40.0,
@@ -67,7 +67,7 @@ func ensure_default_definitions() -> void:
 		),
 		SeabedBiomeDefinition.create_preset(
 			&"abyssal",
-			"Águas Abissais",
+			LocalizationManager.t("biomes.abyssal"),
 			50.0,
 			125.0,
 			5.0,
@@ -106,15 +106,15 @@ static func get_biome_id(biome: PrimaryBiome) -> StringName:
 static func get_biome_display_name(biome: PrimaryBiome) -> String:
 	match biome:
 		PrimaryBiome.LAND:
-			return "Ilha/Costa"
+			return LocalizationManager.t("biomes.land")
 		PrimaryBiome.SHALLOW:
-			return "Águas Rasas"
+			return LocalizationManager.t("biomes.shallow")
 		PrimaryBiome.OCEANIC:
-			return "Águas Oceânicas"
+			return LocalizationManager.t("biomes.oceanic")
 		PrimaryBiome.ABYSSAL:
-			return "Águas Abissais"
+			return LocalizationManager.t("biomes.abyssal")
 		_:
-			return "Desconhecido"
+			return LocalizationManager.t("biomes.unknown")
 
 
 func resolve_sub_biome_id(_primary: PrimaryBiome, _world_xz: Vector2, _depth_m: float) -> StringName:

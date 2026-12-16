@@ -367,7 +367,7 @@ func get_biome_at(x: float, z: float) -> SeabedBiomes.PrimaryBiome:
 
 func get_biome_name_at(x: float, z: float) -> String:
 	if seabed_node == null:
-		return "Águas Rasas"
+		return LocalizationManager.t("biomes.shallow")
 	return seabed_node.get_biome_name_at(x, z)
 
 

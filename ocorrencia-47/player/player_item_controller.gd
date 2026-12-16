@@ -272,7 +272,7 @@ func set_reorder_mode(enabled: bool) -> void:
 
 	reorder_mode_changed.emit(_reorder_mode)
 	if _reorder_mode:
-		feedback_emitted.emit("Organizar bóias: arraste ou tecle 2 números [1-4].", false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.reorder_start"), false)
 
 
 func _exit_reorder_mode_silently() -> void:
@@ -288,11 +288,11 @@ func _handle_reorder_slot_key(slot_index: int) -> void:
 		return
 	if _swap_source_index == -1:
 		_set_swap_source(slot_index)
-		feedback_emitted.emit("Bóia %d selecionada. Escolha o destino [1-4]." % (slot_index + 1), false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.reorder_selected", {"slot": slot_index + 1}), false)
 		return
 	if _swap_source_index == slot_index:
 		_set_swap_source(-1)
-		feedback_emitted.emit("Seleção cancelada.", false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.reorder_cancelled"), false)
 		return
 
 	var from_idx: int = _swap_source_index
@@ -314,7 +314,7 @@ func select_or_swap_slot_in_reorder(slot_index: int) -> void:
 
 func swap_hotbar_slots(from_index: int, to_index: int) -> bool:
 	if is_hotbar_disabled():
-		feedback_emitted.emit("Não é possível reorganizar durante a pilotagem.", true)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.reorder_disabled_piloting"), true)
 		return false
 	if from_index == to_index:
 		return false
@@ -322,7 +322,10 @@ func swap_hotbar_slots(from_index: int, to_index: int) -> bool:
 	_set_swap_source(-1)
 	var swapped: bool = hotbar.swap_slots(from_index, to_index)
 	if swapped:
-		feedback_emitted.emit("Bóias %d e %d trocadas." % [from_index + 1, to_index + 1], false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.reorder_swapped", {
+			"from": from_index + 1,
+			"to": to_index + 1,
+		}), false)
 	return swapped
 
 
@@ -527,7 +530,7 @@ func _on_player_state_changed(state_name: StringName) -> void:
 	if state_name == &"Piloting":
 		_cancel_hold()
 		_exit_reorder_mode_silently()
-		_deactivate_all_continuous_items("Pilotagem iniciada.")
+		_deactivate_all_continuous_items(LocalizationManager.t("items.feedback.piloting_started"))
 
 
 func _deactivate_all_continuous_items(reason: String) -> void:
@@ -539,17 +542,22 @@ func _deactivate_all_continuous_items(reason: String) -> void:
 
 
 func _on_continuous_auto_deactivated(reason: String, item: ContinuousItem) -> void:
-	var item_name: String = item.display_name if item != null else "Item"
+	var item_name: String = item.get_display_name() if item != null else LocalizationManager.t("items.common.default_item_name")
 	if reason != "":
-		feedback_emitted.emit("%s desligada (%s)" % [item_name, reason], false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.auto_deactivated_reason", {
+			"name": item_name,
+			"reason": reason,
+		}), false)
 	else:
-		feedback_emitted.emit("%s desligada." % item_name, false)
+		feedback_emitted.emit(LocalizationManager.t("items.feedback.auto_deactivated", {
+			"name": item_name,
+		}), false)
 
 
 func on_player_drowned() -> void:
 	_cancel_hold()
 	_exit_reorder_mode_silently()
-	_deactivate_all_continuous_items("Jogador desacordado.")
+	_deactivate_all_continuous_items(LocalizationManager.t("items.feedback.player_unconscious"))
 
 
 func on_player_respawned() -> void:
@@ -563,12 +571,12 @@ func reset_all_cooldowns() -> void:
 		var item: ItemBase = hotbar.get_slot(i)
 		if item != null:
 			item.reset_cooldown()
-	feedback_emitted.emit("Cooldowns dos itens zerados (Debug).", false)
+	feedback_emitted.emit(LocalizationManager.t("items.feedback.debug_cooldowns_cleared"), false)
 
 
 func restore_initial_items() -> void:
 	_cancel_hold()
-	_deactivate_all_continuous_items("Itens restaurados.")
+	_deactivate_all_continuous_items(LocalizationManager.t("items.feedback.items_restored_reason"))
 	_calmative_effects.clear()
 	_caffeine_speed_timer = 0.0
 	_caffeine_speed_mult = 1.0
@@ -577,7 +585,7 @@ func restore_initial_items() -> void:
 	_caffeine_vision_strength = 0.0
 	_apply_vision_penalty(0.0)
 	_populate_initial_hotbar()
-	feedback_emitted.emit("Hotbar restaurada (3 itens + 1 vazio).", false)
+	feedback_emitted.emit(LocalizationManager.t("items.feedback.debug_hotbar_restored"), false)
 
 
 func get_active_effects_summary() -> Dictionary:

@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "default_language": "pt-br",
+  "languages": {
+	"pt-br": {
+	  "name": "Português (Brasil)",
+	  "enabled": true,
+	  "strings": {
+		"common": {
+		  "on": "ON",
+		  "off": "OFF",
+		  "yes": "Sim",
+		  "no": "Não",
+		  "none": "Nenhum",
+		  "empty": "Vazio",
+		  "restore_default": "Restaurar Padrão",
+		  "back": "Voltar",
+		  "seconds_short": "{seconds}s",
+		  "meters_short": "{meters}m"
+		},
+		"menu": {
+		  "main": {
+			"title": "OCORRÊNCIA 47",
+			"subtitle": "Águas profundas aguardam em silêncio.",
+			"play": "Iniciar / Jogar",
+			"choices": "Escolhas / Configurações",
+			"quit": "Sair",
+			"language_label": "Idioma"
+		  },
+		  "pause": {
+			"title": "PAUSA",
+			"resume": "Continuar",
+			"choices": "Escolhas / Configurações",
+			"back_to_main": "Voltar ao Menu Inicial",
+			"quit": "Sair"
+		  },
+		  "choices": {
+			"title": "ESCOLHAS / CONFIGURAÇÕES",
+			"back": "Voltar",
+			"tabs": {
+			  "controls": "1. Controles",
+			  "video": "2. Vídeo / Tela",
+			  "audio": "3. Som",
+			  "debug": "Debug"
+			}
+		  }
+		},
+		"controls": {
+		  "header": "CONTROLES — TECLAS DE ATALHO",
+		  "hint": "Clique em qualquer tecla para redefinir. Conflitos trocam de lugar automaticamente (Pular e Subir no nado podem compartilhar tecla).",
+		  "status_ready": "Pronto.",
+		  "status_press_new_key": "Pressione a nova tecla (Esc para cancelar)...",
+		  "status_cancelled": "Remapeamento cancelado.",
+		  "status_updated": "Tecla atualizada para {key}.",
+		  "status_swapped": "Tecla atualizada ({key} trocada com {swapped}).",
+		  "status_restored": "Controles restaurados para o padrão.",
+		  "capturing_button": "[ Pressione tecla... ]",
+		  "unbound": "---",
+		  "actions": {
+			"move_forward": "Avançar",
+			"move_backward": "Recuar",
+			"move_left": "Esquerda",
+			"move_right": "Direita",
+			"sprint": "Correr / Impulso",
+			"jump": "Pular / Embarcar",
+			"swim_up": "Subir (Nado)",
+			"swim_down": "Descer (Nado)",
+			"interact": "Interagir / Cabo",
+			"toggle_camera": "Alternar Câmera",
+			"toggle_headlight": "Alternar Farol",
+			"toggle_siren": "Alternar Sirene",
+			"toggle_autopilot": "Piloto Automático"
+		  }
+		},
+		"video": {
+		  "header": "VÍDEO / TELA",
+		  "fullscreen_label": "Modo Tela Cheia",
+		  "fullscreen_on": "Tela Cheia",
+		  "fullscreen_off": "Janela",
+		  "fullscreen_enabled_default": "Ativado",
+		  "brightness_label": "Claridade / Brilho",
+		  "note": "A claridade ajusta a exposição da cena sem comprometer a névoa de superfície/submerso nem o centro legível na agonia."
+		},
+		"audio": {
+		  "header": "SOM — CANAIS DE ÁUDIO",
+		  "hint": "Ajuste os canais mantendo vozes/rádio e efeitos de profundidade legíveis sobre o ambiente.",
+		  "muted": "Mudo",
+		  "buses": {
+			"Master": "Volume Geral",
+			"Ambient": "Ambiente Marítimo",
+			"SFX": "Efeitos & Cabo",
+			"Voices": "Vozes / Rádio"
+		  }
+		},
+		"hud": {
+		  "oxygen_label": "Oxigênio: {pct}%",
+		  "status_line": "Estado: {state}{speed} | Cabo: {tether} | Piloto Auto: {autopilot}{depth}{rescues}",
+		  "status_speed": " | {speed} km/h",
+		  "status_depth": " | Fundo: {depth}m ({biome})",
+		  "status_rescues": " | Resgates: {rescued}/{total}",
+		  "states": {
+			"Walking": "Andando",
+			"Piloting": "Pilotando",
+			"SwimFree": "Nado Livre",
+			"SwimLinked": "Nado Vinculado",
+			"None": "Nenhum"
+		  },
+		  "tether": {
+			"winching": "Içando {target} ({distance}m)",
+			"attached_target": "Preso em {target} ({pct}%)",
+			"linked_pct": "Vinculado ({pct}%)",
+			"linked": "Vinculado",
+			"attached_deck": "Amarrado",
+			"none": "Não"
+		  },
+		  "prompts": {
+			"headlight_on": "[Clique] Ligar Farol",
+			"headlight_off": "[Clique] Desligar Farol",
+			"siren_on": "[Clique] Ligar Sirene",
+			"siren_off": "[Clique] Desligar Sirene",
+			"piloting_controls": "[{interact}] Sair | [{camera}] Câmera | [{autopilot}] Piloto Auto | [{headlight}] Farol | [{siren}] Sirene",
+			"pilot_boat": "[{key}] Pilotar Barco",
+			"winch_winching": "Içando {target}... ({distance}m)",
+			"winch_start": "[{key}] Ativar Guincho (Içar {target})",
+			"tether_detach": "[{key}] Soltar Cabo",
+			"tether_attach": "[{key}] Amarrar Cabo",
+			"climb_ladder": "[{key}] Subir Escada",
+			"target_attach": "[{key}] Prender Cabo em {target}",
+			"target_tethered": "Cabo preso em {target} — volte ao barco para ativar o guincho",
+			"target_cable_busy": "Cabo já preso em outro objeto — recolha no barco",
+			"target_need_tether": "Amarre-se ao cabo no barco para resgatar {target}"
+		  },
+		  "game_over": {
+			"title": "VOCÊ SE AFOGOU",
+			"countdown": "Retornando ao barco em {seconds}s..."
+		  }
+		},
+		"hotbar": {
+		  "empty_slot": "Vazio",
+		  "hint_normal": "[1-4] Usar / Segurar | [R] Organizar Bóias",
+		  "hint_disabled": "Hotbar desabilitada na pilotagem",
+		  "hint_reorder": "ORGANIZAR: Arraste uma bóia sobre outra ou tecle 2 números [1-4] | [R] Concluir",
+		  "effects": {
+			"calmative": "Calmante: -{points} psicose ({time})",
+			"caffeine_speed": "Cafeína Vel+: {time}",
+			"vision_penalty": "Visão Reduzida: {time}"
+		  }
+		},
+		"items": {
+		  "common": {
+			"context_unavailable": "Contexto do jogador indisponível.",
+			"unavailable_unconscious": "Indisponível enquanto desacordado.",
+			"hotbar_disabled_piloting": "Hotbar desabilitada durante a pilotagem.",
+			"no_charges_left": "{name} sem cargas restantes.",
+			"on_cooldown": "{name} em recarga ({time}).",
+			"not_implemented": "Item sem comportamento implementado.",
+			"stay_context_unavailable": "Contexto indisponível.",
+			"stay_player_unconscious": "Jogador desacordado.",
+			"stay_piloting": "Pilotando o barco.",
+			"requirements_unmet": "Requisitos não atendidos.",
+			"turned_off": "{name} desligada.",
+			"turned_on": "{name} ligada.",
+			"use_failed": "Falha ao usar item.",
+			"used": "{name} usado.",
+			"consumed": "{name} consumido.",
+			"effects_unavailable": "Controlador de efeitos indisponível.",
+			"default_item_name": "Item"
+		  },
+		  "feedback": {
+			"reorder_start": "Organizar bóias: arraste ou tecle 2 números [1-4].",
+			"reorder_selected": "Bóia {slot} selecionada. Escolha o destino [1-4].",
+			"reorder_cancelled": "Seleção cancelada.",
+			"reorder_disabled_piloting": "Não é possível reorganizar durante a pilotagem.",
+			"reorder_swapped": "Bóias {from} e {to} trocadas.",
+			"piloting_started": "Pilotagem iniciada.",
+			"auto_deactivated_reason": "{name} desligada ({reason})",
+			"auto_deactivated": "{name} desligada.",
+			"player_unconscious": "Jogador desacordado.",
+			"items_restored_reason": "Itens restaurados.",
+			"debug_cooldowns_cleared": "Cooldowns dos itens zerados (Debug).",
+			"debug_hotbar_restored": "Hotbar restaurada (3 itens + 1 vazio)."
+		  },
+		  "basic_flashlight": {
+			"display_name": "Lanterna Básica",
+			"short_label": "Lanterna",
+			"description": "Ilumina debaixo d'água até 15m com feixe estreito e bateria infinita.",
+			"placeholder": "LANT",
+			"requirement_failed": "Lanterna: use apenas debaixo d'água, na chuva ou à noite."
+		  },
+		  "caffeine": {
+			"display_name": "Cafeína",
+			"short_label": "Cafeína",
+			"description": "Aumenta velocidade do jogador por 3 min (água/mergulho), sem afetar o barco.",
+			"placeholder": "CAF",
+			"requirement_failed": "Cafeína: só pode ser consumida a bordo do barco.",
+			"used_penalty": "Cafeína em excesso! Velocidade aumentada, mas visão máxima reduzida.",
+			"used_ok": "Cafeína consumida: velocidade aumentada por {time}."
+		  },
+		  "calmative_medicine": {
+			"display_name": "Remédio Calmante",
+			"short_label": "Calmante",
+			"description": "Reduz a psicose em 20 pontos gradualmente ao longo de 1 minuto.",
+			"placeholder": "CALM",
+			"requirement_failed": "Calmante: não pode ser consumido dentro da água.",
+			"used_ok": "Calmante ingerido: -{points} psicose ao longo de {seconds}s."
+		  }
+		},
+		"objectives": {
+		  "targets": {
+			"heavy_black_box": "Caixa Preta Pesada",
+			"default_object": "Objeto",
+			"default_heavy_object": "Objeto Pesado"
+		  }
+		},
+		"weather": {
+		  "day": "Dia",
+		  "night": "Noite",
+		  "rain": "Chuva",
+		  "rain_night": "Chuva + Noite"
+		},
+		"biomes": {
+		  "land": "Ilha/Costa",
+		  "shallow": "Águas Rasas",
+		  "oceanic": "Águas Oceânicas",
+		  "abyssal": "Águas Abissais",
+		  "unknown": "Desconhecido"
+		},
+		"psychosis": {
+		  "levels": {
+			"none": "Nenhuma",
+			"level_1": "1: Vida Marinha Sumiu",
+			"level_2": "2: Visibilidade Reduzida",
+			"level_3": "3: Pista Sonora",
+			"level_4": "4: Vulto na Água",
+			"level_5": "5: Consumo de O2 +",
+			"level_6": "6: Corte no Cabo"
+		  }
+		},
+		"debug": {
+		  "header": "DEBUG — FERRAMENTAS DE INSPEÇÃO E TESTE (wwssadadzx)",
+		  "stats_header": "Estatísticas em Tempo Real",
+		  "gear_header": "Corda e Oxigênio",
+		  "rope_length_label": "Tamanho da Corda",
+		  "rope_value": "{meters} m",
+		  "oxygen_total_label": "Total de Oxigênio",
+		  "refill_o2_btn": "Recarregar O2 (100%)",
+		  "unlimited_o2_check": "Oxigênio Infinito",
+		  "weather_header": "Trocar de Clima",
+		  "weather": {
+			"day": "Dia",
+			"night": "Noite",
+			"rain": "Chuva",
+			"rain_night": "Chuva + Noite"
+		  },
+		  "psychosis_header": "Medo e Opções de Psicose (Níveis 1–6)",
+		  "psychosis": {
+			"level_1": "1: Vida Marinha",
+			"level_2": "2: Visibilidade",
+			"level_3": "3: Sons",
+			"level_4": "4: Vultos",
+			"level_5": "5: Oxigênio+",
+			"level_6": "6: Corte Cabo"
+		  },
+		  "next_psychosis_btn": "Disparar Próxima Psicose",
+		  "add_fear_btn": "+20% Medo",
+		  "prepare_level6_btn": "Preparar Nível 6 (5/5 + 95%)",
+		  "reset_psychosis_btn": "Reset Medo / Psicose",
+		  "items_header": "Hotbar e Itens (Teste)",
+		  "clear_cooldowns_btn": "Zerar Cooldowns (Itens)",
+		  "restore_items_btn": "Restaurar Itens Iniciais",
+		  "atmo_surface": "Superfície",
+		  "atmo_submerged": "Submerso ({depth}m)",
+		  "rope_suffix_winching": " (Içando)",
+		  "rope_suffix_target": " (Alvo)",
+		  "rope_readout": "{current}/{max}m{suffix}",
+		  "stats_readout": "FPS: {fps} | Clima: {weather} | {atmo} | Seed: {seed}\nEstado: {state} | Bioma: {biome} | O2: {o2} | Corda: {rope}",
+		  "fear_readout": "Medo (invisível): {fear}% ({rate}%/s | {profile} | {depth}m | Alívio: {relief})",
+		  "relief_none": "nenhum",
+		  "relief_reasons": {
+			"cabine": "cabine",
+			"barco": "barco",
+			"ilha_habitada": "ilha_habitada",
+			"luz": "luz"
+		  },
+		  "psychosis_readout": "Psicose: {active} | Prereq: {prereq}/5 | CD: {cd}s | Corte: {cut}",
+		  "items_readout": "Lanterna: {flash} | Calmante: -{calm_pts} pts ({calm_t}s) | Cafeína Vel+: {caf_spd}s | Janela 5m: {caf_rep} | Visão-: {caf_vis}s",
+		  "status_o2_refilled": "Oxigênio recarregado para 100%.",
+		  "status_level6_blocked": "Nível 6 exige 1–5 ocorridos, medo >90% (ou >30% missão) e estar conectado ao cabo.",
+		  "status_psychosis_triggered": "Psicose ativada: nível {level}.",
+		  "status_level6_prepared": "Pré-requisitos 1–5 marcados e medo em 95%. Pronto para testar Nível 6.",
+		  "status_fear_added": "Medo aumentado em +20%.",
+		  "status_psychosis_reset": "Medo e estados de psicose reiniciados.",
+		  "status_cooldowns_cleared": "Cooldowns dos itens zerados.",
+		  "status_items_restored": "Itens iniciais da hotbar restaurados."
+		}
+	  }
+	}
+  }
+}

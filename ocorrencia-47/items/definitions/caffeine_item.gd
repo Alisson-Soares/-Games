@@ -13,14 +13,18 @@ func _init() -> void:
 	max_charges = 3
 	super._init()
 	item_id = &"caffeine"
-	display_name = "Cafeína"
-	short_label = "Cafeína"
-	description = "Aumenta velocidade do jogador por 3 min (água/mergulho), sem afetar o barco."
+	display_name_key = "items.caffeine.display_name"
+	short_label_key = "items.caffeine.short_label"
+	description_key = "items.caffeine.description"
+	placeholder_text_key = "items.caffeine.placeholder"
+	display_name = LocalizationManager.t(display_name_key, {}, "Cafeína")
+	short_label = LocalizationManager.t(short_label_key, {}, "Cafeína")
+	description = LocalizationManager.t(description_key, {}, "Aumenta velocidade do jogador por 3 min (água/mergulho), sem afetar o barco.")
 	activation_mode = ActivationMode.HOLD
 	hold_duration_seconds = 1.25
 	cooldown_seconds = 210
 	icon = null
-	placeholder_text = "CAF"
+	placeholder_text = LocalizationManager.t(placeholder_text_key, {}, "CAF")
 	placeholder_color = Color(0.95, 0.72, 0.36, 1.0)
 
 
@@ -28,14 +32,14 @@ func _validate_custom_requirements(context: ItemUseContext) -> Dictionary:
 	if context.is_in_water() or not context.is_on_boat():
 		return {
 			"ok": false,
-			"reason": "Cafeína: só pode ser consumida a bordo do barco.",
+			"reason": LocalizationManager.t("items.caffeine.requirement_failed"),
 		}
 	return {"ok": true, "reason": ""}
 
 
 func _apply_effect(context: ItemUseContext) -> Dictionary:
 	if context == null or context.effects_target == null or not context.effects_target.has_method(&"apply_caffeine_effect"):
-		return {"ok": false, "message": "Controlador de efeitos indisponível."}
+		return {"ok": false, "message": LocalizationManager.t("items.common.effects_unavailable")}
 
 	var triggered_penalty: bool = bool(context.effects_target.call(
 		&"apply_caffeine_effect",
@@ -48,9 +52,11 @@ func _apply_effect(context: ItemUseContext) -> Dictionary:
 	if triggered_penalty:
 		return {
 			"ok": true,
-			"message": "Cafeína em excesso! Velocidade aumentada, mas visão máxima reduzida.",
+			"message": LocalizationManager.t("items.caffeine.used_penalty"),
 		}
 	return {
 		"ok": true,
-		"message": "Cafeína consumida: velocidade aumentada por %s." % ItemBase.format_time(speed_buff_duration_seconds),
+		"message": LocalizationManager.t("items.caffeine.used_ok", {
+			"time": ItemBase.format_time(speed_buff_duration_seconds),
+		}),
 	}

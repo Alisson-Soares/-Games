@@ -129,7 +129,7 @@ func get_biome_at(x: float, z: float) -> SeabedBiomes.PrimaryBiome:
 
 func get_biome_name_at(x: float, z: float) -> String:
 	var info: Dictionary = get_seabed_info_at(x, z)
-	return str(info.get("biome_name", "Águas Rasas"))
+	return str(info.get("biome_name", LocalizationManager.t("biomes.shallow")))
 
 
 func get_seabed_info_at(x: float, z: float) -> Dictionary:

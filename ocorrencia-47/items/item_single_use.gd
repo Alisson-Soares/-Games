@@ -41,7 +41,7 @@ func try_activate(context: ItemUseContext) -> Dictionary:
 	if not bool(effect.get("ok", false)):
 		return {
 			"ok": false,
-			"message": str(effect.get("message", "Falha ao usar item.")),
+			"message": str(effect.get("message", LocalizationManager.t("items.common.use_failed"))),
 			"consumed": false,
 			"depleted": is_depleted(),
 		}
@@ -52,11 +52,11 @@ func try_activate(context: ItemUseContext) -> Dictionary:
 	state_changed.emit()
 	return {
 		"ok": true,
-		"message": str(effect.get("message", "%s consumido." % display_name)),
+		"message": str(effect.get("message", LocalizationManager.t("items.common.consumed", {"name": get_display_name()}))),
 		"consumed": true,
 		"depleted": true,
 	}
 
 
 func _apply_effect(_context: ItemUseContext) -> Dictionary:
-	return {"ok": true, "message": "%s consumido." % display_name}
+	return {"ok": true, "message": LocalizationManager.t("items.common.consumed", {"name": get_display_name()})}

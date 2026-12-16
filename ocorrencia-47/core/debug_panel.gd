@@ -8,18 +8,34 @@ var _map: MapController = null
 var _psicose: PsicoseManager = null
 var _settings: GameSettings = null
 
+var _header_label: Label = null
+var _stats_header: Label = null
 var _stats_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
 var _status_label: Label = null
 
+var _gear_header: Label = null
+var _rope_lbl: Label = null
 var _rope_slider: HSlider = null
 var _rope_value_label: Label = null
+var _o2_lbl: Label = null
 var _oxygen_slider: HSlider = null
 var _oxygen_value_label: Label = null
+var _refill_btn: Button = null
 var _unlimited_o2_check: CheckButton = null
+var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
+var _psy_header: Label = null
+var _psy_buttons: Dictionary = {}
+var _auto_psy_btn: Button = null
+var _fear_plus_btn: Button = null
+var _prep6_btn: Button = null
+var _reset_btn: Button = null
+var _items_header: Label = null
+var _clear_cd_btn: Button = null
+var _restore_items_btn: Button = null
 var _syncing: bool = false
 
 
@@ -28,6 +44,12 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 8)
 	_build_ui()
+	LocalizationManager.connect_language_changed(_on_language_changed)
+	_apply_localized_texts()
+
+
+func _exit_tree() -> void:
+	LocalizationManager.disconnect_language_changed(_on_language_changed)
 
 
 func bind_systems(
@@ -55,11 +77,11 @@ func _process(_delta: float) -> void:
 
 
 func _build_ui() -> void:
-	var header := Label.new()
-	header.text = "DEBUG — FERRAMENTAS DE INSPEÇÃO E TESTE (wwssadadzx)"
-	header.add_theme_font_size_override("font_size", 15)
-	header.add_theme_color_override("font_color", Color(0.58, 0.90, 0.96, 1.0))
-	add_child(header)
+	_header_label = Label.new()
+	_header_label.text = LocalizationManager.t("debug.header")
+	_header_label.add_theme_font_size_override("font_size", 15)
+	_header_label.add_theme_color_override("font_color", Color(0.58, 0.90, 0.96, 1.0))
+	add_child(_header_label)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -73,11 +95,11 @@ func _build_ui() -> void:
 	scroll.add_child(content)
 
 	# --- Estatísticas em tempo real ---
-	var stats_header := Label.new()
-	stats_header.text = "Estatísticas em Tempo Real"
-	stats_header.add_theme_font_size_override("font_size", 14)
-	stats_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	content.add_child(stats_header)
+	_stats_header = Label.new()
+	_stats_header.text = LocalizationManager.t("debug.stats_header")
+	_stats_header.add_theme_font_size_override("font_size", 14)
+	_stats_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_stats_header)
 
 	_stats_label = Label.new()
 	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -98,22 +120,22 @@ func _build_ui() -> void:
 	content.add_child(_psychosis_label)
 
 	# --- Cabo & Oxigênio ---
-	var gear_header := Label.new()
-	gear_header.text = "Corda e Oxigênio"
-	gear_header.add_theme_font_size_override("font_size", 14)
-	gear_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	content.add_child(gear_header)
+	_gear_header = Label.new()
+	_gear_header.text = LocalizationManager.t("debug.gear_header")
+	_gear_header.add_theme_font_size_override("font_size", 14)
+	_gear_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_gear_header)
 
 	var rope_row := HBoxContainer.new()
 	rope_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rope_row.add_theme_constant_override("separation", 10)
 	content.add_child(rope_row)
 
-	var rope_lbl := Label.new()
-	rope_lbl.text = "Tamanho da Corda"
-	rope_lbl.custom_minimum_size = Vector2(145, 0)
-	rope_lbl.add_theme_font_size_override("font_size", 13)
-	rope_row.add_child(rope_lbl)
+	_rope_lbl = Label.new()
+	_rope_lbl.text = LocalizationManager.t("debug.rope_length_label")
+	_rope_lbl.custom_minimum_size = Vector2(145, 0)
+	_rope_lbl.add_theme_font_size_override("font_size", 13)
+	rope_row.add_child(_rope_lbl)
 
 	_rope_slider = HSlider.new()
 	_rope_slider.min_value = 10.0
@@ -126,7 +148,7 @@ func _build_ui() -> void:
 	rope_row.add_child(_rope_slider)
 
 	_rope_value_label = Label.new()
-	_rope_value_label.text = "25 m"
+	_rope_value_label.text = LocalizationManager.t("debug.rope_value", {"meters": "25"})
 	_rope_value_label.custom_minimum_size = Vector2(58, 0)
 	_rope_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rope_row.add_child(_rope_value_label)
@@ -136,11 +158,11 @@ func _build_ui() -> void:
 	o2_row.add_theme_constant_override("separation", 10)
 	content.add_child(o2_row)
 
-	var o2_lbl := Label.new()
-	o2_lbl.text = "Total de Oxigênio"
-	o2_lbl.custom_minimum_size = Vector2(145, 0)
-	o2_lbl.add_theme_font_size_override("font_size", 13)
-	o2_row.add_child(o2_lbl)
+	_o2_lbl = Label.new()
+	_o2_lbl.text = LocalizationManager.t("debug.oxygen_total_label")
+	_o2_lbl.custom_minimum_size = Vector2(145, 0)
+	_o2_lbl.add_theme_font_size_override("font_size", 13)
+	o2_row.add_child(_o2_lbl)
 
 	_oxygen_slider = HSlider.new()
 	_oxygen_slider.min_value = 20.0
@@ -162,24 +184,24 @@ func _build_ui() -> void:
 	o2_actions.add_theme_constant_override("separation", 10)
 	content.add_child(o2_actions)
 
-	var refill_btn := Button.new()
-	refill_btn.text = "Recarregar O2 (100%)"
-	refill_btn.focus_mode = Control.FOCUS_NONE
-	refill_btn.pressed.connect(refill_oxygen)
-	o2_actions.add_child(refill_btn)
+	_refill_btn = Button.new()
+	_refill_btn.text = LocalizationManager.t("debug.refill_o2_btn")
+	_refill_btn.focus_mode = Control.FOCUS_NONE
+	_refill_btn.pressed.connect(refill_oxygen)
+	o2_actions.add_child(_refill_btn)
 
 	_unlimited_o2_check = CheckButton.new()
-	_unlimited_o2_check.text = "Oxigênio Infinito"
+	_unlimited_o2_check.text = LocalizationManager.t("debug.unlimited_o2_check")
 	_unlimited_o2_check.focus_mode = Control.FOCUS_NONE
 	_unlimited_o2_check.toggled.connect(_on_unlimited_o2_toggled)
 	o2_actions.add_child(_unlimited_o2_check)
 
 	# --- Trocar Clima ---
-	var weather_header := Label.new()
-	weather_header.text = "Trocar de Clima"
-	weather_header.add_theme_font_size_override("font_size", 14)
-	weather_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	content.add_child(weather_header)
+	_weather_header = Label.new()
+	_weather_header.text = LocalizationManager.t("debug.weather_header")
+	_weather_header.add_theme_font_size_override("font_size", 14)
+	_weather_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_weather_header)
 
 	var weather_row := HFlowContainer.new()
 	weather_row.add_theme_constant_override("h_separation", 8)
@@ -187,26 +209,26 @@ func _build_ui() -> void:
 	content.add_child(weather_row)
 
 	var w_defs: Array[Dictionary] = [
-		{"id": &"day", "label": "Dia"},
-		{"id": &"night", "label": "Noite"},
-		{"id": &"rain", "label": "Chuva"},
-		{"id": &"rain_night", "label": "Chuva + Noite"},
+		{"id": &"day", "key": "debug.weather.day"},
+		{"id": &"night", "key": "debug.weather.night"},
+		{"id": &"rain", "key": "debug.weather.rain"},
+		{"id": &"rain_night", "key": "debug.weather.rain_night"},
 	]
 	for w_def: Dictionary in w_defs:
 		var w_id: StringName = w_def["id"]
 		var btn := Button.new()
-		btn.text = String(w_def["label"])
+		btn.text = LocalizationManager.t(str(w_def["key"]))
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(select_weather_preset.bind(w_id))
 		weather_row.add_child(btn)
 		_weather_buttons[w_id] = btn
 
 	# --- Ativar Psicose e Medo ---
-	var psy_header := Label.new()
-	psy_header.text = "Medo e Opções de Psicose (Níveis 1–6)"
-	psy_header.add_theme_font_size_override("font_size", 14)
-	psy_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	content.add_child(psy_header)
+	_psy_header = Label.new()
+	_psy_header.text = LocalizationManager.t("debug.psychosis_header")
+	_psy_header.add_theme_font_size_override("font_size", 14)
+	_psy_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_psy_header)
 
 	var psy_grid := HFlowContainer.new()
 	psy_grid.add_theme_constant_override("h_separation", 8)
@@ -214,56 +236,57 @@ func _build_ui() -> void:
 	content.add_child(psy_grid)
 
 	var psy_defs: Array[Dictionary] = [
-		{"lvl": 1, "label": "1: Vida Marinha"},
-		{"lvl": 2, "label": "2: Visibilidade"},
-		{"lvl": 3, "label": "3: Sons"},
-		{"lvl": 4, "label": "4: Vultos"},
-		{"lvl": 5, "label": "5: Oxigênio+"},
-		{"lvl": 6, "label": "6: Corte Cabo"},
+		{"lvl": 1, "key": "debug.psychosis.level_1"},
+		{"lvl": 2, "key": "debug.psychosis.level_2"},
+		{"lvl": 3, "key": "debug.psychosis.level_3"},
+		{"lvl": 4, "key": "debug.psychosis.level_4"},
+		{"lvl": 5, "key": "debug.psychosis.level_5"},
+		{"lvl": 6, "key": "debug.psychosis.level_6"},
 	]
 	for p_def: Dictionary in psy_defs:
 		var lvl: int = int(p_def["lvl"])
 		var btn := Button.new()
-		btn.text = String(p_def["label"])
+		btn.text = LocalizationManager.t(str(p_def["key"]))
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(trigger_psychosis_level.bind(lvl))
 		psy_grid.add_child(btn)
+		_psy_buttons[lvl] = btn
 
 	var util_row := HFlowContainer.new()
 	util_row.add_theme_constant_override("h_separation", 8)
 	util_row.add_theme_constant_override("v_separation", 6)
 	content.add_child(util_row)
 
-	var auto_psy_btn := Button.new()
-	auto_psy_btn.text = "Disparar Próxima Psicose"
-	auto_psy_btn.focus_mode = Control.FOCUS_NONE
-	auto_psy_btn.pressed.connect(trigger_psychosis_level.bind(0))
-	util_row.add_child(auto_psy_btn)
+	_auto_psy_btn = Button.new()
+	_auto_psy_btn.text = LocalizationManager.t("debug.next_psychosis_btn")
+	_auto_psy_btn.focus_mode = Control.FOCUS_NONE
+	_auto_psy_btn.pressed.connect(trigger_psychosis_level.bind(0))
+	util_row.add_child(_auto_psy_btn)
 
-	var fear_plus_btn := Button.new()
-	fear_plus_btn.text = "+20% Medo"
-	fear_plus_btn.focus_mode = Control.FOCUS_NONE
-	fear_plus_btn.pressed.connect(_on_add_fear_pressed)
-	util_row.add_child(fear_plus_btn)
+	_fear_plus_btn = Button.new()
+	_fear_plus_btn.text = LocalizationManager.t("debug.add_fear_btn")
+	_fear_plus_btn.focus_mode = Control.FOCUS_NONE
+	_fear_plus_btn.pressed.connect(_on_add_fear_pressed)
+	util_row.add_child(_fear_plus_btn)
 
-	var prep6_btn := Button.new()
-	prep6_btn.text = "Preparar Nível 6 (5/5 + 95%)"
-	prep6_btn.focus_mode = Control.FOCUS_NONE
-	prep6_btn.pressed.connect(prepare_level6_prerequisites)
-	util_row.add_child(prep6_btn)
+	_prep6_btn = Button.new()
+	_prep6_btn.text = LocalizationManager.t("debug.prepare_level6_btn")
+	_prep6_btn.focus_mode = Control.FOCUS_NONE
+	_prep6_btn.pressed.connect(prepare_level6_prerequisites)
+	util_row.add_child(_prep6_btn)
 
-	var reset_btn := Button.new()
-	reset_btn.text = "Reset Medo / Psicose"
-	reset_btn.focus_mode = Control.FOCUS_NONE
-	reset_btn.pressed.connect(_on_reset_psychosis_pressed)
-	util_row.add_child(reset_btn)
+	_reset_btn = Button.new()
+	_reset_btn.text = LocalizationManager.t("debug.reset_psychosis_btn")
+	_reset_btn.focus_mode = Control.FOCUS_NONE
+	_reset_btn.pressed.connect(_on_reset_psychosis_pressed)
+	util_row.add_child(_reset_btn)
 
 	# --- Hotbar e Itens (Teste) ---
-	var items_header := Label.new()
-	items_header.text = "Hotbar e Itens (Teste)"
-	items_header.add_theme_font_size_override("font_size", 14)
-	items_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
-	content.add_child(items_header)
+	_items_header = Label.new()
+	_items_header.text = LocalizationManager.t("debug.items_header")
+	_items_header.add_theme_font_size_override("font_size", 14)
+	_items_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_items_header)
 
 	_items_label = Label.new()
 	_items_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -276,17 +299,17 @@ func _build_ui() -> void:
 	items_row.add_theme_constant_override("v_separation", 6)
 	content.add_child(items_row)
 
-	var clear_cd_btn := Button.new()
-	clear_cd_btn.text = "Zerar Cooldowns (Itens)"
-	clear_cd_btn.focus_mode = Control.FOCUS_NONE
-	clear_cd_btn.pressed.connect(_on_reset_item_cooldowns_pressed)
-	items_row.add_child(clear_cd_btn)
+	_clear_cd_btn = Button.new()
+	_clear_cd_btn.text = LocalizationManager.t("debug.clear_cooldowns_btn")
+	_clear_cd_btn.focus_mode = Control.FOCUS_NONE
+	_clear_cd_btn.pressed.connect(_on_reset_item_cooldowns_pressed)
+	items_row.add_child(_clear_cd_btn)
 
-	var restore_items_btn := Button.new()
-	restore_items_btn.text = "Restaurar Itens Iniciais"
-	restore_items_btn.focus_mode = Control.FOCUS_NONE
-	restore_items_btn.pressed.connect(_on_restore_initial_items_pressed)
-	items_row.add_child(restore_items_btn)
+	_restore_items_btn = Button.new()
+	_restore_items_btn.text = LocalizationManager.t("debug.restore_items_btn")
+	_restore_items_btn.focus_mode = Control.FOCUS_NONE
+	_restore_items_btn.pressed.connect(_on_restore_initial_items_pressed)
+	items_row.add_child(_restore_items_btn)
 
 	_status_label = Label.new()
 	_status_label.text = ""
@@ -296,13 +319,62 @@ func _build_ui() -> void:
 	add_child(_status_label)
 
 
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localized_texts()
+
+
+func _apply_localized_texts() -> void:
+	if _header_label != null:
+		_header_label.text = LocalizationManager.t("debug.header")
+	if _stats_header != null:
+		_stats_header.text = LocalizationManager.t("debug.stats_header")
+	if _gear_header != null:
+		_gear_header.text = LocalizationManager.t("debug.gear_header")
+	if _rope_lbl != null:
+		_rope_lbl.text = LocalizationManager.t("debug.rope_length_label")
+	if _o2_lbl != null:
+		_o2_lbl.text = LocalizationManager.t("debug.oxygen_total_label")
+	if _refill_btn != null:
+		_refill_btn.text = LocalizationManager.t("debug.refill_o2_btn")
+	if _unlimited_o2_check != null:
+		_unlimited_o2_check.text = LocalizationManager.t("debug.unlimited_o2_check")
+	if _weather_header != null:
+		_weather_header.text = LocalizationManager.t("debug.weather_header")
+	for w_id: StringName in _weather_buttons.keys():
+		var w_btn: Button = _weather_buttons[w_id] as Button
+		if w_btn != null:
+			w_btn.text = LocalizationManager.t("debug.weather.%s" % String(w_id))
+	if _psy_header != null:
+		_psy_header.text = LocalizationManager.t("debug.psychosis_header")
+	for lvl: int in _psy_buttons.keys():
+		var p_btn: Button = _psy_buttons[lvl] as Button
+		if p_btn != null:
+			p_btn.text = LocalizationManager.t("debug.psychosis.level_%d" % lvl)
+	if _auto_psy_btn != null:
+		_auto_psy_btn.text = LocalizationManager.t("debug.next_psychosis_btn")
+	if _fear_plus_btn != null:
+		_fear_plus_btn.text = LocalizationManager.t("debug.add_fear_btn")
+	if _prep6_btn != null:
+		_prep6_btn.text = LocalizationManager.t("debug.prepare_level6_btn")
+	if _reset_btn != null:
+		_reset_btn.text = LocalizationManager.t("debug.reset_psychosis_btn")
+	if _items_header != null:
+		_items_header.text = LocalizationManager.t("debug.items_header")
+	if _clear_cd_btn != null:
+		_clear_cd_btn.text = LocalizationManager.t("debug.clear_cooldowns_btn")
+	if _restore_items_btn != null:
+		_restore_items_btn.text = LocalizationManager.t("debug.restore_items_btn")
+	sync_controls_from_systems()
+	refresh_readout()
+
+
 func sync_controls_from_systems() -> void:
 	_syncing = true
 	if _player != null and _player.tether_cable != null and _rope_slider != null:
 		var r_len: float = _player.tether_cable.get_max_length()
 		_rope_slider.value = r_len
 		if _rope_value_label != null:
-			_rope_value_label.text = "%.0f m" % r_len
+			_rope_value_label.text = LocalizationManager.t("debug.rope_value", {"meters": "%.0f" % r_len})
 	if _player != null and _player.oxygen_system != null:
 		var max_o2: float = _player.oxygen_system.max_oxygen
 		if _oxygen_slider != null:
@@ -320,10 +392,12 @@ func refresh_readout() -> void:
 		return
 
 	var fps: int = int(Engine.get_frames_per_second())
-	var weather_name: String = _weather.get_weather_name() if _weather != null else "Dia"
-	var atmo_text: String = "Superfície"
+	var weather_name: String = _weather.get_weather_name() if _weather != null else LocalizationManager.t("weather.day")
+	var atmo_text: String = LocalizationManager.t("debug.atmo_surface")
 	if _weather != null and _weather.water_atmosphere != null and _weather.water_atmosphere.is_underwater():
-		atmo_text = "Submerso (%.1fm)" % _weather.water_atmosphere.get_submersion_depth()
+		atmo_text = LocalizationManager.t("debug.atmo_submerged", {
+			"depth": "%.1f" % _weather.water_atmosphere.get_submersion_depth(),
+		})
 	var seed_text: String = str(_map.get_world_seed()) if _map != null else "-"
 
 	var state_text: String = "-"
@@ -333,7 +407,8 @@ func refresh_readout() -> void:
 
 	if _player != null and is_instance_valid(_player):
 		if _player.state_machine != null and _player.state_machine.current_state != null:
-			state_text = String(_player.state_machine.current_state.name)
+			var raw_state: String = String(_player.state_machine.current_state.name)
+			state_text = LocalizationManager.t("hud.states.%s" % raw_state, {}, raw_state)
 		if _player.ocean != null and _player.ocean.has_method(&"get_biome_name_at"):
 			biome_text = _player.ocean.get_biome_name_at(_player.global_position.x, _player.global_position.z)
 		if _player.oxygen_system != null:
@@ -341,25 +416,25 @@ func refresh_readout() -> void:
 		if _player.tether_cable != null:
 			var rope_suffix: String = ""
 			if _player.tether_cable.is_winching_heavy_target():
-				rope_suffix = " (Içando)"
+				rope_suffix = LocalizationManager.t("debug.rope_suffix_winching")
 			elif _player.tether_cable.is_attached_to_heavy_target():
-				rope_suffix = " (Alvo)"
-			rope_text = "%.1f/%.0fm%s" % [
-				_player.tether_cable.get_current_length(),
-				_player.tether_cable.get_max_length(),
-				rope_suffix,
-			]
+				rope_suffix = LocalizationManager.t("debug.rope_suffix_target")
+			rope_text = LocalizationManager.t("debug.rope_readout", {
+				"current": "%.1f" % _player.tether_cable.get_current_length(),
+				"max": "%.0f" % _player.tether_cable.get_max_length(),
+				"suffix": rope_suffix,
+			})
 
-	_stats_label.text = "FPS: %d | Clima: %s | %s | Seed: %s\nEstado: %s | Bioma: %s | O2: %s | Corda: %s" % [
-		fps,
-		weather_name,
-		atmo_text,
-		seed_text,
-		state_text,
-		biome_text,
-		o2_text,
-		rope_text,
-	]
+	_stats_label.text = LocalizationManager.t("debug.stats_readout", {
+		"fps": fps,
+		"weather": weather_name,
+		"atmo": atmo_text,
+		"seed": seed_text,
+		"state": state_text,
+		"biome": biome_text,
+		"o2": o2_text,
+		"rope": rope_text,
+	})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
 		var snap: Dictionary = _psicose.get_debug_snapshot()
@@ -369,42 +444,45 @@ func refresh_readout() -> void:
 		var profile_str: String = str(f_data.get("climate_profile", "cloudy"))
 		var depth_val: float = float(f_data.get("submerged_depth", 0.0))
 		var reasons: PackedStringArray = f_data.get("relief_reasons", PackedStringArray()) as PackedStringArray
-		var relief_str: String = ", ".join(reasons) if not reasons.is_empty() else "nenhum"
-		_fear_label.text = "Medo (invisível): %.1f%% (%+.2f%%/s | %s | %.1fm | Alívio: %s)" % [
-			fear_val,
-			net_rate,
-			profile_str,
-			depth_val,
-			relief_str,
-		]
-		var active_psy: String = str(snap.get("active_psychosis", "Nenhuma"))
+		var localized_reasons := PackedStringArray()
+		for reason: String in reasons:
+			localized_reasons.append(LocalizationManager.t("debug.relief_reasons.%s" % reason, {}, reason))
+		var relief_str: String = ", ".join(localized_reasons) if not localized_reasons.is_empty() else LocalizationManager.t("debug.relief_none")
+		_fear_label.text = LocalizationManager.t("debug.fear_readout", {
+			"fear": "%.1f" % fear_val,
+			"rate": "%+.2f" % net_rate,
+			"profile": profile_str,
+			"depth": "%.1f" % depth_val,
+			"relief": relief_str,
+		})
+		var active_psy: String = str(snap.get("active_psychosis", LocalizationManager.t("psychosis.levels.none")))
 		var cd: float = float(snap.get("cooldown_left", 0.0))
 		var prereq_cnt: int = int(snap.get("prereq_count", 0))
 		var cut_done: bool = bool(snap.get("cable_cut_done", false))
-		_psychosis_label.text = "Psicose: %s | Prereq: %d/5 | CD: %.1fs | Corte: %s" % [
-			active_psy,
-			prereq_cnt,
-			cd,
-			"Sim" if cut_done else "Não",
-		]
+		_psychosis_label.text = LocalizationManager.t("debug.psychosis_readout", {
+			"active": active_psy,
+			"prereq": prereq_cnt,
+			"cd": "%.1f" % cd,
+			"cut": LocalizationManager.t("common.yes" if cut_done else "common.no"),
+		})
 
 	if _items_label != null and _player != null and _player.item_controller != null:
 		var item_snap: Dictionary = _player.item_controller.get_debug_snapshot()
-		var flash_str: String = "ON" if bool(item_snap.get("flashlight_on", false)) else "OFF"
+		var flash_str: String = LocalizationManager.t("common.on" if bool(item_snap.get("flashlight_on", false)) else "common.off")
 		var calm_pts: float = float(item_snap.get("calmative_remaining_points", 0.0))
 		var calm_t: float = float(item_snap.get("calmative_time_left", 0.0))
 		var caf_spd: float = float(item_snap.get("caffeine_speed_left", 0.0))
 		var caf_rep: float = float(item_snap.get("caffeine_repeat_elapsed", -1.0))
 		var caf_vis: float = float(item_snap.get("caffeine_vision_penalty_left", 0.0))
-		var rep_str: String = ("%.0fs" % caf_rep) if caf_rep >= 0.0 else "-"
-		_items_label.text = "Lanterna: %s | Calmante: -%.1f pts (%.0fs) | Cafeína Vel+: %.0fs | Janela 5m: %s | Visão-: %.0fs" % [
-			flash_str,
-			calm_pts,
-			calm_t,
-			caf_spd,
-			rep_str,
-			caf_vis,
-		]
+		var rep_str: String = LocalizationManager.t("common.seconds_short", {"seconds": "%.0f" % caf_rep}) if caf_rep >= 0.0 else "-"
+		_items_label.text = LocalizationManager.t("debug.items_readout", {
+			"flash": flash_str,
+			"calm_pts": "%.1f" % calm_pts,
+			"calm_t": "%.0f" % calm_t,
+			"caf_spd": "%.0f" % caf_spd,
+			"caf_rep": rep_str,
+			"caf_vis": "%.0f" % caf_vis,
+		})
 
 
 func set_rope_length(new_len: float) -> void:
@@ -427,7 +505,7 @@ func refill_oxygen() -> void:
 	if _player != null and _player.oxygen_system != null:
 		_player.oxygen_system.refill_oxygen()
 		if _status_label != null:
-			_status_label.text = "Oxigênio recarregado para 100%."
+			_status_label.text = LocalizationManager.t("debug.status_o2_refilled")
 	refresh_readout()
 
 
@@ -458,9 +536,9 @@ func trigger_psychosis_level(level: int) -> int:
 	var triggered: PsicoseManager.PsychosisType = _psicose.force_trigger_psychosis(forced)
 	if _status_label != null:
 		if triggered == PsicoseManager.PsychosisType.NONE and level == int(PsicoseManager.PsychosisType.CABLE_CUT):
-			_status_label.text = "Nível 6 exige 1–5 ocorridos, medo >90% (ou >30% missão) e estar conectado ao cabo."
+			_status_label.text = LocalizationManager.t("debug.status_level6_blocked")
 		else:
-			_status_label.text = "Psicose ativada: nível %d." % int(triggered)
+			_status_label.text = LocalizationManager.t("debug.status_psychosis_triggered", {"level": int(triggered)})
 	refresh_readout()
 	return int(triggered)
 
@@ -472,13 +550,13 @@ func prepare_level6_prerequisites() -> void:
 		_psicose.force_trigger_psychosis(lvl as PsicoseManager.PsychosisType)
 	_psicose.set_fear(95.0)
 	if _status_label != null:
-		_status_label.text = "Pré-requisitos 1–5 marcados e medo em 95%. Pronto para testar Nível 6."
+		_status_label.text = LocalizationManager.t("debug.status_level6_prepared")
 	refresh_readout()
 
 
 func _apply_rope_length(new_len: float) -> void:
 	if _rope_value_label != null:
-		_rope_value_label.text = "%.0f m" % new_len
+		_rope_value_label.text = LocalizationManager.t("debug.rope_value", {"meters": "%.0f" % new_len})
 	if _player != null and _player.tether_cable != null:
 		_player.tether_cable.set_max_length(new_len)
 	elif _player != null and _player.boat != null and _player.boat.has_method(&"get_tether_reel"):
@@ -520,7 +598,7 @@ func _on_add_fear_pressed() -> void:
 	if _psicose != null:
 		_psicose.add_fear(20.0)
 		if _status_label != null:
-			_status_label.text = "Medo aumentado em +20%."
+			_status_label.text = LocalizationManager.t("debug.status_fear_added")
 	refresh_readout()
 
 
@@ -528,7 +606,7 @@ func _on_reset_psychosis_pressed() -> void:
 	if _psicose != null:
 		_psicose.reset_fear_and_psychosis()
 		if _status_label != null:
-			_status_label.text = "Medo e estados de psicose reiniciados."
+			_status_label.text = LocalizationManager.t("debug.status_psychosis_reset")
 	refresh_readout()
 
 
@@ -536,7 +614,7 @@ func _on_reset_item_cooldowns_pressed() -> void:
 	if _player != null and _player.item_controller != null:
 		_player.item_controller.reset_all_cooldowns()
 		if _status_label != null:
-			_status_label.text = "Cooldowns dos itens zerados."
+			_status_label.text = LocalizationManager.t("debug.status_cooldowns_cleared")
 	refresh_readout()
 
 
@@ -544,7 +622,7 @@ func _on_restore_initial_items_pressed() -> void:
 	if _player != null and _player.item_controller != null:
 		_player.item_controller.restore_initial_items()
 		if _status_label != null:
-			_status_label.text = "Itens iniciais da hotbar restaurados."
+			_status_label.text = LocalizationManager.t("debug.status_items_restored")
 	refresh_readout()
 
 

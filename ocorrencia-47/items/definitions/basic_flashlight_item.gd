@@ -12,12 +12,16 @@ extends ContinuousItem
 func _init() -> void:
 	super._init()
 	item_id = &"basic_flashlight"
-	display_name = "Lanterna Básica"
-	short_label = "Lanterna"
-	description = "Ilumina debaixo d'água até 15m com feixe estreito e bateria infinita."
+	display_name_key = "items.basic_flashlight.display_name"
+	short_label_key = "items.basic_flashlight.short_label"
+	description_key = "items.basic_flashlight.description"
+	placeholder_text_key = "items.basic_flashlight.placeholder"
+	display_name = LocalizationManager.t(display_name_key, {}, "Lanterna Básica")
+	short_label = LocalizationManager.t(short_label_key, {}, "Lanterna")
+	description = LocalizationManager.t(description_key, {}, "Ilumina debaixo d'água até 15m com feixe estreito e bateria infinita.")
 	activation_mode = ActivationMode.CLICK
 	icon = ItemBase.load_icon_safe("res://items/assets/icone_lanterna_basica.png")
-	placeholder_text = "LANT"
+	placeholder_text = LocalizationManager.t(placeholder_text_key, {}, "LANT")
 	placeholder_color = Color(0.96, 0.72, 0.30, 1.0)
 
 
@@ -26,7 +30,7 @@ func _validate_custom_requirements(context: ItemUseContext) -> Dictionary:
 		return {"ok": true, "reason": ""}
 	return {
 		"ok": false,
-		"reason": "Lanterna: use apenas debaixo d'água, na chuva ou à noite.",
+		"reason": LocalizationManager.t("items.basic_flashlight.requirement_failed"),
 	}
 
 

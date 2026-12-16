@@ -4,23 +4,25 @@ extends Node
 
 signal settings_changed()
 signal controls_changed()
+signal language_changed(language_code: String)
 
 const CONFIG_PATH := "user://game_settings.cfg"
+const DEFAULT_LANGUAGE: String = "pt-br"
 
 const REMAPPABLE_ACTIONS: Array[Dictionary] = [
-	{"action": &"move_forward", "label": "Avançar"},
-	{"action": &"move_backward", "label": "Recuar"},
-	{"action": &"move_left", "label": "Esquerda"},
-	{"action": &"move_right", "label": "Direita"},
-	{"action": &"sprint", "label": "Correr / Impulso"},
-	{"action": &"jump", "label": "Pular / Embarcar"},
-	{"action": &"swim_up", "label": "Subir (Nado)"},
-	{"action": &"swim_down", "label": "Descer (Nado)"},
-	{"action": &"interact", "label": "Interagir / Cabo"},
-	{"action": &"toggle_camera", "label": "Alternar Câmera"},
-	{"action": &"toggle_headlight", "label": "Alternar Farol"},
-	{"action": &"toggle_siren", "label": "Alternar Sirene"},
-	{"action": &"toggle_autopilot", "label": "Piloto Automático"},
+	{"action": &"move_forward", "label_key": "controls.actions.move_forward"},
+	{"action": &"move_backward", "label_key": "controls.actions.move_backward"},
+	{"action": &"move_left", "label_key": "controls.actions.move_left"},
+	{"action": &"move_right", "label_key": "controls.actions.move_right"},
+	{"action": &"sprint", "label_key": "controls.actions.sprint"},
+	{"action": &"jump", "label_key": "controls.actions.jump"},
+	{"action": &"swim_up", "label_key": "controls.actions.swim_up"},
+	{"action": &"swim_down", "label_key": "controls.actions.swim_down"},
+	{"action": &"interact", "label_key": "controls.actions.interact"},
+	{"action": &"toggle_camera", "label_key": "controls.actions.toggle_camera"},
+	{"action": &"toggle_headlight", "label_key": "controls.actions.toggle_headlight"},
+	{"action": &"toggle_siren", "label_key": "controls.actions.toggle_siren"},
+	{"action": &"toggle_autopilot", "label_key": "controls.actions.toggle_autopilot"},
 ]
 
 const DEFAULT_FALLBACK_KEYS: Dictionary = {
@@ -39,6 +41,7 @@ const DEFAULT_BRIGHTNESS: float = 1.0
 @export var unlimited_oxygen_enabled: bool = false
 @export var debug_mode_enabled: bool = false
 
+var language: String = DEFAULT_LANGUAGE
 var fullscreen_enabled: bool = false
 var brightness: float = DEFAULT_BRIGHTNESS
 var bus_volumes: Dictionary = {
@@ -57,6 +60,7 @@ func _ready() -> void:
 	_capture_default_controls()
 	_ensure_audio_buses()
 	load_from_disk()
+	language = LocalizationManager.set_language(language)
 
 
 func _ensure_required_input_actions() -> void:
@@ -102,8 +106,33 @@ func get_action_keycode(action_name: StringName) -> Key:
 func get_action_key_label(action_name: StringName) -> String:
 	var keycode: Key = get_action_keycode(action_name)
 	if keycode == KEY_NONE:
-		return "---"
+		return LocalizationManager.t("controls.unbound", {}, "---")
 	return OS.get_keycode_string(keycode)
+
+
+func get_action_label(action_name: StringName) -> String:
+	for entry: Dictionary in REMAPPABLE_ACTIONS:
+		if entry["action"] == action_name:
+			var label_key: String = str(entry.get("label_key", ""))
+			if not label_key.is_empty():
+				return LocalizationManager.t(label_key, {}, String(action_name))
+	return String(action_name)
+
+
+func set_language(lang_code: String, persist: bool = true) -> String:
+	var resolved: String = LocalizationManager.set_language(lang_code)
+	var changed: bool = language != resolved
+	language = resolved
+	if persist:
+		save_to_disk()
+	if changed:
+		language_changed.emit(language)
+		settings_changed.emit()
+	return language
+
+
+func get_language() -> String:
+	return language
 
 
 func rebind_action(action_name: StringName, new_keycode: Key) -> Dictionary:
@@ -246,6 +275,7 @@ func _apply_audio_bus(bus_name: String, linear_value: float) -> void:
 
 func save_to_disk() -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("general", "language", language)
 	for entry: Dictionary in REMAPPABLE_ACTIONS:
 		var action_name: StringName = entry["action"]
 		cfg.set_value("controls", String(action_name), int(get_action_keycode(action_name)))
@@ -259,7 +289,10 @@ func save_to_disk() -> void:
 func load_from_disk() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
+		language = LocalizationManager.set_language(DEFAULT_LANGUAGE)
 		return
+	var loaded_lang: String = str(cfg.get_value("general", "language", DEFAULT_LANGUAGE))
+	language = LocalizationManager.set_language(loaded_lang)
 	for entry: Dictionary in REMAPPABLE_ACTIONS:
 		var action_name: StringName = entry["action"]
 		if cfg.has_section_key("controls", String(action_name)):

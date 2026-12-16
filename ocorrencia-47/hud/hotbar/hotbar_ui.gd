@@ -22,6 +22,17 @@ func _ready() -> void:
 	alignment = BoxContainer.ALIGNMENT_END
 	add_theme_constant_override(&"separation", 4)
 	_build_ui()
+	LocalizationManager.connect_language_changed(_on_language_changed)
+
+
+func _exit_tree() -> void:
+	LocalizationManager.disconnect_language_changed(_on_language_changed)
+
+
+func _on_language_changed(_lang_code: String) -> void:
+	_refresh_all_slots()
+	_sync_controller_state()
+	_update_effects_label()
 
 
 func _build_ui() -> void:
@@ -78,7 +89,7 @@ func _build_ui() -> void:
 		name_lbl.add_theme_color_override(&"font_color", Color(0.84, 0.90, 0.95, 0.92))
 		name_lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.04, 0.06, 0.92))
 		name_lbl.add_theme_constant_override(&"outline_size", 2)
-		name_lbl.text = "Vazio"
+		name_lbl.text = LocalizationManager.t("hotbar.empty_slot")
 		col.add_child(name_lbl)
 		_name_labels.append(name_lbl)
 
@@ -90,7 +101,7 @@ func _build_ui() -> void:
 	_hint_label.add_theme_color_override(&"font_color", Color(0.72, 0.80, 0.86, 0.85))
 	_hint_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.04, 0.06, 0.90))
 	_hint_label.add_theme_constant_override(&"outline_size", 2)
-	_hint_label.text = "[1-4] Usar / Segurar | [R] Organizar Bóias"
+	_hint_label.text = LocalizationManager.t("hotbar.hint_normal")
 	add_child(_hint_label)
 
 
@@ -145,7 +156,7 @@ func _refresh_all_slots() -> void:
 	for i: int in range(_slots.size()):
 		var item: ItemBase = _hotbar_data.get_slot(i)
 		_slots[i].set_item(item)
-		_name_labels[i].text = item.short_label if item != null else "Vazio"
+		_name_labels[i].text = item.get_short_label() if item != null else LocalizationManager.t("hotbar.empty_slot")
 
 
 func _sync_controller_state() -> void:
@@ -190,15 +201,22 @@ func _update_effects_label() -> void:
 	var calm_pts: float = float(summary.get("calmative_remaining_points", 0.0))
 	var calm_time: float = float(summary.get("calmative_time_left", 0.0))
 	if calm_pts > 0.05:
-		parts.append("Calmante: -%.0f psicose (%s)" % [calm_pts, ItemBase.format_time(calm_time)])
+		parts.append(LocalizationManager.t("hotbar.effects.calmative", {
+			"points": "%.0f" % calm_pts,
+			"time": ItemBase.format_time(calm_time),
+		}))
 
 	var speed_left: float = float(summary.get("caffeine_speed_left", 0.0))
 	if speed_left > 0.05:
-		parts.append("Cafeína Vel+: %s" % ItemBase.format_time(speed_left))
+		parts.append(LocalizationManager.t("hotbar.effects.caffeine_speed", {
+			"time": ItemBase.format_time(speed_left),
+		}))
 
 	var vision_left: float = float(summary.get("caffeine_vision_penalty_left", 0.0))
 	if vision_left > 0.05:
-		parts.append("Visão Reduzida: %s" % ItemBase.format_time(vision_left))
+		parts.append(LocalizationManager.t("hotbar.effects.vision_penalty", {
+			"time": ItemBase.format_time(vision_left),
+		}))
 
 	if parts.is_empty():
 		_effects_label.visible = false
@@ -211,13 +229,13 @@ func _update_hint_label(disabled: bool, reorder: bool) -> void:
 	if _hint_label == null:
 		return
 	if disabled:
-		_hint_label.text = "Hotbar desabilitada na pilotagem"
+		_hint_label.text = LocalizationManager.t("hotbar.hint_disabled")
 		_hint_label.add_theme_color_override(&"font_color", Color(0.65, 0.70, 0.76, 0.75))
 	elif reorder:
-		_hint_label.text = "ORGANIZAR: Arraste uma bóia sobre outra ou tecle 2 números [1-4] | [R] Concluir"
+		_hint_label.text = LocalizationManager.t("hotbar.hint_reorder")
 		_hint_label.add_theme_color_override(&"font_color", Color(0.42, 0.94, 0.98, 0.98))
 	else:
-		_hint_label.text = "[1-4] Usar / Segurar | [R] Organizar Bóias"
+		_hint_label.text = LocalizationManager.t("hotbar.hint_normal")
 		_hint_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.90, 0.88))
 
 

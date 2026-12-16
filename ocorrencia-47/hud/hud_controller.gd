@@ -14,6 +14,7 @@ const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
 @onready var status_label: Label = $OverlayRoot/StatusLabel as Label
 @onready var prompt_label: Label = $OverlayRoot/PromptLabel as Label
 @onready var game_over_overlay: ColorRect = $OverlayRoot/GameOverOverlay as ColorRect
+@onready var game_over_title: Label = $OverlayRoot/GameOverOverlay/CenterContainer/VBoxContainer/GameOverTitle as Label
 @onready var game_over_countdown: Label = $OverlayRoot/GameOverOverlay/CenterContainer/VBoxContainer/GameOverCountdown as Label
 
 var _player: Player = null
@@ -36,6 +37,21 @@ func _ready() -> void:
 		_enforce_mouse_filter_ignore(overlay_root)
 	if game_over_overlay != null:
 		game_over_overlay.visible = false
+	LocalizationManager.connect_language_changed(_on_language_changed)
+	_apply_localized_texts()
+
+
+func _exit_tree() -> void:
+	LocalizationManager.disconnect_language_changed(_on_language_changed)
+
+
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localized_texts()
+
+
+func _apply_localized_texts() -> void:
+	if game_over_title != null:
+		game_over_title.text = LocalizationManager.t("hud.game_over.title")
 	_sync_oxygen_ui()
 
 
@@ -170,36 +186,48 @@ func _process(_delta: float) -> void:
 		if game_over_overlay != null:
 			game_over_overlay.visible = true
 		if game_over_countdown != null:
-			game_over_countdown.text = "Retornando ao barco em %.1fs..." % maxf(_oxygen_system.get_respawn_time_left(), 0.0)
+			game_over_countdown.text = LocalizationManager.t("hud.game_over.countdown", {
+				"seconds": "%.1f" % maxf(_oxygen_system.get_respawn_time_left(), 0.0),
+			})
 
 	if _player == null or _player.state_machine == null:
 		return
 
 	var sm: PlayerStateMachine = _player.state_machine
 	var state_name: String = str(sm.current_state.name) if sm.current_state != null else "None"
-	var autopilot_text: String = "ON" if (_boat != null and _boat.autopilot_enabled) else "OFF"
+	var state_display: String = LocalizationManager.t("hud.states.%s" % state_name, {}, state_name)
+	var autopilot_text: String = LocalizationManager.t("common.on" if (_boat != null and _boat.autopilot_enabled) else "common.off")
 	var tether_text: String = _format_tether_status(sm)
 
 	if status_label != null:
 		var speed_text: String = ""
 		if state_name == "Piloting" and _boat != null:
-			speed_text = " | %.1f km/h" % _boat.get_forward_speed_kmh()
+			speed_text = LocalizationManager.t("hud.status_speed", {
+				"speed": "%.1f" % _boat.get_forward_speed_kmh(),
+			})
 		var depth_text: String = ""
 		if _player.ocean != null and _player.ocean.has_method(&"get_seabed_info_at"):
 			var info: Dictionary = _player.ocean.get_seabed_info_at(_player.global_position.x, _player.global_position.z)
 			if not info.is_empty():
-				depth_text = " | Fundo: %.1fm (%s)" % [float(info.get("depth", 0.0)), str(info.get("biome_name", ""))]
+				var biome_display: String = _player.ocean.get_biome_name_at(_player.global_position.x, _player.global_position.z)
+				depth_text = LocalizationManager.t("hud.status_depth", {
+					"depth": "%.1f" % float(info.get("depth", 0.0)),
+					"biome": biome_display,
+				})
 		var rescue_text: String = ""
 		if _objectives != null and _objectives.get_total_target_count() > 0:
-			rescue_text = " | Resgates: %d/%d" % [_objectives.get_rescued_count(), _objectives.get_total_target_count()]
-		status_label.text = "Estado: %s%s | Cabo: %s | Piloto Auto: %s%s%s" % [
-			state_name,
-			speed_text,
-			tether_text,
-			autopilot_text,
-			depth_text,
-			rescue_text,
-		]
+			rescue_text = LocalizationManager.t("hud.status_rescues", {
+				"rescued": _objectives.get_rescued_count(),
+				"total": _objectives.get_total_target_count(),
+			})
+		status_label.text = LocalizationManager.t("hud.status_line", {
+			"state": state_display,
+			"speed": speed_text,
+			"tether": tether_text,
+			"autopilot": autopilot_text,
+			"depth": depth_text,
+			"rescues": rescue_text,
+		})
 
 	var aimed_btn: StringName = _update_pilot_crosshair(sm)
 	if prompt_label != null:
@@ -232,21 +260,29 @@ func _format_tether_status(sm: PlayerStateMachine) -> String:
 	if _player != null and _player.tether_cable != null:
 		if _player.tether_cable.is_winching_heavy_target():
 			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
-			var t_name: String = target.display_name if target != null else "Objeto"
-			return "Içando %s (%.1fm)" % [t_name, _player.tether_cable.get_heavy_target_distance()]
+			var t_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_object")
+			return LocalizationManager.t("hud.tether.winching", {
+				"target": t_name,
+				"distance": "%.1f" % _player.tether_cable.get_heavy_target_distance(),
+			})
 		if _player.tether_cable.is_attached_to_heavy_target():
 			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
-			var t_name: String = target.display_name if target != null else "Objeto"
+			var t_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_object")
 			var stretch: float = _player.tether_cable.get_stretch_ratio()
-			return "Preso em %s (%d%%)" % [t_name, roundi(clampf(stretch, 0.0, 1.0) * 100.0)]
+			return LocalizationManager.t("hud.tether.attached_target", {
+				"target": t_name,
+				"pct": roundi(clampf(stretch, 0.0, 1.0) * 100.0),
+			})
 	if sm.is_linked:
 		if _player != null and _player.tether_cable != null and _player.tether_cable.has_method(&"get_stretch_ratio"):
 			var stretch: float = float(_player.tether_cable.call(&"get_stretch_ratio"))
-			return "Vinculado (%d%%)" % roundi(clampf(stretch, 0.0, 1.0) * 100.0)
-		return "Vinculado"
+			return LocalizationManager.t("hud.tether.linked_pct", {
+				"pct": roundi(clampf(stretch, 0.0, 1.0) * 100.0),
+			})
+		return LocalizationManager.t("hud.tether.linked")
 	if sm.has_tether_attached:
-		return "Amarrado"
-	return "Não"
+		return LocalizationManager.t("hud.tether.attached_deck")
+	return LocalizationManager.t("hud.tether.none")
 
 
 func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:
@@ -254,7 +290,9 @@ func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:
 		oxygen_bar.max_value = maxf(max_value, 0.001)
 		oxygen_bar.value = current
 	if oxygen_label != null:
-		oxygen_label.text = "Oxigênio: %d%%" % roundi(clampf(ratio, 0.0, 1.0) * 100.0)
+		oxygen_label.text = LocalizationManager.t("hud.oxygen_label", {
+			"pct": roundi(clampf(ratio, 0.0, 1.0) * 100.0),
+		})
 
 	var threshold: float = _oxygen_system.agony_threshold_ratio if _oxygen_system != null else DEFAULT_AGONY_THRESHOLD
 	var in_agony: bool = ratio < threshold
@@ -284,8 +322,12 @@ func _apply_vignette_intensity() -> void:
 func _on_drowned() -> void:
 	if game_over_overlay != null:
 		game_over_overlay.visible = true
+	if game_over_title != null:
+		game_over_title.text = LocalizationManager.t("hud.game_over.title")
 	if game_over_countdown != null and _oxygen_system != null:
-		game_over_countdown.text = "Retornando ao barco em %.1fs..." % maxf(_oxygen_system.get_respawn_time_left(), 0.0)
+		game_over_countdown.text = LocalizationManager.t("hud.game_over.countdown", {
+			"seconds": "%.1f" % maxf(_oxygen_system.get_respawn_time_left(), 0.0),
+		})
 
 
 func _on_respawn_completed() -> void:
@@ -297,46 +339,66 @@ func _resolve_prompt(sm: PlayerStateMachine, aimed_btn: StringName = &"") -> Str
 	var main_state: PlayerStateMachine.MainState = sm.get_main_state()
 	if main_state == PlayerStateMachine.MainState.PILOTING:
 		if aimed_btn == &"botao_farol":
-			var farol_verb: String = "Desligar" if (_boat != null and _boat.is_headlight_enabled()) else "Ligar"
-			return "[Clique] %s Farol" % farol_verb
+			var key: String = "hud.prompts.headlight_off" if (_boat != null and _boat.is_headlight_enabled()) else "hud.prompts.headlight_on"
+			return LocalizationManager.t(key)
 		if aimed_btn == &"botao_sirene":
-			var sirene_verb: String = "Desligar" if (_boat != null and _boat.is_siren_enabled()) else "Ligar"
-			return "[Clique] %s Sirene" % sirene_verb
-		return "[%s] Sair | [%s] Câmera | [%s] Piloto Auto | [%s] Farol | [%s] Sirene" % [
-			_get_action_key_label(&"interact", "E"),
-			_get_action_key_label(&"toggle_camera", "Tab"),
-			_get_action_key_label(&"toggle_autopilot", "T"),
-			_get_action_key_label(&"toggle_headlight", "1"),
-			_get_action_key_label(&"toggle_siren", "2"),
-		]
+			var key: String = "hud.prompts.siren_off" if (_boat != null and _boat.is_siren_enabled()) else "hud.prompts.siren_on"
+			return LocalizationManager.t(key)
+		return LocalizationManager.t("hud.prompts.piloting_controls", {
+			"interact": _get_action_key_label(&"interact", "E"),
+			"camera": _get_action_key_label(&"toggle_camera", "Tab"),
+			"autopilot": _get_action_key_label(&"toggle_autopilot", "T"),
+			"headlight": _get_action_key_label(&"toggle_headlight", "1"),
+			"siren": _get_action_key_label(&"toggle_siren", "2"),
+		})
 
 	var nearby: StringName = _player.get_nearby_interaction_group()
 	match nearby:
 		&"boat_control_panel":
-			return "[%s] Pilotar Barco" % _get_action_key_label(&"interact", "E")
+			return LocalizationManager.t("hud.prompts.pilot_boat", {
+				"key": _get_action_key_label(&"interact", "E"),
+			})
 		&"boat_tether_winch":
 			var key_lbl: String = _get_action_key_label(&"interact", "E")
 			if _player != null and _player.tether_cable != null and _player.tether_cable.is_attached_to_heavy_target():
 				var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
-				var target_name: String = target.display_name if target != null else "Objeto Pesado"
+				var target_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_heavy_object")
 				if _player.tether_cable.is_winching_heavy_target():
-					return "Içando %s... (%.1fm)" % [target_name, _player.tether_cable.get_heavy_target_distance()]
-				return "[%s] Ativar Guincho (Içar %s)" % [key_lbl, target_name]
-			return "[%s] Soltar Cabo" % key_lbl if sm.has_tether_attached else "[%s] Amarrar Cabo" % key_lbl
+					return LocalizationManager.t("hud.prompts.winch_winching", {
+						"target": target_name,
+						"distance": "%.1f" % _player.tether_cable.get_heavy_target_distance(),
+					})
+				return LocalizationManager.t("hud.prompts.winch_start", {
+					"key": key_lbl,
+					"target": target_name,
+				})
+			return LocalizationManager.t("hud.prompts.tether_detach" if sm.has_tether_attached else "hud.prompts.tether_attach", {
+				"key": key_lbl,
+			})
 		&"boat_ladder":
 			if main_state == PlayerStateMachine.MainState.SWIMMING:
-				return "[%s] Subir Escada" % _get_action_key_label(&"interact", "E")
+				return LocalizationManager.t("hud.prompts.climb_ladder", {
+					"key": _get_action_key_label(&"interact", "E"),
+				})
 		&"heavy_rescue_target":
 			var key_lbl: String = _get_action_key_label(&"interact", "E")
 			var target: RescueTarget = _player.get_nearby_heavy_rescue_target(true)
 			if target != null:
+				var target_name: String = target.get_display_name()
 				if sm.is_linked and target.can_attach_tether():
-					return "[%s] Prender Cabo em %s" % [key_lbl, target.display_name]
+					return LocalizationManager.t("hud.prompts.target_attach", {
+						"key": key_lbl,
+						"target": target_name,
+					})
 				if target.is_tethered():
-					return "Cabo preso em %s — volte ao barco para ativar o guincho" % target.display_name
+					return LocalizationManager.t("hud.prompts.target_tethered", {
+						"target": target_name,
+					})
 				if _player.tether_cable != null and _player.tether_cable.is_attached_to_heavy_target():
-					return "Cabo já preso em outro objeto — recolha no barco"
-				return "Amarre-se ao cabo no barco para resgatar %s" % target.display_name
+					return LocalizationManager.t("hud.prompts.target_cable_busy")
+				return LocalizationManager.t("hud.prompts.target_need_tether", {
+					"target": target_name,
+				})
 	return ""
 
 

@@ -56,15 +56,38 @@ var _video_menu: VBoxContainer = null
 var _audio_menu: VBoxContainer = null
 var _debug_panel: VBoxContainer = null
 
+var _main_title: Label = null
+var _main_subtitle: Label = null
+var _btn_play: Button = null
+var _btn_main_choices: Button = null
+var _btn_main_quit: Button = null
+var _language_label: Label = null
+var _language_option: OptionButton = null
+
+var _pause_title: Label = null
+var _btn_resume: Button = null
+var _btn_pause_choices: Button = null
+var _btn_back_to_main: Button = null
+var _btn_pause_quit: Button = null
+
+var _choices_title: Label = null
+var _btn_choices_back: Button = null
+
 
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	LocalizationManager.connect_language_changed(_on_language_changed)
+	_apply_localized_texts()
 	var vp: Viewport = get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
 		vp.size_changed.connect(_update_responsive_layout)
 	_update_responsive_layout()
+
+
+func _exit_tree() -> void:
+	LocalizationManager.disconnect_language_changed(_on_language_changed)
 
 
 func bind_systems(
@@ -90,6 +113,8 @@ func bind_systems(
 		_audio_menu.call(&"bind_settings", _settings)
 	if _debug_panel != null:
 		_debug_panel.call(&"bind_systems", _weather, _player, _map, _psicose, _settings)
+	_refresh_language_selector()
+	_apply_localized_texts()
 
 
 func _build_ui() -> void:
@@ -153,19 +178,19 @@ func _build_main_menu_view(parent: Control) -> void:
 	_main_view.add_theme_constant_override("separation", 14)
 	parent.add_child(_main_view)
 
-	var title := Label.new()
-	title.text = "OCORRÊNCIA 47"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
-	_main_view.add_child(title)
+	_main_title = Label.new()
+	_main_title.text = LocalizationManager.t("menu.main.title")
+	_main_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_main_title.add_theme_font_size_override("font_size", 32)
+	_main_title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
+	_main_view.add_child(_main_title)
 
-	var subtitle := Label.new()
-	subtitle.text = "Águas profundas aguardam em silêncio."
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.add_theme_color_override("font_color", Color(0.62, 0.74, 0.84, 0.92))
-	_main_view.add_child(subtitle)
+	_main_subtitle = Label.new()
+	_main_subtitle.text = LocalizationManager.t("menu.main.subtitle")
+	_main_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_main_subtitle.add_theme_font_size_override("font_size", 14)
+	_main_subtitle.add_theme_color_override("font_color", Color(0.62, 0.74, 0.84, 0.92))
+	_main_view.add_child(_main_subtitle)
 
 	var btn_col := VBoxContainer.new()
 	btn_col.custom_minimum_size = Vector2(280, 0)
@@ -173,20 +198,45 @@ func _build_main_menu_view(parent: Control) -> void:
 	btn_col.add_theme_constant_override("separation", 10)
 	_main_view.add_child(btn_col)
 
-	var play_btn := _make_menu_button("Iniciar / Jogar")
-	play_btn.name = "BtnPlay"
-	play_btn.pressed.connect(start_game)
-	btn_col.add_child(play_btn)
+	_btn_play = _make_menu_button(LocalizationManager.t("menu.main.play"))
+	_btn_play.name = "BtnPlay"
+	_btn_play.pressed.connect(start_game)
+	btn_col.add_child(_btn_play)
 
-	var choices_btn := _make_menu_button("Escolhas / Configurações")
-	choices_btn.name = "BtnMainChoices"
-	choices_btn.pressed.connect(open_choices_menu.bind(Screen.MAIN_MENU))
-	btn_col.add_child(choices_btn)
+	_btn_main_choices = _make_menu_button(LocalizationManager.t("menu.main.choices"))
+	_btn_main_choices.name = "BtnMainChoices"
+	_btn_main_choices.pressed.connect(open_choices_menu.bind(Screen.MAIN_MENU))
+	btn_col.add_child(_btn_main_choices)
 
-	var quit_btn := _make_menu_button("Sair")
-	quit_btn.name = "BtnMainQuit"
-	quit_btn.pressed.connect(_quit_game)
-	btn_col.add_child(quit_btn)
+	_btn_main_quit = _make_menu_button(LocalizationManager.t("menu.main.quit"))
+	_btn_main_quit.name = "BtnMainQuit"
+	_btn_main_quit.pressed.connect(_quit_game)
+	btn_col.add_child(_btn_main_quit)
+
+	# Seletor de idioma restrito exclusivamente à tela inicial.
+	var lang_row := HBoxContainer.new()
+	lang_row.name = "LanguageSelectorRow"
+	lang_row.custom_minimum_size = Vector2(280, 0)
+	lang_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lang_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lang_row.add_theme_constant_override("separation", 10)
+	_main_view.add_child(lang_row)
+
+	_language_label = Label.new()
+	_language_label.name = "LanguageLabel"
+	_language_label.text = LocalizationManager.t("menu.main.language_label")
+	_language_label.add_theme_font_size_override("font_size", 13)
+	_language_label.add_theme_color_override("font_color", Color(0.76, 0.85, 0.93, 0.95))
+	lang_row.add_child(_language_label)
+
+	_language_option = OptionButton.new()
+	_language_option.name = "LanguageOptionButton"
+	_language_option.custom_minimum_size = Vector2(180, 32)
+	_language_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_language_option.focus_mode = Control.FOCUS_NONE
+	_language_option.item_selected.connect(_on_language_selected)
+	lang_row.add_child(_language_option)
+	_refresh_language_selector()
 
 
 func _build_pause_menu_view(parent: Control) -> void:
@@ -198,12 +248,12 @@ func _build_pause_menu_view(parent: Control) -> void:
 	_pause_view.add_theme_constant_override("separation", 14)
 	parent.add_child(_pause_view)
 
-	var title := Label.new()
-	title.text = "PAUSA"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
-	_pause_view.add_child(title)
+	_pause_title = Label.new()
+	_pause_title.text = LocalizationManager.t("menu.pause.title")
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_title.add_theme_font_size_override("font_size", 26)
+	_pause_title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
+	_pause_view.add_child(_pause_title)
 
 	var btn_col := VBoxContainer.new()
 	btn_col.custom_minimum_size = Vector2(280, 0)
@@ -211,25 +261,25 @@ func _build_pause_menu_view(parent: Control) -> void:
 	btn_col.add_theme_constant_override("separation", 10)
 	_pause_view.add_child(btn_col)
 
-	var resume_btn := _make_menu_button("Continuar")
-	resume_btn.name = "BtnResume"
-	resume_btn.pressed.connect(resume_game)
-	btn_col.add_child(resume_btn)
+	_btn_resume = _make_menu_button(LocalizationManager.t("menu.pause.resume"))
+	_btn_resume.name = "BtnResume"
+	_btn_resume.pressed.connect(resume_game)
+	btn_col.add_child(_btn_resume)
 
-	var choices_btn := _make_menu_button("Escolhas / Configurações")
-	choices_btn.name = "BtnPauseChoices"
-	choices_btn.pressed.connect(open_choices_menu.bind(Screen.PAUSE_MENU))
-	btn_col.add_child(choices_btn)
+	_btn_pause_choices = _make_menu_button(LocalizationManager.t("menu.pause.choices"))
+	_btn_pause_choices.name = "BtnPauseChoices"
+	_btn_pause_choices.pressed.connect(open_choices_menu.bind(Screen.PAUSE_MENU))
+	btn_col.add_child(_btn_pause_choices)
 
-	var main_btn := _make_menu_button("Voltar ao Menu Inicial")
-	main_btn.name = "BtnBackToMain"
-	main_btn.pressed.connect(open_main_menu)
-	btn_col.add_child(main_btn)
+	_btn_back_to_main = _make_menu_button(LocalizationManager.t("menu.pause.back_to_main"))
+	_btn_back_to_main.name = "BtnBackToMain"
+	_btn_back_to_main.pressed.connect(open_main_menu)
+	btn_col.add_child(_btn_back_to_main)
 
-	var quit_btn := _make_menu_button("Sair")
-	quit_btn.name = "BtnPauseQuit"
-	quit_btn.pressed.connect(_quit_game)
-	btn_col.add_child(quit_btn)
+	_btn_pause_quit = _make_menu_button(LocalizationManager.t("menu.pause.quit"))
+	_btn_pause_quit.name = "BtnPauseQuit"
+	_btn_pause_quit.pressed.connect(_quit_game)
+	btn_col.add_child(_btn_pause_quit)
 
 
 func _build_choices_menu_view(parent: Control) -> void:
@@ -245,20 +295,20 @@ func _build_choices_menu_view(parent: Control) -> void:
 	top_bar.add_theme_constant_override("separation", 10)
 	_choices_view.add_child(top_bar)
 
-	var title := Label.new()
-	title.text = "ESCOLHAS / CONFIGURAÇÕES"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
-	top_bar.add_child(title)
+	_choices_title = Label.new()
+	_choices_title.text = LocalizationManager.t("menu.choices.title")
+	_choices_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choices_title.add_theme_font_size_override("font_size", 20)
+	_choices_title.add_theme_color_override("font_color", Color(0.88, 0.94, 0.98, 1.0))
+	top_bar.add_child(_choices_title)
 
-	var back_btn := Button.new()
-	back_btn.name = "BtnChoicesBack"
-	back_btn.text = "Voltar"
-	back_btn.custom_minimum_size = Vector2(105, 34)
-	back_btn.focus_mode = Control.FOCUS_NONE
-	back_btn.pressed.connect(back_from_choices)
-	top_bar.add_child(back_btn)
+	_btn_choices_back = Button.new()
+	_btn_choices_back.name = "BtnChoicesBack"
+	_btn_choices_back.text = LocalizationManager.t("menu.choices.back")
+	_btn_choices_back.custom_minimum_size = Vector2(105, 34)
+	_btn_choices_back.focus_mode = Control.FOCUS_NONE
+	_btn_choices_back.pressed.connect(back_from_choices)
+	top_bar.add_child(_btn_choices_back)
 
 	var tab_bar := HFlowContainer.new()
 	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -266,10 +316,10 @@ func _build_choices_menu_view(parent: Control) -> void:
 	tab_bar.add_theme_constant_override("v_separation", 6)
 	_choices_view.add_child(tab_bar)
 
-	_add_choice_tab_button(tab_bar, ChoicesTab.CONTROLS, "1. Controles", true)
-	_add_choice_tab_button(tab_bar, ChoicesTab.VIDEO, "2. Vídeo / Tela", true)
-	_add_choice_tab_button(tab_bar, ChoicesTab.AUDIO, "3. Som", true)
-	_add_choice_tab_button(tab_bar, ChoicesTab.DEBUG, "Debug", false)
+	_add_choice_tab_button(tab_bar, ChoicesTab.CONTROLS, LocalizationManager.t("menu.choices.tabs.controls"), true)
+	_add_choice_tab_button(tab_bar, ChoicesTab.VIDEO, LocalizationManager.t("menu.choices.tabs.video"), true)
+	_add_choice_tab_button(tab_bar, ChoicesTab.AUDIO, LocalizationManager.t("menu.choices.tabs.audio"), true)
+	_add_choice_tab_button(tab_bar, ChoicesTab.DEBUG, LocalizationManager.t("menu.choices.tabs.debug"), false)
 
 	var divider := HSeparator.new()
 	_choices_view.add_child(divider)
@@ -409,7 +459,89 @@ func is_debug_unlocked() -> bool:
 
 func open_main_menu() -> void:
 	_return_screen = Screen.MAIN_MENU
+	_refresh_language_selector()
+	_apply_localized_texts()
 	_set_screen(Screen.MAIN_MENU)
+
+
+func _refresh_language_selector() -> void:
+	if _language_option == null:
+		return
+	_language_option.clear()
+	var langs: Array[Dictionary] = LocalizationManager.get_available_languages()
+	var active_code: String = LocalizationManager.get_language()
+	var selected_idx: int = 0
+	for i: int in range(langs.size()):
+		var entry: Dictionary = langs[i]
+		var code: String = str(entry.get("code", ""))
+		var display: String = str(entry.get("name", code))
+		_language_option.add_item(display, i)
+		_language_option.set_item_metadata(i, code)
+		if code == active_code:
+			selected_idx = i
+	if _language_option.item_count > 0:
+		_language_option.select(selected_idx)
+
+
+func _on_language_selected(index: int) -> void:
+	if _language_option == null or index < 0 or index >= _language_option.item_count:
+		return
+	var code: String = str(_language_option.get_item_metadata(index))
+	if _settings != null and _settings.has_method(&"set_language"):
+		_settings.call(&"set_language", code, true)
+	else:
+		LocalizationManager.set_language(code)
+
+
+func _on_language_changed(_lang_code: String) -> void:
+	_refresh_language_selector()
+	_apply_localized_texts()
+
+
+func _apply_localized_texts() -> void:
+	if _main_title != null:
+		_main_title.text = LocalizationManager.t("menu.main.title")
+	if _main_subtitle != null:
+		_main_subtitle.text = LocalizationManager.t("menu.main.subtitle")
+	if _btn_play != null:
+		_btn_play.text = LocalizationManager.t("menu.main.play")
+	if _btn_main_choices != null:
+		_btn_main_choices.text = LocalizationManager.t("menu.main.choices")
+	if _btn_main_quit != null:
+		_btn_main_quit.text = LocalizationManager.t("menu.main.quit")
+	if _language_label != null:
+		_language_label.text = LocalizationManager.t("menu.main.language_label")
+
+	if _pause_title != null:
+		_pause_title.text = LocalizationManager.t("menu.pause.title")
+	if _btn_resume != null:
+		_btn_resume.text = LocalizationManager.t("menu.pause.resume")
+	if _btn_pause_choices != null:
+		_btn_pause_choices.text = LocalizationManager.t("menu.pause.choices")
+	if _btn_back_to_main != null:
+		_btn_back_to_main.text = LocalizationManager.t("menu.pause.back_to_main")
+	if _btn_pause_quit != null:
+		_btn_pause_quit.text = LocalizationManager.t("menu.pause.quit")
+
+	if _choices_title != null:
+		_choices_title.text = LocalizationManager.t("menu.choices.title")
+	if _btn_choices_back != null:
+		_btn_choices_back.text = LocalizationManager.t("menu.choices.back")
+
+	var tab_keys: Dictionary = {
+		ChoicesTab.CONTROLS: "menu.choices.tabs.controls",
+		ChoicesTab.VIDEO: "menu.choices.tabs.video",
+		ChoicesTab.AUDIO: "menu.choices.tabs.audio",
+		ChoicesTab.DEBUG: "menu.choices.tabs.debug",
+	}
+	for tab_id: int in tab_keys.keys():
+		var btn: Button = _tab_buttons.get(tab_id, null) as Button
+		if btn != null:
+			btn.text = LocalizationManager.t(str(tab_keys[tab_id]))
+
+
+func get_language_selector() -> OptionButton:
+	return _language_option
 
 
 func open_pause_menu() -> void:
