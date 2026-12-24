@@ -41,6 +41,7 @@
 			  "controls": "1. Controles",
 			  "video": "2. Vídeo / Tela",
 			  "audio": "3. Som",
+			  "metrics": "4. Métricas",
 			  "debug": "Debug"
 			}
 		  }
@@ -92,12 +93,33 @@
 			"Voices": "Vozes / Rádio"
 		  }
 		},
+		"metrics": {
+		  "header": "MÉTRICAS — VELOCIDADE E PROFUNDIDADE",
+		  "hint": "Escolha as unidades exibidas nos painéis do barco durante a pilotagem.",
+		  "speed_label": "Métrica de Velocidade",
+		  "depth_label": "Métrica de Profundidade",
+		  "preview": "Prévia nos painéis: {speed}  |  {depth}",
+		  "speed_units": {
+			"kmh": "Quilômetros por hora (km/h)",
+			"kn": "Nós náuticos (kn)",
+			"mph": "Milhas por hora (mph)",
+			"mps": "Metros por segundo (m/s)"
+		  },
+		  "depth_units": {
+			"m": "Metros (m)",
+			"ft": "Pés (ft)",
+			"ftm": "Braças náuticas (ftm)",
+			"yd": "Jardas (yd)"
+		  }
+		},
 		"hud": {
 		  "oxygen_label": "Oxigênio: {pct}%",
 		  "status_line": "Estado: {state}{speed} | Cabo: {tether} | Piloto Auto: {autopilot}{depth}{rescues}",
 		  "status_speed": " | {speed} km/h",
 		  "status_depth": " | Fundo: {depth}m ({biome})",
 		  "status_rescues": " | Resgates: {rescued}/{total}",
+		  "piloting_autopilot": "Piloto Auto: {autopilot}",
+		  "piloting_rescues": "Resgates: {rescued}/{total}",
 		  "states": {
 			"Walking": "Andando",
 			"Piloting": "Pilotando",

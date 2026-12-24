@@ -5,6 +5,7 @@ extends Node
 signal settings_changed()
 signal controls_changed()
 signal language_changed(language_code: String)
+signal metrics_changed(speed_metric_id: String, depth_metric_id: String)
 
 const CONFIG_PATH := "user://game_settings.cfg"
 const DEFAULT_LANGUAGE: String = "pt-br"
@@ -42,6 +43,8 @@ const DEFAULT_BRIGHTNESS: float = 1.0
 @export var debug_mode_enabled: bool = false
 
 var language: String = DEFAULT_LANGUAGE
+var speed_metric: String = NavigationMetrics.DEFAULT_SPEED_METRIC
+var depth_metric: String = NavigationMetrics.DEFAULT_DEPTH_METRIC
 var fullscreen_enabled: bool = false
 var brightness: float = DEFAULT_BRIGHTNESS
 var bus_volumes: Dictionary = {
@@ -61,6 +64,8 @@ func _ready() -> void:
 	_ensure_audio_buses()
 	load_from_disk()
 	language = LocalizationManager.set_language(language)
+	speed_metric = NavigationMetrics.set_speed_metric(speed_metric)
+	depth_metric = NavigationMetrics.set_depth_metric(depth_metric)
 
 
 func _ensure_required_input_actions() -> void:
@@ -133,6 +138,52 @@ func set_language(lang_code: String, persist: bool = true) -> String:
 
 func get_language() -> String:
 	return language
+
+
+func set_speed_metric(metric_id: String, persist: bool = true) -> String:
+	var resolved: String = NavigationMetrics.set_speed_metric(metric_id)
+	var changed: bool = speed_metric != resolved
+	speed_metric = resolved
+	if persist:
+		save_to_disk()
+	if changed:
+		metrics_changed.emit(speed_metric, depth_metric)
+		settings_changed.emit()
+	return speed_metric
+
+
+func set_depth_metric(metric_id: String, persist: bool = true) -> String:
+	var resolved: String = NavigationMetrics.set_depth_metric(metric_id)
+	var changed: bool = depth_metric != resolved
+	depth_metric = resolved
+	if persist:
+		save_to_disk()
+	if changed:
+		metrics_changed.emit(speed_metric, depth_metric)
+		settings_changed.emit()
+	return depth_metric
+
+
+func get_speed_metric() -> String:
+	return speed_metric
+
+
+func get_depth_metric() -> String:
+	return depth_metric
+
+
+func restore_default_metrics() -> void:
+	var changed: bool = (
+		speed_metric != NavigationMetrics.DEFAULT_SPEED_METRIC
+		or depth_metric != NavigationMetrics.DEFAULT_DEPTH_METRIC
+	)
+	NavigationMetrics.restore_defaults()
+	speed_metric = NavigationMetrics.get_speed_metric_id()
+	depth_metric = NavigationMetrics.get_depth_metric_id()
+	save_to_disk()
+	if changed:
+		metrics_changed.emit(speed_metric, depth_metric)
+	settings_changed.emit()
 
 
 func rebind_action(action_name: StringName, new_keycode: Key) -> Dictionary:
@@ -276,6 +327,8 @@ func _apply_audio_bus(bus_name: String, linear_value: float) -> void:
 func save_to_disk() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("general", "language", language)
+	cfg.set_value("metrics", "speed_metric", speed_metric)
+	cfg.set_value("metrics", "depth_metric", depth_metric)
 	for entry: Dictionary in REMAPPABLE_ACTIONS:
 		var action_name: StringName = entry["action"]
 		cfg.set_value("controls", String(action_name), int(get_action_keycode(action_name)))
@@ -290,9 +343,15 @@ func load_from_disk() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) != OK:
 		language = LocalizationManager.set_language(DEFAULT_LANGUAGE)
+		speed_metric = NavigationMetrics.set_speed_metric(NavigationMetrics.DEFAULT_SPEED_METRIC)
+		depth_metric = NavigationMetrics.set_depth_metric(NavigationMetrics.DEFAULT_DEPTH_METRIC)
 		return
 	var loaded_lang: String = str(cfg.get_value("general", "language", DEFAULT_LANGUAGE))
 	language = LocalizationManager.set_language(loaded_lang)
+	var loaded_speed_metric: String = str(cfg.get_value("metrics", "speed_metric", NavigationMetrics.DEFAULT_SPEED_METRIC))
+	var loaded_depth_metric: String = str(cfg.get_value("metrics", "depth_metric", NavigationMetrics.DEFAULT_DEPTH_METRIC))
+	speed_metric = NavigationMetrics.set_speed_metric(loaded_speed_metric)
+	depth_metric = NavigationMetrics.set_depth_metric(loaded_depth_metric)
 	for entry: Dictionary in REMAPPABLE_ACTIONS:
 		var action_name: StringName = entry["action"]
 		if cfg.has_section_key("controls", String(action_name)):

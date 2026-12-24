@@ -24,6 +24,9 @@ var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
 var _hotbar_ui: HotbarUI = null
+var _piloting_instruments_overlay: HBoxContainer = null
+var _speed_panel_rect: TextureRect = null
+var _depth_panel_rect: TextureRect = null
 var _item_controller: PlayerItemController = null
 var _agony_intensity: float = 0.0
 var _vision_penalty_intensity: float = 0.0
@@ -33,6 +36,7 @@ func _ready() -> void:
 	_setup_oxygen_bar_style()
 	_setup_pilot_crosshair()
 	_setup_hotbar_ui()
+	_setup_piloting_instruments_ui()
 	if overlay_root != null:
 		_enforce_mouse_filter_ignore(overlay_root)
 	if game_over_overlay != null:
@@ -95,6 +99,85 @@ func _setup_hotbar_ui() -> void:
 		overlay_root.move_child(_hotbar_ui, game_over_overlay.get_index())
 
 
+func _setup_piloting_instruments_ui() -> void:
+	if overlay_root == null:
+		return
+	_piloting_instruments_overlay = HBoxContainer.new()
+	_piloting_instruments_overlay.name = "PilotingInstrumentsOverlay"
+	_piloting_instruments_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_piloting_instruments_overlay.add_theme_constant_override("separation", 10)
+	_piloting_instruments_overlay.anchor_left = 1.0
+	_piloting_instruments_overlay.anchor_top = 1.0
+	_piloting_instruments_overlay.anchor_right = 1.0
+	_piloting_instruments_overlay.anchor_bottom = 1.0
+	_piloting_instruments_overlay.offset_left = -318.0
+	_piloting_instruments_overlay.offset_top = -168.0
+	_piloting_instruments_overlay.offset_right = -16.0
+	_piloting_instruments_overlay.offset_bottom = -16.0
+	_piloting_instruments_overlay.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_piloting_instruments_overlay.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_piloting_instruments_overlay.visible = false
+
+	_speed_panel_rect = _create_instrument_bezel(_piloting_instruments_overlay, "SpeedPanelRect")
+	_depth_panel_rect = _create_instrument_bezel(_piloting_instruments_overlay, "DepthPanelRect")
+
+	overlay_root.add_child(_piloting_instruments_overlay)
+	if game_over_overlay != null:
+		overlay_root.move_child(_piloting_instruments_overlay, game_over_overlay.get_index())
+
+
+func _create_instrument_bezel(parent: Control, rect_name: String) -> TextureRect:
+	var bezel := PanelContainer.new()
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.055, 0.068, 0.084, 0.96)
+	style.border_width_left = 3
+	style.border_width_top = 3
+	style.border_width_right = 3
+	style.border_width_bottom = 3
+	style.border_color = Color(0.24, 0.28, 0.32, 0.95)
+	style.corner_radius_top_left = 5
+	style.corner_radius_top_right = 5
+	style.corner_radius_bottom_right = 5
+	style.corner_radius_bottom_left = 5
+	style.content_margin_left = 4.0
+	style.content_margin_top = 4.0
+	style.content_margin_right = 4.0
+	style.content_margin_bottom = 4.0
+	bezel.add_theme_stylebox_override(&"panel", style)
+	parent.add_child(bezel)
+
+	var tex_rect := TextureRect.new()
+	tex_rect.name = rect_name
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex_rect.custom_minimum_size = Vector2(136.0, 136.0)
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bezel.add_child(tex_rect)
+	return tex_rect
+
+
+func _sync_piloting_instruments_textures() -> void:
+	if _boat == null or not _boat.has_method(&"get_panel_instruments"):
+		return
+	var instruments: BoatPanelInstruments = _boat.get_panel_instruments()
+	if instruments == null:
+		return
+	if _speed_panel_rect != null:
+		var speed_tex: Texture2D = instruments.get_speed_texture()
+		if _speed_panel_rect.texture != speed_tex:
+			_speed_panel_rect.texture = speed_tex
+	if _depth_panel_rect != null:
+		var depth_tex: Texture2D = instruments.get_depth_texture()
+		if _depth_panel_rect.texture != depth_tex:
+			_depth_panel_rect.texture = depth_tex
+
+
+func get_piloting_instruments_overlay() -> Control:
+	return _piloting_instruments_overlay
+
+
 func _setup_oxygen_bar_style() -> void:
 	if oxygen_bar == null:
 		return
@@ -142,6 +225,7 @@ func bind_systems(
 			_item_controller.vision_penalty_changed.connect(_on_vision_penalty_changed)
 	if _hotbar_ui != null:
 		_hotbar_ui.bind_item_controller(_item_controller)
+	_sync_piloting_instruments_textures()
 
 	_sync_oxygen_ui()
 
@@ -182,7 +266,8 @@ func _sync_oxygen_ui() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _oxygen_system != null and _oxygen_system.is_dead:
+	var dead: bool = _oxygen_system != null and _oxygen_system.is_dead
+	if dead:
 		if game_over_overlay != null:
 			game_over_overlay.visible = true
 		if game_over_countdown != null:
@@ -194,44 +279,39 @@ func _process(_delta: float) -> void:
 		return
 
 	var sm: PlayerStateMachine = _player.state_machine
-	var state_name: String = str(sm.current_state.name) if sm.current_state != null else "None"
-	var state_display: String = LocalizationManager.t("hud.states.%s" % state_name, {}, state_name)
-	var autopilot_text: String = LocalizationManager.t("common.on" if (_boat != null and _boat.autopilot_enabled) else "common.off")
-	var tether_text: String = _format_tether_status(sm)
+	var is_piloting: bool = not dead and sm.get_main_state() == PlayerStateMachine.MainState.PILOTING
 
 	if status_label != null:
-		var speed_text: String = ""
-		if state_name == "Piloting" and _boat != null:
-			speed_text = LocalizationManager.t("hud.status_speed", {
-				"speed": "%.1f" % _boat.get_forward_speed_kmh(),
-			})
-		var depth_text: String = ""
-		if _player.ocean != null and _player.ocean.has_method(&"get_seabed_info_at"):
-			var info: Dictionary = _player.ocean.get_seabed_info_at(_player.global_position.x, _player.global_position.z)
-			if not info.is_empty():
-				var biome_display: String = _player.ocean.get_biome_name_at(_player.global_position.x, _player.global_position.z)
-				depth_text = LocalizationManager.t("hud.status_depth", {
-					"depth": "%.1f" % float(info.get("depth", 0.0)),
-					"biome": biome_display,
-				})
-		var rescue_text: String = ""
-		if _objectives != null and _objectives.get_total_target_count() > 0:
-			rescue_text = LocalizationManager.t("hud.status_rescues", {
-				"rescued": _objectives.get_rescued_count(),
-				"total": _objectives.get_total_target_count(),
-			})
-		status_label.text = LocalizationManager.t("hud.status_line", {
-			"state": state_display,
-			"speed": speed_text,
-			"tether": tether_text,
-			"autopilot": autopilot_text,
-			"depth": depth_text,
-			"rescues": rescue_text,
-		})
+		if not is_piloting:
+			status_label.text = ""
+			status_label.visible = false
+		else:
+			var parts: Array[String] = []
+			if _boat != null and _boat.autopilot_enabled:
+				parts.append(LocalizationManager.t("hud.piloting_autopilot", {
+					"autopilot": LocalizationManager.t("common.on"),
+				}))
+			if _objectives != null and _objectives.get_total_target_count() > 0:
+				parts.append(LocalizationManager.t("hud.piloting_rescues", {
+					"rescued": _objectives.get_rescued_count(),
+					"total": _objectives.get_total_target_count(),
+				}))
+			var combined: String = " | ".join(parts)
+			status_label.text = combined
+			status_label.visible = not combined.is_empty()
+
+	if _piloting_instruments_overlay != null:
+		var show_tp_instruments: bool = (
+			is_piloting
+			and sm.last_pilot_camera_mode == PlayerStateMachine.PilotCameraMode.EXTERNAL_TP
+		)
+		_piloting_instruments_overlay.visible = show_tp_instruments
+		if show_tp_instruments:
+			_sync_piloting_instruments_textures()
 
 	var aimed_btn: StringName = _update_pilot_crosshair(sm)
 	if prompt_label != null:
-		prompt_label.text = "" if (_oxygen_system != null and _oxygen_system.is_dead) else _resolve_prompt(sm, aimed_btn)
+		prompt_label.text = "" if dead else _resolve_prompt(sm, aimed_btn)
 
 
 func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
@@ -254,38 +334,6 @@ func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
 			else Color(0.86, 0.92, 0.96, 0.68)
 		)
 	return aimed_btn
-
-
-func _format_tether_status(sm: PlayerStateMachine) -> String:
-	if _player != null and _player.tether_cable != null:
-		if _player.tether_cable.is_winching_heavy_target():
-			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
-			var t_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_object")
-			var key_name: String = "hud.tether.winching"
-			if _player.tether_cable.has_method(&"get_dredge_state_name") and _player.tether_cable.get_dredge_state_name() == "RESISTANCE":
-				key_name = "hud.tether.winching_resistance"
-			return LocalizationManager.t(key_name, {
-				"target": t_name,
-				"distance": "%.1f" % _player.tether_cable.get_heavy_target_distance(),
-			})
-		if _player.tether_cable.is_attached_to_heavy_target():
-			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
-			var t_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_object")
-			var stretch: float = _player.tether_cable.get_stretch_ratio()
-			return LocalizationManager.t("hud.tether.attached_target", {
-				"target": t_name,
-				"pct": roundi(clampf(stretch, 0.0, 1.0) * 100.0),
-			})
-	if sm.is_linked:
-		if _player != null and _player.tether_cable != null and _player.tether_cable.has_method(&"get_stretch_ratio"):
-			var stretch: float = float(_player.tether_cable.call(&"get_stretch_ratio"))
-			return LocalizationManager.t("hud.tether.linked_pct", {
-				"pct": roundi(clampf(stretch, 0.0, 1.0) * 100.0),
-			})
-		return LocalizationManager.t("hud.tether.linked")
-	if sm.has_tether_attached:
-		return LocalizationManager.t("hud.tether.attached_deck")
-	return LocalizationManager.t("hud.tether.none")
 
 
 func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:

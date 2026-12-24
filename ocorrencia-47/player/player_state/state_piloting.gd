@@ -8,6 +8,7 @@ func enter() -> void:
 		player.velocity = Vector3.ZERO
 		if player.boat != null:
 			player.global_position = player.boat.get_pilot_stand_global_position()
+			player.boat.set_piloting_instruments_active(true)
 	if state_machine != null:
 		state_machine.set_sprinting(false)
 
@@ -15,6 +16,7 @@ func enter() -> void:
 func exit() -> void:
 	if player != null and player.boat != null:
 		player.boat.clear_pilot_input()
+		player.boat.set_piloting_instruments_active(false)
 
 
 func handle_input(event: InputEvent) -> void:

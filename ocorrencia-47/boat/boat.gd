@@ -4,6 +4,7 @@ extends Node3D
 
 const MPS_TO_KMH: float = 3.6
 const PANEL_BUTTON_COLLISION_LAYER: int = 1 << 7
+const PANEL_INSTRUMENTS_SCRIPT := preload("res://boat/boat_panel_instruments.gd")
 
 @export var ocean: Ocean = null
 @export var waterline_offset: float = 0.18
@@ -66,7 +67,10 @@ const PANEL_BUTTON_COLLISION_LAYER: int = 1 << 7
 @onready var sirene_omni: OmniLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneOmni")) as OmniLight3D
 @onready var sirene_beacon_spot: SpotLight3D = get_node_or_null(NodePath("MountPoints/Lights/SireneLight/SireneBeaconSpot")) as SpotLight3D
 
-var autopilot_enabled: bool = false
+var autopilot_enabled: bool = false:
+	set(value):
+		autopilot_enabled = value
+		_sync_panel_instruments_power()
 var autopilot_target_speed: float = 0.0
 var current_forward_speed: float = 0.0
 
@@ -83,6 +87,8 @@ var _sirene_dome_material: BaseMaterial3D = null
 var _panel_buttons_root: Node3D = null
 var _farol_button_area: Area3D = null
 var _sirene_button_area: Area3D = null
+var _panel_instruments: BoatPanelInstruments = null
+var _is_player_piloting: bool = false
 
 var _dredge_target_roll: float = 0.0
 var _dredge_target_pitch: float = 0.0
@@ -765,6 +771,37 @@ func _sync_boat_structure_from_visual(refit_buoyancy: bool = true) -> void:
 
 	_sync_lights_from_visual(cabin_aabb)
 	_sync_panel_buttons_from_visual()
+	_ensure_panel_instruments(true)
+
+
+func _ensure_panel_instruments(force_rebind: bool = false) -> void:
+	var created: bool = false
+	if _panel_instruments == null or not is_instance_valid(_panel_instruments):
+		_panel_instruments = get_node_or_null(NodePath("PanelInstruments")) as BoatPanelInstruments
+	if _panel_instruments == null:
+		_panel_instruments = PANEL_INSTRUMENTS_SCRIPT.new() as BoatPanelInstruments
+		_panel_instruments.name = "PanelInstruments"
+		add_child(_panel_instruments)
+		_sync_panel_instruments_power()
+		created = true
+	if created or force_rebind:
+		_panel_instruments.bind_boat(self)
+
+
+func _sync_panel_instruments_power() -> void:
+	if _panel_instruments != null and is_instance_valid(_panel_instruments):
+		_panel_instruments.set_active(_is_player_piloting or autopilot_enabled)
+
+
+func set_piloting_instruments_active(active: bool) -> void:
+	_is_player_piloting = active
+	_ensure_panel_instruments(false)
+	_sync_panel_instruments_power()
+
+
+func get_panel_instruments() -> BoatPanelInstruments:
+	_ensure_panel_instruments(false)
+	return _panel_instruments
 
 
 func _sync_lights_from_visual(cabin_aabb: AABB) -> void:

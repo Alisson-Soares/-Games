@@ -13,7 +13,8 @@ enum ChoicesTab {
 	CONTROLS = 0,
 	VIDEO = 1,
 	AUDIO = 2,
-	DEBUG = 3,
+	METRICS = 3,
+	DEBUG = 4,
 }
 
 const KONAMI_CODE: String = "wwssadadzx"
@@ -22,6 +23,7 @@ const SETTINGS_SCRIPT := preload("res://core/game_settings.gd")
 const CONTROLS_MENU_SCRIPT := preload("res://hud/menus/controls_menu.gd")
 const VIDEO_MENU_SCRIPT := preload("res://hud/menus/video_menu.gd")
 const AUDIO_MENU_SCRIPT := preload("res://hud/menus/audio_menu.gd")
+const METRICS_MENU_SCRIPT := preload("res://hud/menus/metrics_menu.gd")
 const DEBUG_PANEL_SCRIPT := preload("res://core/debug_panel.gd")
 
 signal screen_changed(new_screen: Screen)
@@ -54,6 +56,7 @@ var _tab_buttons: Dictionary = {}
 var _controls_menu: VBoxContainer = null
 var _video_menu: VBoxContainer = null
 var _audio_menu: VBoxContainer = null
+var _metrics_menu: VBoxContainer = null
 var _debug_panel: VBoxContainer = null
 
 var _main_title: Label = null
@@ -111,6 +114,8 @@ func bind_systems(
 		_video_menu.call(&"bind_settings", _settings)
 	if _audio_menu != null:
 		_audio_menu.call(&"bind_settings", _settings)
+	if _metrics_menu != null:
+		_metrics_menu.call(&"bind_settings", _settings)
 	if _debug_panel != null:
 		_debug_panel.call(&"bind_systems", _weather, _player, _map, _psicose, _settings)
 	_refresh_language_selector()
@@ -319,6 +324,7 @@ func _build_choices_menu_view(parent: Control) -> void:
 	_add_choice_tab_button(tab_bar, ChoicesTab.CONTROLS, LocalizationManager.t("menu.choices.tabs.controls"), true)
 	_add_choice_tab_button(tab_bar, ChoicesTab.VIDEO, LocalizationManager.t("menu.choices.tabs.video"), true)
 	_add_choice_tab_button(tab_bar, ChoicesTab.AUDIO, LocalizationManager.t("menu.choices.tabs.audio"), true)
+	_add_choice_tab_button(tab_bar, ChoicesTab.METRICS, LocalizationManager.t("menu.choices.tabs.metrics"), true)
 	_add_choice_tab_button(tab_bar, ChoicesTab.DEBUG, LocalizationManager.t("menu.choices.tabs.debug"), false)
 
 	var divider := HSeparator.new()
@@ -332,11 +338,13 @@ func _build_choices_menu_view(parent: Control) -> void:
 	_controls_menu = CONTROLS_MENU_SCRIPT.new() as VBoxContainer
 	_video_menu = VIDEO_MENU_SCRIPT.new() as VBoxContainer
 	_audio_menu = AUDIO_MENU_SCRIPT.new() as VBoxContainer
+	_metrics_menu = METRICS_MENU_SCRIPT.new() as VBoxContainer
 	_debug_panel = DEBUG_PANEL_SCRIPT.new() as VBoxContainer
 
 	tab_content.add_child(_controls_menu)
 	tab_content.add_child(_video_menu)
 	tab_content.add_child(_audio_menu)
+	tab_content.add_child(_metrics_menu)
 	tab_content.add_child(_debug_panel)
 
 
@@ -532,6 +540,7 @@ func _apply_localized_texts() -> void:
 		ChoicesTab.CONTROLS: "menu.choices.tabs.controls",
 		ChoicesTab.VIDEO: "menu.choices.tabs.video",
 		ChoicesTab.AUDIO: "menu.choices.tabs.audio",
+		ChoicesTab.METRICS: "menu.choices.tabs.metrics",
 		ChoicesTab.DEBUG: "menu.choices.tabs.debug",
 	}
 	for tab_id: int in tab_keys.keys():
@@ -559,6 +568,8 @@ func open_choices_menu(return_to: Screen = Screen.MAIN_MENU) -> void:
 		_video_menu.call(&"sync_from_settings")
 	if _audio_menu != null:
 		_audio_menu.call(&"sync_from_settings")
+	if _metrics_menu != null:
+		_metrics_menu.call(&"sync_from_settings")
 	if _debug_panel != null:
 		_debug_panel.call(&"sync_controls_from_systems")
 	_set_screen(Screen.CHOICES_MENU)
@@ -596,6 +607,8 @@ func select_choices_tab(tab_id: ChoicesTab) -> void:
 		_video_menu.visible = tab_id == ChoicesTab.VIDEO
 	if _audio_menu != null:
 		_audio_menu.visible = tab_id == ChoicesTab.AUDIO
+	if _metrics_menu != null:
+		_metrics_menu.visible = tab_id == ChoicesTab.METRICS
 	if _debug_panel != null:
 		_debug_panel.visible = tab_id == ChoicesTab.DEBUG
 		if tab_id == ChoicesTab.DEBUG:
@@ -649,6 +662,10 @@ func get_video_menu() -> VBoxContainer:
 
 func get_audio_menu() -> VBoxContainer:
 	return _audio_menu
+
+
+func get_metrics_menu() -> VBoxContainer:
+	return _metrics_menu
 
 
 func get_debug_panel() -> VBoxContainer:
