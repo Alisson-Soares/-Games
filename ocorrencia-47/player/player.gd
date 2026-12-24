@@ -131,6 +131,8 @@ func is_head_underwater() -> bool:
 func on_drowned() -> void:
 	is_dead = true
 	velocity = Vector3.ZERO
+	if tether_cable != null and tether_cable.is_winching_heavy_target():
+		tether_cable.force_release_all(&"player_drowned")
 	if item_controller != null:
 		item_controller.on_player_drowned()
 

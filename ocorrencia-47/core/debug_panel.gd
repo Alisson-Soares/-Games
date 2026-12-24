@@ -11,6 +11,7 @@ var _settings: GameSettings = null
 var _header_label: Label = null
 var _stats_header: Label = null
 var _stats_label: Label = null
+var _dredge_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
@@ -106,6 +107,12 @@ func _build_ui() -> void:
 	_stats_label.add_theme_font_size_override("font_size", 12)
 	_stats_label.add_theme_color_override("font_color", Color(0.78, 0.85, 0.91, 1.0))
 	content.add_child(_stats_label)
+
+	_dredge_label = Label.new()
+	_dredge_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dredge_label.add_theme_font_size_override("font_size", 12)
+	_dredge_label.add_theme_color_override("font_color", Color(0.66, 0.89, 0.86, 1.0))
+	content.add_child(_dredge_label)
 
 	_fear_label = Label.new()
 	_fear_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -435,6 +442,29 @@ func refresh_readout() -> void:
 		"o2": o2_text,
 		"rope": rope_text,
 	})
+
+	if _dredge_label != null:
+		var d_snap: Dictionary = {}
+		if _player != null and _player.tether_cable != null and _player.tether_cable.has_method(&"get_dredge_debug_snapshot"):
+			d_snap = _player.tether_cable.get_dredge_debug_snapshot()
+		elif _player != null and _player.boat != null and _player.boat.has_method(&"get_tether_reel"):
+			var reel: TetherReel = _player.boat.get_tether_reel()
+			if reel != null and reel.has_method(&"get_debug_snapshot"):
+				d_snap = reel.get_debug_snapshot()
+		var raw_d_state: String = str(d_snap.get("dredge_state", "IDLE"))
+		var raw_l_state: String = str(d_snap.get("line_state", "SLACK"))
+		var d_state_txt: String = LocalizationManager.t("debug.dredge_states.%s" % raw_d_state, {}, raw_d_state)
+		var l_state_txt: String = LocalizationManager.t("debug.line_states.%s" % raw_l_state, {}, raw_l_state)
+		_dredge_label.text = LocalizationManager.t("debug.dredge_readout", {
+			"state": d_state_txt,
+			"line": l_state_txt,
+			"len": "%.1f" % float(d_snap.get("current_length", 0.0)),
+			"max": "%.0f" % float(d_snap.get("max_length", 25.0)),
+			"tension": roundi(clampf(float(d_snap.get("tension", 0.0)), 0.0, 1.0) * 100.0),
+			"speed": "%+.2f" % float(d_snap.get("line_speed", 0.0)),
+			"turns": "%.1f" % float(d_snap.get("remaining_turns", 0.0)),
+			"layers": int(d_snap.get("active_layers", 0)),
+		})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
 		var snap: Dictionary = _psicose.get_debug_snapshot()

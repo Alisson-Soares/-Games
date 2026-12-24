@@ -84,6 +84,14 @@ var _panel_buttons_root: Node3D = null
 var _farol_button_area: Area3D = null
 var _sirene_button_area: Area3D = null
 
+var _dredge_target_roll: float = 0.0
+var _dredge_target_pitch: float = 0.0
+var _dredge_target_heave: float = 0.0
+var _dredge_target_yaw_rate: float = 0.0
+var _dredge_roll: float = 0.0
+var _dredge_pitch: float = 0.0
+var _dredge_heave: float = 0.0
+
 
 func _ready() -> void:
 	add_to_group(&"boat")
@@ -257,9 +265,41 @@ func _update_buoyancy(delta: float) -> void:
 	var heave_alpha: float = 1.0 - exp(-heave_smoothing * smooth_scale * delta)
 	var tilt_alpha: float = 1.0 - exp(-tilt_smoothing * smooth_scale * delta)
 
+	var dredge_alpha: float = 1.0 - exp(-4.0 * delta)
+	_dredge_roll = lerpf(_dredge_roll, _dredge_target_roll, dredge_alpha)
+	_dredge_pitch = lerpf(_dredge_pitch, _dredge_target_pitch, dredge_alpha)
+	_dredge_heave = lerpf(_dredge_heave, _dredge_target_heave, dredge_alpha)
+
+	var max_tilt_rad: float = deg_to_rad(max_tilt_degrees)
+	target_y += _dredge_heave
+	target_rot_x = clampf(target_rot_x + _dredge_roll, -max_tilt_rad, max_tilt_rad)
+	target_rot_z = clampf(target_rot_z + _dredge_pitch, -max_tilt_rad, max_tilt_rad)
+
+	if absf(_dredge_target_yaw_rate) > 0.0005 and is_zero_approx(_pilot_steer):
+		rotation.y += _dredge_target_yaw_rate * delta
+
 	global_position.y = lerpf(global_position.y, target_y, heave_alpha)
 	rotation.x = lerp_angle(rotation.x, target_rot_x, tilt_alpha)
 	rotation.z = lerp_angle(rotation.z, target_rot_z, tilt_alpha)
+
+
+func set_dredge_load_reaction(
+	roll_rad: float,
+	pitch_rad: float,
+	heave_offset: float,
+	yaw_rate_rad: float
+) -> void:
+	_dredge_target_roll = clampf(roll_rad, -0.18, 0.18)
+	_dredge_target_pitch = clampf(pitch_rad, -0.11, 0.11)
+	_dredge_target_heave = clampf(heave_offset, -0.12, 0.04)
+	_dredge_target_yaw_rate = clampf(yaw_rate_rad, -0.35, 0.35)
+
+
+func clear_dredge_load_reaction() -> void:
+	_dredge_target_roll = 0.0
+	_dredge_target_pitch = 0.0
+	_dredge_target_heave = 0.0
+	_dredge_target_yaw_rate = 0.0
 
 
 func _sample_buoyancy_target() -> Dictionary:
@@ -651,6 +691,8 @@ func swap_visual_scene(
 	if should_rebuild_collisions:
 		rebuild_collisions()
 	_sync_boat_structure_from_visual(refit_buoyancy)
+	if tether_reel != null and tether_reel.has_method(&"invalidate_visual_cache"):
+		tether_reel.invalidate_visual_cache()
 
 	_sync_ocean_water_mask()
 	return instance

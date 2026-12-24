@@ -8,11 +8,27 @@ signal heavy_target_attached(target: RescueTarget)
 signal heavy_target_winch_started(target: RescueTarget)
 signal heavy_target_rescued(target: RescueTarget)
 signal heavy_target_detached(target: RescueTarget, reason: StringName)
+signal dredge_state_changed(new_state: DredgeState, old_state: DredgeState)
 
 enum AttachmentMode {
 	DETACHED = 0,
 	PLAYER = 1,
 	HEAVY_TARGET = 2,
+}
+
+enum DredgeState {
+	IDLE = 0,
+	PAYING_OUT = 1,
+	HAULING = 2,
+	RESISTANCE = 3,
+	COMPLETE = 4,
+}
+
+enum LineVisualState {
+	SLACK = 0,
+	TAUT = 1,
+	HAULING = 2,
+	LOCKED = 3,
 }
 
 const ROPE_NODE_COUNT: int = 17
@@ -40,6 +56,30 @@ const COIL_REBUILD_EPSILON_TURNS: float = 0.015
 @export_group("Heavy Winch")
 @export var heavy_winch_speed: float = 3.2
 @export var heavy_winch_arrival_distance: float = 0.85
+
+@export_group("Dredging & Hauling")
+@export var hook_clip_local_offset: Vector3 = Vector3(0.0, -0.11, 0.0)
+@export var hook_rope_eye_local_offset: Vector3 = Vector3(0.0, 0.135, 0.0)
+@export var player_hook_lead_offset: float = 0.24
+@export_range(-0.5, 0.95, 0.05) var player_hook_view_dot_threshold: float = 0.25
+@export var hauling_acceleration: float = 3.4
+@export var load_damping: float = 5.5
+@export_range(0.1, 2.0, 0.05) var max_pull_tension: float = 1.0
+@export_range(0.0, 0.92, 0.02) var resistance_factor: float = 0.55
+@export_range(0.0, 0.95, 0.02) var seabed_breakaway_resistance: float = 0.78
+@export var seabed_breakaway_height: float = 1.4
+@export var haul_hull_clearance: float = 0.65
+@export var haul_gunwale_lift_margin: float = 0.45
+@export_range(0.2, 0.98, 0.02) var vibration_tension_threshold: float = 0.60
+@export_range(0.0, 0.04, 0.001) var vibration_amplitude: float = 0.012
+@export var vibration_frequency: float = 36.0
+@export var complete_state_hold_seconds: float = 1.25
+
+@export_group("Boat Load Reaction")
+@export_range(0.0, 10.0, 0.1) var boat_reaction_max_roll_deg: float = 4.2
+@export_range(0.0, 6.0, 0.1) var boat_reaction_max_pitch_deg: float = 2.0
+@export_range(0.0, 0.35, 0.01) var boat_reaction_max_yaw_rate: float = 0.12
+@export_range(0.0, 0.12, 0.005) var boat_reaction_max_heave: float = 0.055
 
 @onready var coil_pivot: Node3D = $CoilPivot as Node3D
 @onready var spool_coil: MeshInstance3D = $CoilPivot/SpoolCoil as MeshInstance3D
@@ -76,11 +116,32 @@ var attachment_mode: AttachmentMode = AttachmentMode.DETACHED
 var attached_heavy_target: RescueTarget = null
 var is_winching_heavy_target: bool = false
 
+var dredge_state: DredgeState = DredgeState.IDLE
+var line_visual_state: LineVisualState = LineVisualState.SLACK
+var dredge_tension: float = 0.0
+var line_speed: float = 0.0
+var resistance_intensity: float = 0.0
+
 var _rope_points: PackedVector3Array = PackedVector3Array()
 var _attach_target: Node3D = null
 var _player_attach_target: Node3D = null
 var _boat: Boat = null
 var _rescued_stow_count: int = 0
+
+var _drum_mesh: MeshInstance3D = null
+var _drum_rest_transform: Transform3D = Transform3D.IDENTITY
+var _hook_mesh: MeshInstance3D = null
+var _hook_rest_transform: Transform3D = Transform3D.IDENTITY
+var _visual_cache_resolved: bool = false
+var _spool_exit_local: Vector3 = Vector3(0.0, 0.0, -0.055)
+
+var _haul_velocity: Vector3 = Vector3.ZERO
+var _haul_elapsed: float = 0.0
+var _haul_start_y: float = 0.0
+var _haul_stage: int = 0
+var _prev_deployed_length: float = 0.0
+var _vibration_phase: float = 0.0
+var _complete_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -117,20 +178,44 @@ func _ready() -> void:
 		coil_pivot.scale = Vector3.ONE
 
 	_build_spool_capacity()
+	_ensure_visual_parts_cached()
 	_reset_rope_chain()
 	set_linked(false)
 
 
-func _process(_delta: float) -> void:
-	if not is_linked or _attach_target == null or not is_instance_valid(_attach_target):
+func _process(delta: float) -> void:
+	if not is_linked:
+		_restore_hook_pose()
 		return
-	var live_attach: Vector3 = _attach_target.global_position
+	var live_attach: Vector3 = Vector3.ZERO
+	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+		if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
+			_restore_hook_pose()
+			return
+		live_attach = attached_heavy_target.get_tether_attach_global_position()
+	elif _attach_target != null and is_instance_valid(_attach_target):
+		live_attach = _attach_target.global_position
+	else:
+		_restore_hook_pose()
+		return
+
+	var eff_tension: float = _get_effective_tension()
+	if eff_tension >= vibration_tension_threshold:
+		_vibration_phase = wrapf(_vibration_phase + delta * vibration_frequency * TAU, 0.0, TAU)
+	else:
+		_vibration_phase = 0.0
+
 	var live_anchor: Vector3 = get_anchor_global_position()
 	_rope_points = _build_guided_rope_points(live_anchor, live_attach)
 	_redraw_deployed_rope()
 
 
 func _physics_process(delta: float) -> void:
+	if _complete_timer > 0.0:
+		_complete_timer = maxf(_complete_timer - delta, 0.0)
+		if _complete_timer <= 0.0 and dredge_state == DredgeState.COMPLETE:
+			_set_dredge_state(DredgeState.IDLE)
+
 	if attachment_mode != AttachmentMode.HEAVY_TARGET:
 		return
 	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
@@ -138,27 +223,19 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if is_winching_heavy_target:
-		var pull_goal: Vector3 = get_heavy_winch_pull_target_global_position()
-		var attach_world: Vector3 = attached_heavy_target.get_tether_attach_global_position()
-		var attach_offset: Vector3 = attach_world - attached_heavy_target.global_position
-		var target_origin_goal: Vector3 = pull_goal - attach_offset
-
-		attached_heavy_target.global_position = attached_heavy_target.global_position.move_toward(
-			target_origin_goal,
-			heavy_winch_speed * delta
-		)
-		var current_basis: Basis = attached_heavy_target.global_transform.basis.orthonormalized()
-		attached_heavy_target.global_transform.basis = current_basis.slerp(
-			Basis.IDENTITY,
-			minf(delta * 4.0, 1.0)
-		)
-
-		var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
-		step_rope_simulation(new_attach, delta)
-		if new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
-			_complete_heavy_winch_rescue()
+		_step_heavy_haul(delta)
 	else:
-		step_rope_simulation(attached_heavy_target.get_tether_attach_global_position(), delta)
+		_clear_boat_load_reaction()
+		var passive_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+		step_rope_simulation(passive_attach, delta)
+		if dredge_state != DredgeState.COMPLETE:
+			if absf(line_speed) > 0.12:
+				_set_dredge_state(DredgeState.PAYING_OUT if line_speed > 0.0 else DredgeState.HAULING)
+			elif stretch_ratio >= 0.88:
+				_set_dredge_state(DredgeState.RESISTANCE)
+			else:
+				_set_dredge_state(DredgeState.IDLE)
+			_update_line_visual_state()
 
 
 func set_player_attach_target(target_node: Node3D) -> void:
@@ -201,6 +278,14 @@ func start_heavy_winch() -> bool:
 		return false
 
 	is_winching_heavy_target = true
+	_haul_velocity = Vector3.ZERO
+	_haul_elapsed = 0.0
+	_haul_stage = 0
+	_haul_start_y = attached_heavy_target.global_position.y
+	_prev_deployed_length = current_length
+	resistance_intensity = seabed_breakaway_resistance
+	_set_dredge_state(DredgeState.RESISTANCE if seabed_breakaway_resistance >= 0.58 else DredgeState.HAULING)
+	_update_line_visual_state()
 	attached_heavy_target.on_winch_started()
 	heavy_target_winch_started.emit(attached_heavy_target)
 	return true
@@ -218,9 +303,7 @@ func force_release_all(reason: StringName = &"reset") -> void:
 	is_linked = false
 	_attach_target = _player_attach_target
 
-	current_length = 0.0
-	stretch_ratio = 0.0
-	current_color = base_rope_color
+	_reset_dredge_runtime_state(false)
 	_update_spool_state_and_mesh(0.0, true)
 	if rope_mesh != null:
 		rope_mesh.visible = false
@@ -240,9 +323,7 @@ func _complete_heavy_winch_rescue() -> void:
 	is_linked = false
 	_attach_target = _player_attach_target
 
-	current_length = 0.0
-	stretch_ratio = 0.0
-	current_color = base_rope_color
+	_reset_dredge_runtime_state(true)
 	_update_spool_state_and_mesh(0.0, true)
 	if rope_mesh != null:
 		rope_mesh.visible = false
@@ -404,9 +485,7 @@ func set_linked(linked: bool) -> void:
 	is_linked = linked
 	if not linked:
 		attachment_mode = AttachmentMode.DETACHED
-		current_length = 0.0
-		stretch_ratio = 0.0
-		current_color = base_rope_color
+		_reset_dredge_runtime_state(false)
 		_update_spool_state_and_mesh(0.0, true)
 		if rope_mesh != null:
 			rope_mesh.visible = false
@@ -414,6 +493,7 @@ func set_linked(linked: bool) -> void:
 			_rope_immediate_mesh.clear_surfaces()
 	else:
 		attachment_mode = AttachmentMode.PLAYER
+		_complete_timer = 0.0
 		if _player_attach_target != null and is_instance_valid(_player_attach_target):
 			_attach_target = _player_attach_target
 		_update_spool_state_and_mesh(current_length, true)
@@ -424,9 +504,83 @@ func get_reel_center_global_position() -> Vector3:
 
 
 func get_anchor_global_position() -> Vector3:
-	if anchor_point != null:
+	if anchor_point != null and is_inside_tree() and anchor_point.is_inside_tree():
 		return anchor_point.global_position
-	return global_position
+	return _get_spool_exit_global_position()
+
+
+func _get_spool_exit_global_position() -> Vector3:
+	if is_inside_tree():
+		return to_global(_spool_exit_local)
+	return global_position + _spool_exit_local
+
+
+func invalidate_visual_cache() -> void:
+	_visual_cache_resolved = false
+	_drum_mesh = null
+	_hook_mesh = null
+	_drum_rest_transform = Transform3D.IDENTITY
+	_hook_rest_transform = Transform3D.IDENTITY
+	_ensure_visual_parts_cached()
+
+
+func get_dredge_state() -> DredgeState:
+	return dredge_state
+
+
+func get_dredge_state_name() -> String:
+	match dredge_state:
+		DredgeState.PAYING_OUT:
+			return "PAYING_OUT"
+		DredgeState.HAULING:
+			return "HAULING"
+		DredgeState.RESISTANCE:
+			return "RESISTANCE"
+		DredgeState.COMPLETE:
+			return "COMPLETE"
+		_:
+			return "IDLE"
+
+
+func get_line_visual_state() -> LineVisualState:
+	return line_visual_state
+
+
+func get_line_visual_state_name() -> String:
+	match line_visual_state:
+		LineVisualState.TAUT:
+			return "TAUT"
+		LineVisualState.HAULING:
+			return "HAULING"
+		LineVisualState.LOCKED:
+			return "LOCKED"
+		_:
+			return "SLACK"
+
+
+func get_dredge_tension() -> float:
+	return _get_effective_tension()
+
+
+func get_line_speed() -> float:
+	return line_speed
+
+
+func get_debug_snapshot() -> Dictionary:
+	return {
+		"dredge_state": get_dredge_state_name(),
+		"line_state": get_line_visual_state_name(),
+		"current_length": current_length,
+		"max_length": max_length,
+		"tension": _get_effective_tension(),
+		"resistance": resistance_intensity,
+		"line_speed": line_speed,
+		"remaining_turns": _remaining_turns,
+		"active_layers": _active_layers,
+		"haul_stage": _haul_stage,
+		"hook_bound": _hook_mesh != null and is_instance_valid(_hook_mesh),
+		"drum_bound": _drum_mesh != null and is_instance_valid(_drum_mesh),
+	}
 
 
 func get_stretch_ratio() -> float:
@@ -515,20 +669,35 @@ func apply_elastic_constraint(
 	}
 
 
-func step_rope_simulation(player_attach_world: Vector3, _delta: float) -> void:
-	# Distância medida a partir do centro fixo do carretel para eliminar realimentação na rotação.
-	var reel_center: Vector3 = get_reel_center_global_position()
-	var dist: float = reel_center.distance_to(player_attach_world)
+func step_rope_simulation(player_attach_world: Vector3, delta: float) -> void:
+	# Distância medida a partir do ponto de saída no carretel para eliminar realimentação na rotação.
+	var anchor_world: Vector3 = get_anchor_global_position()
+	var dist: float = anchor_world.distance_to(player_attach_world)
+	if delta > 0.0001:
+		var inst_speed: float = (dist - _prev_deployed_length) / delta
+		line_speed = lerpf(line_speed, inst_speed, 1.0 - exp(-10.0 * delta))
+	_prev_deployed_length = dist
 	current_length = dist
 	stretch_ratio = clampf(dist / maxf(max_length, 0.1), 0.0, 1.0)
-	current_color = evaluate_rope_color(stretch_ratio)
+	if not is_winching_heavy_target:
+		dredge_tension = stretch_ratio if is_linked else 0.0
+		resistance_intensity = clampf((stretch_ratio - 0.72) / 0.28, 0.0, 1.0) if is_linked else 0.0
+		if is_linked and dredge_state != DredgeState.COMPLETE:
+			if stretch_ratio >= 0.88:
+				_set_dredge_state(DredgeState.RESISTANCE)
+			elif absf(line_speed) > 0.12:
+				_set_dredge_state(DredgeState.PAYING_OUT if line_speed > 0.0 else DredgeState.HAULING)
+			else:
+				_set_dredge_state(DredgeState.IDLE)
+			_update_line_visual_state()
+	current_color = evaluate_rope_color(_get_effective_tension())
 
 	_update_spool_state_and_mesh(dist, false)
 
 	if not is_linked:
 		return
 
-	_rope_points = _build_guided_rope_points(get_anchor_global_position(), player_attach_world)
+	_rope_points = _build_guided_rope_points(anchor_world, player_attach_world)
 	_redraw_deployed_rope()
 
 
@@ -552,10 +721,23 @@ func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> 
 		for gp: Vector3 in guide_locals:
 			waypoints.append(_boat.to_global(gp))
 
-	waypoints.append(attach_world)
+	var rope_approach_world: Vector3 = waypoints[waypoints.size() - 1]
+	var eff_tension: float = _get_effective_tension()
+	var rope_end_world: Vector3 = _update_deployed_hook(attach_world, rope_approach_world, eff_tension)
+
+	# Evita dobra/sobreposição da corda atravessando o mosquetão quando o jogador está colado ao guincho.
+	if guide_locals.is_empty():
+		var span_to_hook: Vector3 = rope_end_world - anchor_world
+		var span_to_attach: Vector3 = attach_world - anchor_world
+		if span_to_hook.length() < 0.06 or span_to_hook.dot(span_to_attach) <= 0.0:
+			return PackedVector3Array()
+
+	waypoints.append(rope_end_world)
 
 	var sampled: PackedVector3Array = _sample_polyline(waypoints, ROPE_NODE_COUNT)
-	var sag_max: float = (1.0 - stretch_ratio) * 0.30
+	var total_span: float = anchor_world.distance_to(rope_end_world)
+	var sag_max: float = clampf(total_span * 0.075, 0.06, 0.65) * pow(1.0 - eff_tension, 1.45)
+
 	var boat_ref: Boat = _boat if _boat != null else _resolve_boat()
 	var hull_aabb: AABB = boat_ref.get_hull_aabb_local() if boat_ref != null else AABB()
 	var cabin_aabb: AABB = boat_ref.get_cabin_aabb_local() if boat_ref != null else AABB()
@@ -566,14 +748,39 @@ func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> 
 	var deck_half_z: float = maxf(hull_aabb.size.z * 0.5 - 0.07, 0.3)
 	var deck_clamp_y: float = deck_y + 0.03
 
+	var chord_dir: Vector3 = rope_end_world - anchor_world
+	if chord_dir.length_squared() <= 0.0001:
+		chord_dir = Vector3.DOWN
+	else:
+		chord_dir = chord_dir.normalized()
+	var ref_up: Vector3 = Vector3.UP if absf(chord_dir.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
+	var perp_a: Vector3 = chord_dir.cross(ref_up).normalized()
+	var perp_b: Vector3 = chord_dir.cross(perp_a).normalized()
+
+	var vib_active: bool = is_linked and eff_tension >= vibration_tension_threshold
+	var vib_factor: float = 0.0
+	if vib_active:
+		vib_factor = clampf(
+			(eff_tension - vibration_tension_threshold) / maxf(1.0 - vibration_tension_threshold, 0.05),
+			0.0,
+			1.0
+		)
+	var vib_amp: float = vibration_amplitude * vib_factor
+
 	for i: int in range(1, ROPE_NODE_COUNT - 1):
 		var t: float = float(i) / float(ROPE_NODE_COUNT - 1)
 		var pt: Vector3 = sampled[i]
+		var env: float = pow(sin(t * PI), 1.35)
 		if guide_locals.is_empty():
-			pt.y -= sag_max * sin(t * PI)
-		elif t > 0.55:
-			var free_t: float = (t - 0.55) / 0.45
-			pt.y -= sag_max * 0.8 * sin(free_t * PI)
+			pt.y -= sag_max * env
+		elif t > 0.45:
+			var free_t: float = (t - 0.45) / 0.55
+			pt.y -= sag_max * 0.85 * pow(sin(free_t * PI), 1.35)
+
+		if vib_active and vib_amp > 0.0001:
+			var w1: float = sin(_vibration_phase + t * 8.0)
+			var w2: float = 0.45 * cos(_vibration_phase * 1.3 + t * 5.0)
+			pt += (perp_a * w1 + perp_b * w2) * (vib_amp * env)
 
 		if boat_ref != null:
 			var lp: Vector3 = boat_ref.to_local(pt)
@@ -589,7 +796,7 @@ func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> 
 		sampled[i] = pt
 
 	sampled[0] = anchor_world
-	sampled[ROPE_NODE_COUNT - 1] = attach_world
+	sampled[ROPE_NODE_COUNT - 1] = rope_end_world
 	return sampled
 
 
@@ -730,22 +937,336 @@ func _update_spool_state_and_mesh(deployed_distance: float, force_rebuild: bool)
 	var unwound_turns: float = maxf(_total_turns - _remaining_turns, 0.0)
 	_spool_rotation_radians = unwound_turns * TAU
 
-	# Orientação aplicada exclusivamente no eixo local X do carretel (sem drift nem eixos tortos).
+	# Orientação aplicada em sincronia no `coil_pivot` E no tambor 3D `carretel_corda` (eixo local X).
+	var drum_rot_basis := Basis(Vector3.RIGHT, _spool_rotation_radians)
 	if coil_pivot != null:
-		coil_pivot.transform = Transform3D(Basis(Vector3.RIGHT, _spool_rotation_radians), Vector3.ZERO)
+		coil_pivot.transform = Transform3D(drum_rot_basis, Vector3.ZERO)
+	_ensure_visual_parts_cached()
+	if _drum_mesh != null and is_instance_valid(_drum_mesh):
+		_drum_mesh.transform = _drum_rest_transform * Transform3D(drum_rot_basis, Vector3.ZERO)
+
+	if is_spool_empty():
+		_spool_exit_local = Vector3(0.0, 0.0, -(base_layer_radius + rope_radius))
+	else:
+		_spool_exit_local = Vector3(exit_x, 0.0, -(top_layer_radius + rope_radius))
 
 	if anchor_point != null:
-		if is_spool_empty():
-			anchor_point.position = Vector3(0.0, 0.0, -(base_layer_radius + rope_radius))
-		else:
-			anchor_point.position = Vector3(exit_x, 0.0, -(top_layer_radius + rope_radius))
+		anchor_point.position = _spool_exit_local
 
+	var eff_tension: float = _get_effective_tension()
 	if _spool_material != null:
-		_spool_material.albedo_color = base_rope_color.lerp(current_color, ratio)
+		_spool_material.albedo_color = base_rope_color.lerp(current_color, clampf(maxf(ratio, eff_tension), 0.0, 1.0))
 
 	if force_rebuild or absf(_remaining_turns - _last_built_turns) >= COIL_REBUILD_EPSILON_TURNS:
 		_last_built_turns = _remaining_turns
 		_rebuild_spool_mesh(_remaining_length)
+
+
+func _step_heavy_haul(delta: float) -> void:
+	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
+		return
+	if _boat == null:
+		_boat = _resolve_boat()
+
+	_haul_elapsed += delta
+	var attach_world: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+	var attach_offset: Vector3 = attach_world - attached_heavy_target.global_position
+	var pull_goal: Vector3 = get_heavy_winch_pull_target_global_position()
+	var stage_goal: Vector3 = _compute_safe_haul_goal_world(attach_world, pull_goal)
+
+	# Resistência procedural: sucção de descolamento do fundo + arrasto submerso + leve pulso orgânico.
+	var height_off_start: float = maxf(attached_heavy_target.global_position.y - _haul_start_y, 0.0)
+	var breakaway_t: float = 1.0 - smoothstep(0.0, maxf(seabed_breakaway_height, 0.2), height_off_start)
+	var submerged: bool = false
+	if _boat != null and _boat.ocean != null:
+		submerged = attach_world.y < _boat.ocean.get_wave_height(attach_world) - 0.05
+	var drag_base: float = 0.38 if submerged else 0.14
+	var pulse: float = 0.08 * sin(_haul_elapsed * 2.7)
+	resistance_intensity = clampf(
+		maxf(breakaway_t * seabed_breakaway_resistance, drag_base) + pulse,
+		0.0,
+		1.0
+	)
+
+	var speed_scale: float = 1.0 - clampf(resistance_intensity * resistance_factor, 0.0, 0.72)
+	var target_speed: float = heavy_winch_speed * speed_scale
+	var to_goal: Vector3 = stage_goal - attach_world
+	var dist_to_goal: float = to_goal.length()
+	var desired_vel: Vector3 = Vector3.ZERO
+	if dist_to_goal > 0.005:
+		var ramp_down: float = clampf(dist_to_goal / 1.15, 0.22, 1.0)
+		desired_vel = (to_goal / dist_to_goal) * (target_speed * ramp_down)
+
+	var damp_alpha: float = 1.0 - exp(-maxf(load_damping, 0.5) * delta)
+	var accel_step: float = maxf(hauling_acceleration, 0.5) * delta
+	var blended_vel: Vector3 = _haul_velocity.lerp(desired_vel, damp_alpha)
+	_haul_velocity = _haul_velocity.move_toward(blended_vel, accel_step + 0.5 * damp_alpha)
+	if _haul_velocity.length() > heavy_winch_speed:
+		_haul_velocity = _haul_velocity.normalized() * heavy_winch_speed
+
+	var next_origin: Vector3 = attached_heavy_target.global_position + _haul_velocity * delta
+	if _boat != null:
+		next_origin = _enforce_hull_and_cabin_clearance(next_origin, attach_offset)
+	attached_heavy_target.global_position = next_origin
+
+	# Suave balanço alinhado ao movimento durante içamento, nivelando ao chegar no convés.
+	var current_basis: Basis = attached_heavy_target.global_transform.basis.orthonormalized()
+	var target_basis: Basis = Basis.IDENTITY
+	if _haul_stage == 0 and _haul_velocity.length_squared() > 0.04:
+		var sway_ang: float = clampf(_haul_velocity.length() * 0.05, 0.0, 0.16)
+		target_basis = Basis(Vector3.RIGHT, sin(_haul_elapsed * 2.1) * sway_ang) * Basis(Vector3.FORWARD, cos(_haul_elapsed * 1.6) * sway_ang * 0.7)
+	attached_heavy_target.global_transform.basis = current_basis.slerp(target_basis, minf(delta * 3.8, 1.0))
+
+	# Tensão e estado unificados alimentam tambor, cabo, gancho, HUD e reação segura do barco.
+	var speed_load: float = clampf(_haul_velocity.length() / maxf(heavy_winch_speed, 0.1), 0.0, 1.0)
+	dredge_tension = clampf(
+		lerpf(0.42, max_pull_tension, resistance_intensity * 0.85 + speed_load * 0.20),
+		0.0,
+		max_pull_tension
+	)
+	_set_dredge_state(DredgeState.RESISTANCE if resistance_intensity >= 0.58 else DredgeState.HAULING)
+	_update_line_visual_state()
+	_apply_boat_load_reaction(attached_heavy_target.get_tether_attach_global_position())
+
+	var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+	step_rope_simulation(new_attach, delta)
+
+	if _haul_stage == 1 and new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
+		_complete_heavy_winch_rescue()
+
+
+func _compute_safe_haul_goal_world(attach_world: Vector3, pull_goal: Vector3) -> Vector3:
+	if _boat == null:
+		_haul_stage = 1
+		return pull_goal
+
+	var hull_aabb: AABB = _boat.get_hull_aabb_local()
+	var cabin_aabb: AABB = _boat.get_cabin_aabb_local()
+	var deck_y: float = _boat.get_deck_floor_y_local()
+	var gunwale_y: float = hull_aabb.end.y
+	var reel_local: Vector3 = _boat.to_local(get_reel_center_global_position())
+	var attach_local: Vector3 = _boat.to_local(attach_world)
+
+	var lane_x: float = clampf(reel_local.x, cabin_aabb.end.x + 0.55, hull_aabb.end.x - 0.25)
+	var lane_z: float = hull_aabb.position.z - maxf(haul_hull_clearance, 0.45)
+	var lane_y: float = maxf(gunwale_y + maxf(haul_gunwale_lift_margin, 0.25), deck_y + 0.55)
+	var outboard_goal_local := Vector3(lane_x, lane_y, lane_z)
+
+	if _haul_stage == 0:
+		var horiz_dist: float = Vector2(attach_local.x - lane_x, attach_local.z - lane_z).length()
+		if attach_local.y >= gunwale_y + 0.20 and (horiz_dist <= 0.75 or attach_local.z <= hull_aabb.position.z - 0.25):
+			_haul_stage = 1
+		else:
+			return _boat.to_global(outboard_goal_local)
+
+	return pull_goal
+
+
+func _enforce_hull_and_cabin_clearance(origin_world: Vector3, attach_offset: Vector3) -> Vector3:
+	if _boat == null:
+		return origin_world
+	var local_origin: Vector3 = _boat.to_local(origin_world)
+	var cargo_radius: float = 0.36
+	var hull_aabb: AABB = _boat.get_hull_aabb_local()
+	var cabin_aabb: AABB = _boat.get_cabin_aabb_local()
+	var gunwale_y: float = hull_aabb.end.y
+
+	# Nunca atravessa a cabine impermeável (`CabinCollision`).
+	var cab_pad: AABB = cabin_aabb.grow(cargo_radius + 0.08)
+	if cab_pad.has_point(local_origin):
+		var d_aft: float = absf(cab_pad.end.x - local_origin.x)
+		var d_port: float = absf(local_origin.z - cab_pad.position.z)
+		if d_port <= d_aft:
+			local_origin.z = cab_pad.position.z - 0.02
+		else:
+			local_origin.x = cab_pad.end.x + 0.02
+
+	# Enquanto abaixo da borda do costado (Stage 0), mantém carga fora do casco em V e dos tubos.
+	if _haul_stage == 0 and local_origin.y < gunwale_y + 0.15:
+		var hull_pad: AABB = hull_aabb.grow(cargo_radius)
+		if hull_pad.has_point(local_origin):
+			var dist_port_side: float = absf(local_origin.z - hull_pad.position.z)
+			var dist_stern_side: float = absf(hull_pad.end.x - local_origin.x)
+			var dist_below: float = absf(local_origin.y - hull_pad.position.y)
+			if dist_port_side <= dist_stern_side and dist_port_side <= dist_below:
+				local_origin.z = hull_pad.position.z - 0.02
+			elif dist_stern_side <= dist_below:
+				local_origin.x = hull_pad.end.x + 0.02
+			else:
+				local_origin.y = hull_pad.position.y - 0.02
+
+	# Também impede o ponto de engate de atravessar o fundo do casco.
+	var local_attach: Vector3 = local_origin + _boat.global_transform.basis.inverse() * attach_offset
+	if _haul_stage == 0 and local_attach.y < hull_aabb.position.y + 0.05 and local_attach.z > hull_aabb.position.z and local_attach.z < hull_aabb.end.z:
+		local_origin.z = minf(local_origin.z, hull_aabb.position.z - cargo_radius)
+
+	return _boat.to_global(local_origin)
+
+
+func _apply_boat_load_reaction(target_attach_world: Vector3) -> void:
+	if _boat == null or not _boat.has_method(&"set_dredge_load_reaction"):
+		return
+	var load_norm: float = clampf(_get_effective_tension(), 0.0, 1.0)
+	if load_norm <= 0.01:
+		_clear_boat_load_reaction()
+		return
+	var local_pull: Vector3 = _boat.to_local(target_attach_world)
+	var hull_center: Vector3 = _boat.get_hull_aabb_local().get_center()
+	var lever_z: float = clampf((local_pull.z - hull_center.z) / 2.2, -1.0, 1.0)
+	var lever_x: float = clampf((local_pull.x - hull_center.x) / 3.5, -1.0, 1.0)
+
+	# Adorna levemente para o lado da carga (bombordo -Z gera +rot_x em Godot), mantendo limites seguros.
+	var roll_rad: float = -lever_z * deg_to_rad(boat_reaction_max_roll_deg) * load_norm
+	var pitch_rad: float = lever_x * deg_to_rad(boat_reaction_max_pitch_deg) * load_norm
+	var heave_offset: float = -boat_reaction_max_heave * load_norm
+	var yaw_rate: float = -lever_z * boat_reaction_max_yaw_rate * load_norm
+	_boat.set_dredge_load_reaction(roll_rad, pitch_rad, heave_offset, yaw_rate)
+
+
+func _clear_boat_load_reaction() -> void:
+	if _boat != null and _boat.has_method(&"clear_dredge_load_reaction"):
+		_boat.clear_dredge_load_reaction()
+
+
+func _ensure_visual_parts_cached() -> void:
+	if _boat == null:
+		_boat = _resolve_boat()
+	if _boat == null:
+		return
+	if _visual_cache_resolved and is_instance_valid(_drum_mesh) and is_instance_valid(_hook_mesh):
+		return
+	if _drum_mesh == null or not is_instance_valid(_drum_mesh):
+		_drum_mesh = _boat.find_visual_part("carretel_corda")
+		if _drum_mesh != null:
+			_drum_rest_transform = _drum_mesh.transform
+	if _hook_mesh == null or not is_instance_valid(_hook_mesh):
+		_hook_mesh = _boat.find_visual_part("gancho_reboque")
+		if _hook_mesh != null:
+			_hook_rest_transform = _hook_mesh.transform
+	_visual_cache_resolved = (_drum_mesh != null and _hook_mesh != null)
+
+
+func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, eff_tension: float) -> Vector3:
+	_ensure_visual_parts_cached()
+	if _hook_mesh == null or not is_instance_valid(_hook_mesh) or not _hook_mesh.is_inside_tree():
+		return attach_world
+
+	var to_rope_dir: Vector3 = rope_approach_world - attach_world
+	if to_rope_dir.length_squared() <= 0.0001:
+		to_rope_dir = Vector3.UP
+	else:
+		to_rope_dir = to_rope_dir.normalized()
+
+	var ref_axis: Vector3 = Vector3.FORWARD if absf(to_rope_dir.dot(Vector3.FORWARD)) < 0.92 else Vector3.RIGHT
+	var hook_x: Vector3 = to_rope_dir.cross(ref_axis).normalized()
+	var hook_z: Vector3 = hook_x.cross(to_rope_dir).normalized()
+	var hook_basis := Basis(hook_x, to_rope_dir, hook_z).orthonormalized()
+
+	if eff_tension >= vibration_tension_threshold:
+		var vib_ratio: float = clampf(
+			(eff_tension - vibration_tension_threshold) / maxf(1.0 - vibration_tension_threshold, 0.05),
+			0.0,
+			1.0
+		)
+		var jitter_ang: float = sin(_vibration_phase * 1.15) * deg_to_rad(1.6) * vib_ratio
+		hook_basis = hook_basis * Basis(Vector3.UP, jitter_ang)
+
+	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+		_hook_mesh.visible = true
+		var target_origin: Vector3 = attach_world - hook_basis * hook_clip_local_offset
+		_hook_mesh.global_transform = Transform3D(hook_basis, target_origin)
+		return _hook_mesh.to_global(hook_rope_eye_local_offset)
+
+	if attachment_mode == AttachmentMode.PLAYER:
+		var lead_dist: float = minf(player_hook_lead_offset, maxf(current_length * 0.35, 0.0))
+		var clip_world: Vector3 = attach_world + to_rope_dir * lead_dist
+		var player_origin: Vector3 = clip_world - hook_basis * hook_clip_local_offset
+		_hook_mesh.global_transform = Transform3D(hook_basis, player_origin)
+
+		var show_hook: bool = false
+		var vp: Viewport = get_viewport() if is_inside_tree() else null
+		var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+		if cam != null and current_length > 0.35:
+			var cam_fwd: Vector3 = -cam.global_transform.basis.z
+			var dot_rope: float = cam_fwd.dot(to_rope_dir)
+			var anchor_world: Vector3 = get_anchor_global_position()
+			var to_boat: Vector3 = anchor_world - cam.global_position
+			var dot_boat: float = cam_fwd.dot(to_boat.normalized()) if to_boat.length_squared() > 0.0001 else dot_rope
+			show_hook = maxf(dot_rope, dot_boat) >= player_hook_view_dot_threshold
+
+		_hook_mesh.visible = show_hook
+		# Termina sempre na argola superior do mosquetão (nunca estende até o torso do jogador).
+		return _hook_mesh.to_global(hook_rope_eye_local_offset)
+
+	_restore_hook_pose()
+	return attach_world
+
+
+func _restore_hook_pose() -> void:
+	_ensure_visual_parts_cached()
+	if _hook_mesh == null or not is_instance_valid(_hook_mesh):
+		return
+	_hook_mesh.visible = true
+	_hook_mesh.transform = _hook_rest_transform
+
+
+func _get_effective_tension() -> float:
+	if not is_linked:
+		return 0.0
+	return clampf(maxf(stretch_ratio, dredge_tension), 0.0, 1.0)
+
+
+func _set_dredge_state(new_state: DredgeState) -> void:
+	if dredge_state == new_state:
+		return
+	var old_state: DredgeState = dredge_state
+	dredge_state = new_state
+	dredge_state_changed.emit(new_state, old_state)
+
+
+func _update_line_visual_state() -> void:
+	if not is_linked:
+		line_visual_state = LineVisualState.SLACK
+		return
+	if is_winching_heavy_target:
+		line_visual_state = LineVisualState.LOCKED if resistance_intensity >= 0.72 else LineVisualState.HAULING
+		return
+	var eff: float = _get_effective_tension()
+	if eff >= 0.88:
+		line_visual_state = LineVisualState.LOCKED
+	elif eff >= yellow_threshold:
+		line_visual_state = LineVisualState.TAUT
+	elif line_speed < -0.15:
+		line_visual_state = LineVisualState.HAULING
+	else:
+		line_visual_state = LineVisualState.SLACK
+
+
+func _reset_dredge_runtime_state(completed: bool) -> void:
+	current_length = 0.0
+	stretch_ratio = 0.0
+	dredge_tension = 0.0
+	line_speed = 0.0
+	resistance_intensity = 0.0
+	_prev_deployed_length = 0.0
+	_haul_velocity = Vector3.ZERO
+	_haul_elapsed = 0.0
+	_haul_stage = 0
+	_vibration_phase = 0.0
+	current_color = base_rope_color
+	line_visual_state = LineVisualState.SLACK
+	if completed:
+		_complete_timer = maxf(complete_state_hold_seconds, 0.25)
+		_set_dredge_state(DredgeState.COMPLETE)
+	else:
+		_complete_timer = 0.0
+		_set_dredge_state(DredgeState.IDLE)
+	_clear_boat_load_reaction()
+	if _drum_mesh != null and is_instance_valid(_drum_mesh):
+		_drum_mesh.transform = _drum_rest_transform
+	if _hook_mesh != null and is_instance_valid(_hook_mesh):
+		_hook_mesh.visible = true
+		_hook_mesh.transform = _hook_rest_transform
 
 
 func _rebuild_spool_mesh(remaining_len: float) -> void:

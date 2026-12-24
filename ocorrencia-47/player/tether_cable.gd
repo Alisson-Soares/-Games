@@ -190,6 +190,51 @@ func get_tension_factor() -> float:
 	return 0.0
 
 
+func get_dredge_state_name() -> String:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_dredge_state_name"):
+		return reel.get_dredge_state_name()
+	return "IDLE"
+
+
+func get_line_visual_state_name() -> String:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_line_visual_state_name"):
+		return reel.get_line_visual_state_name()
+	return "SLACK"
+
+
+func get_dredge_tension() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_dredge_tension"):
+		return reel.get_dredge_tension()
+	return 0.0
+
+
+func get_line_speed() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_line_speed"):
+		return reel.get_line_speed()
+	return 0.0
+
+
+func get_dredge_debug_snapshot() -> Dictionary:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_debug_snapshot"):
+		return reel.get_debug_snapshot()
+	return {
+		"dredge_state": "IDLE",
+		"line_state": "SLACK",
+		"current_length": 0.0,
+		"max_length": max_length,
+		"tension": 0.0,
+		"resistance": 0.0,
+		"line_speed": 0.0,
+		"remaining_turns": 0.0,
+		"active_layers": 0,
+	}
+
+
 func get_rope_color() -> Color:
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:

@@ -261,7 +261,10 @@ func _format_tether_status(sm: PlayerStateMachine) -> String:
 		if _player.tether_cable.is_winching_heavy_target():
 			var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
 			var t_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_object")
-			return LocalizationManager.t("hud.tether.winching", {
+			var key_name: String = "hud.tether.winching"
+			if _player.tether_cable.has_method(&"get_dredge_state_name") and _player.tether_cable.get_dredge_state_name() == "RESISTANCE":
+				key_name = "hud.tether.winching_resistance"
+			return LocalizationManager.t(key_name, {
 				"target": t_name,
 				"distance": "%.1f" % _player.tether_cable.get_heavy_target_distance(),
 			})

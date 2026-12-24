@@ -107,6 +107,7 @@
 		  },
 		  "tether": {
 			"winching": "Içando {target} ({distance}m)",
+			"winching_resistance": "Resistência ao içar {target} ({distance}m)",
 			"attached_target": "Preso em {target} ({pct}%)",
 			"linked_pct": "Vinculado ({pct}%)",
 			"linked": "Vinculado",
@@ -274,6 +275,20 @@
 		  "rope_suffix_target": " (Alvo)",
 		  "rope_readout": "{current}/{max}m{suffix}",
 		  "stats_readout": "FPS: {fps} | Clima: {weather} | {atmo} | Seed: {seed}\nEstado: {state} | Bioma: {biome} | O2: {o2} | Corda: {rope}",
+		  "dredge_readout": "Dragagem: {state} | Linha: {line} | Cabo: {len}/{max}m | Tensão: {tension}% | Vel: {speed} m/s | Voltas: {turns} (C{layers})",
+		  "dredge_states": {
+			"IDLE": "Parado",
+			"PAYING_OUT": "Pagando",
+			"HAULING": "Içando",
+			"RESISTANCE": "Resistência",
+			"COMPLETE": "Concluído"
+		  },
+		  "line_states": {
+			"SLACK": "Folgado",
+			"TAUT": "Tenso",
+			"HAULING": "Recolhendo",
+			"LOCKED": "Travado"
+		  },
 		  "fear_readout": "Medo (invisível): {fear}% ({rate}%/s | {profile} | {depth}m | Alívio: {relief})",
 		  "relief_none": "nenhum",
 		  "relief_reasons": {
