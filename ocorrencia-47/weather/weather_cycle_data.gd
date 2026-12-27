@@ -1,0 +1,268 @@
+class_name WeatherCycleData
+extends Resource
+## Resource de dados do ciclo solar e slots de curvas/gradientes para atmosfera e clima.
+## As curvas e gradientes são armazenados como dados nesta etapa para consumo nas Etapas 2 e 3.
+
+@export_group("Cycle Timing")
+## Duração completa de um dia in-game (0.0 -> 1.0), em segundos reais.
+@export_range(10.0, 86400.0, 1.0, "or_greater") var cycle_duration_seconds: float = 1200.0
+## Quando true, sorteia o horário inicial da sessão usando allowed_start_windows.
+@export var randomize_start_time: bool = true
+## Horário inicial normalizado [0.0, 1.0) usado quando randomize_start_time == false.
+@export_range(0.0, 0.9999, 0.001) var default_start_time: float = 0.25
+## Faixas [min, max] em tempo normalizado [0.0, 1.0] para sortear o início da sessão.
+## Suporta wrap por meia-noite quando x > y. Se vazio, usa a faixa padrão.
+@export var allowed_start_windows: Array[Vector2] = []
+
+@export_group("Solar Orbit")
+## Inclinação do plano orbital (graus) para manter incidência oblíqua/rasante.
+@export_range(-89.0, 89.0, 0.5) var sun_orbit_tilt_degrees: float = 28.0
+## Deslocamento azimutal da órbita solar ao redor do eixo Y (graus).
+@export_range(-180.0, 180.0, 0.5) var sun_orbit_azimuth_offset_degrees: float = 0.0
+
+@export_group("Atmosphere Curves & Gradients")
+## Peso de nascer/pôr do sol em função de clampf(sun_dir.y, 0.0, 1.0): 1.0 no horizonte, 0.0 no sol alto.
+@export var sunset_weight_curve: Curve = null
+## Gradiente de cor principal em função de time_of_day [0.0, 1.0].
+@export var core_color_gradient: Gradient = null
+## Gradiente de cor do horizonte em função de time_of_day [0.0, 1.0].
+@export var horizon_tint_gradient: Gradient = null
+## Gradiente de cor superior do céu em função de time_of_day [0.0, 1.0].
+@export var upper_lift_color_gradient: Gradient = null
+## Gradiente de tom mínimo (sombra) das nuvens em função de time_of_day [0.0, 1.0].
+@export var cloud_tint_min_gradient: Gradient = null
+## Gradiente de tom máximo (iluminado) das nuvens em função de time_of_day [0.0, 1.0].
+@export var cloud_tint_max_gradient: Gradient = null
+## Curva de energia ambiente preparada para a Etapa 3 (domínio time_of_day [0.0, 1.0]).
+@export var ambient_energy_curve: Curve = null
+## Curva de energia da névoa preparada para a Etapa 3 (domínio time_of_day [0.0, 1.0]).
+@export var fog_energy_curve: Curve = null
+
+
+static func create_default() -> WeatherCycleData:
+	var data := WeatherCycleData.new()
+	data.ensure_defaults()
+	return data
+
+
+static func normalize_time(value: float) -> float:
+	var t: float = fposmod(value, 1.0)
+	if t >= 1.0 or t < 0.0 or is_nan(t) or is_inf(t):
+		return 0.0
+	return t
+
+
+func ensure_defaults() -> void:
+	if sunset_weight_curve == null:
+		sunset_weight_curve = _build_curve([
+			Vector2(0.00, 1.00),
+			Vector2(0.12, 0.85),
+			Vector2(0.28, 0.25),
+			Vector2(0.45, 0.00),
+			Vector2(1.00, 0.00),
+		])
+	if core_color_gradient == null:
+		core_color_gradient = _build_gradient([
+			0.00, 0.25, 0.50, 0.75, 1.00,
+		], [
+			Color(0.55, 0.68, 0.88, 1.0),
+			Color(1.00, 0.56, 0.30, 1.0),
+			Color(0.95, 0.96, 0.92, 1.0),
+			Color(1.00, 0.50, 0.26, 1.0),
+			Color(0.55, 0.68, 0.88, 1.0),
+		])
+	if horizon_tint_gradient == null:
+		horizon_tint_gradient = _build_gradient([
+			0.00, 0.25, 0.50, 0.75, 1.00,
+		], [
+			Color(0.055, 0.085, 0.125, 1.0),
+			Color(0.76, 0.48, 0.36, 1.0),
+			Color(0.46, 0.54, 0.59, 1.0),
+			Color(0.74, 0.42, 0.32, 1.0),
+			Color(0.055, 0.085, 0.125, 1.0),
+		])
+	if upper_lift_color_gradient == null:
+		upper_lift_color_gradient = _build_gradient([
+			0.00, 0.25, 0.50, 0.75, 1.00,
+		], [
+			Color(0.018, 0.032, 0.058, 1.0),
+			Color(0.26, 0.31, 0.44, 1.0),
+			Color(0.24, 0.34, 0.43, 1.0),
+			Color(0.24, 0.27, 0.40, 1.0),
+			Color(0.018, 0.032, 0.058, 1.0),
+		])
+	if cloud_tint_min_gradient == null:
+		cloud_tint_min_gradient = _build_gradient([
+			0.00, 0.25, 0.50, 0.75, 1.00,
+		], [
+			Color(0.04, 0.06, 0.10, 1.0),
+			Color(0.32, 0.24, 0.28, 1.0),
+			Color(0.36, 0.43, 0.49, 1.0),
+			Color(0.30, 0.21, 0.26, 1.0),
+			Color(0.04, 0.06, 0.10, 1.0),
+		])
+	if cloud_tint_max_gradient == null:
+		cloud_tint_max_gradient = _build_gradient([
+			0.00, 0.25, 0.50, 0.75, 1.00,
+		], [
+			Color(0.14, 0.19, 0.27, 1.0),
+			Color(0.88, 0.64, 0.50, 1.0),
+			Color(0.76, 0.81, 0.84, 1.0),
+			Color(0.86, 0.58, 0.44, 1.0),
+			Color(0.14, 0.19, 0.27, 1.0),
+		])
+	if ambient_energy_curve == null:
+		ambient_energy_curve = _build_curve([
+			Vector2(0.00, 0.28),
+			Vector2(0.22, 0.32),
+			Vector2(0.30, 0.62),
+			Vector2(0.50, 0.72),
+			Vector2(0.70, 0.62),
+			Vector2(0.78, 0.32),
+			Vector2(1.00, 0.28),
+		])
+	if fog_energy_curve == null:
+		fog_energy_curve = _build_curve([
+			Vector2(0.00, 0.30),
+			Vector2(0.25, 0.65),
+			Vector2(0.50, 1.00),
+			Vector2(0.75, 0.65),
+			Vector2(1.00, 0.30),
+		])
+
+
+func get_effective_duration() -> float:
+	return maxf(cycle_duration_seconds, 1.0)
+
+
+func sample_curve_safe(curve: Curve, offset: float, fallback: float = 0.0) -> float:
+	if curve == null or curve.point_count == 0:
+		return fallback
+	return curve.sample_baked(clampf(offset, 0.0, 1.0))
+
+
+func sample_gradient_safe(gradient: Gradient, offset: float, fallback: Color = Color.WHITE) -> Color:
+	if gradient == null or gradient.get_point_count() == 0:
+		return fallback
+	return gradient.sample(clampf(offset, 0.0, 1.0))
+
+
+func pick_start_time(
+	prefer_daytime: bool,
+	align_to_preference: bool,
+	rng: RandomNumberGenerator = null
+) -> float:
+	var generator: RandomNumberGenerator = rng
+	if generator == null:
+		generator = RandomNumberGenerator.new()
+		generator.randomize()
+
+	if not randomize_start_time:
+		var fixed_time: float = normalize_time(default_start_time)
+		if align_to_preference:
+			var is_day: bool = fixed_time >= 0.25 and fixed_time < 0.75
+			if is_day != prefer_daytime:
+				return 0.50 if prefer_daytime else 0.0
+		return fixed_time
+
+	var base_segments: Array[Vector2] = []
+	var fixed_points: Array[float] = []
+
+	if allowed_start_windows.is_empty():
+		if align_to_preference:
+			if prefer_daytime:
+				base_segments.append(Vector2(0.28, 0.72))
+			else:
+				base_segments.append(Vector2(0.78, 1.0))
+				base_segments.append(Vector2(0.0, 0.22))
+		else:
+			base_segments.append(Vector2(0.0, 1.0))
+	else:
+		for raw_window: Vector2 in allowed_start_windows:
+			var a: float = clampf(raw_window.x, 0.0, 1.0)
+			var b: float = clampf(raw_window.y, 0.0, 1.0)
+			if is_equal_approx(a, b):
+				fixed_points.append(normalize_time(a))
+			elif a < b:
+				base_segments.append(Vector2(a, b))
+			else:
+				if a < 1.0:
+					base_segments.append(Vector2(a, 1.0))
+				if b > 0.0:
+					base_segments.append(Vector2(0.0, b))
+
+		if base_segments.is_empty() and fixed_points.is_empty():
+			base_segments.append(Vector2(0.0, 1.0))
+
+	var chosen_segments: Array[Vector2] = base_segments
+	var chosen_points: Array[float] = fixed_points
+
+	if align_to_preference and not allowed_start_windows.is_empty():
+		var pref_bounds: Array[Vector2] = []
+		if prefer_daytime:
+			pref_bounds.append(Vector2(0.25, 0.75))
+		else:
+			pref_bounds.append(Vector2(0.0, 0.25))
+			pref_bounds.append(Vector2(0.75, 1.0))
+		var intersected_segments: Array[Vector2] = []
+		for seg: Vector2 in base_segments:
+			for bound: Vector2 in pref_bounds:
+				var start_v: float = maxf(seg.x, bound.x)
+				var end_v: float = minf(seg.y, bound.y)
+				if end_v > start_v:
+					intersected_segments.append(Vector2(start_v, end_v))
+
+		var intersected_points: Array[float] = []
+		for pt: float in fixed_points:
+			var pt_is_day: bool = pt >= 0.25 and pt < 0.75
+			if pt_is_day == prefer_daytime:
+				intersected_points.append(pt)
+
+		if not intersected_segments.is_empty() or not intersected_points.is_empty():
+			chosen_segments = intersected_segments
+			chosen_points = intersected_points
+
+	var total_length: float = 0.0
+	for seg: Vector2 in chosen_segments:
+		total_length += maxf(seg.y - seg.x, 0.0)
+
+	if total_length > 0.0:
+		var pick: float = generator.randf() * total_length
+		var accum: float = 0.0
+		for seg: Vector2 in chosen_segments:
+			var seg_len: float = maxf(seg.y - seg.x, 0.0)
+			if pick <= accum + seg_len:
+				return normalize_time(seg.x + (pick - accum))
+			accum += seg_len
+		return normalize_time(chosen_segments[chosen_segments.size() - 1].x)
+
+	if not chosen_points.is_empty():
+		var idx: int = generator.randi_range(0, chosen_points.size() - 1)
+		return normalize_time(chosen_points[idx])
+
+	return 0.50 if prefer_daytime else 0.0
+
+
+static func _build_curve(points: Array[Vector2]) -> Curve:
+	var curve := Curve.new()
+	curve.min_value = 0.0
+	curve.max_value = 1.0
+	for pt: Vector2 in points:
+		curve.add_point(pt)
+	curve.bake()
+	return curve
+
+
+static func _build_gradient(offsets: Array[float], colors: Array[Color]) -> Gradient:
+	var gradient := Gradient.new()
+	var count: int = mini(offsets.size(), colors.size())
+	if count == 0:
+		return gradient
+	var off_arr := PackedFloat32Array()
+	var col_arr := PackedColorArray()
+	for i: int in range(count):
+		off_arr.append(offsets[i])
+		col_arr.append(colors[i])
+	gradient.offsets = off_arr
+	gradient.colors = col_arr
+	return gradient

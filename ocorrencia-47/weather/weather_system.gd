@@ -3,6 +3,8 @@ extends Node3D
 ## Controle de estados climáticos simples (Dia, Noite, Chuva) com céu procedural, Fog e iluminação.
 
 signal weather_changed(new_state: WeatherState, state_name: String)
+signal solar_time_updated(time_normalized: float, sun_direction: Vector3, day_count: int)
+signal day_passed(new_day_count: int)
 
 enum WeatherState {
 	DAY = 0,
@@ -15,17 +17,24 @@ const SKY_SHADER: Shader = preload("res://weather/sky_procedural.gdshader")
 @export var current_weather: WeatherState = WeatherState.DAY:
 	set(value):
 		current_weather = value
-		if is_inside_tree():
+		if is_inside_tree() and not _suppress_weather_setter:
+			_sync_solar_time_with_weather(value)
 			_apply_target_weather(value, false)
 
 @export var night_rain_override: bool = false:
 	set(value):
 		night_rain_override = value
-		if is_inside_tree():
+		if is_inside_tree() and not _suppress_weather_setter:
+			if value:
+				_sync_solar_time_with_weather(current_weather)
 			_apply_target_weather(current_weather, false)
 
 @export var transition_speed: float = 2.8
 @export var rain_height_offset: float = 13.0
+
+@export_group("Solar Cycle")
+@export var cycle_data: WeatherCycleData = null
+@export var solar_clock_enabled: bool = true
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D as DirectionalLight3D
@@ -38,12 +47,20 @@ var _runtime_sky_mat: ShaderMaterial = null
 var _current_surface: Dictionary = {}
 var _target_preset: Dictionary = {}
 var _brightness: float = 1.0
+var _fallback_cycle_data: WeatherCycleData = null
+var _time_of_day: float = 0.25
+var _day_count: int = 0
+var _sun_direction: Vector3 = Vector3.RIGHT
+var _simulation_paused: bool = false
+var _suppress_weather_setter: bool = false
 
 
 func _ready() -> void:
 	process_priority = -5
 	_setup_runtime_resources()
+	_initialize_solar_clock()
 	_apply_target_weather(current_weather, true)
+	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
 
 
 func _process(delta: float) -> void:
@@ -51,6 +68,9 @@ func _process(delta: float) -> void:
 		_target_preset = _get_effective_preset(current_weather)
 	if _current_surface.is_empty():
 		_current_surface = _target_preset.duplicate(true)
+
+	if solar_clock_enabled and not _is_clock_paused() and delta > 0.0:
+		_advance_solar_clock(delta)
 
 	var alpha: float = 1.0 - exp(-transition_speed * delta)
 	_interpolate_surface_state(alpha)
@@ -62,7 +82,10 @@ func _process(delta: float) -> void:
 
 func set_weather(new_state: WeatherState, immediate: bool = false) -> void:
 	var changed: bool = current_weather != new_state
+	_suppress_weather_setter = true
 	current_weather = new_state
+	_suppress_weather_setter = false
+	_sync_solar_time_with_weather(new_state)
 	_apply_target_weather(new_state, immediate)
 	if changed or immediate:
 		weather_changed.emit(new_state, get_weather_name(new_state))
@@ -90,9 +113,13 @@ func get_weather_name(state: WeatherState = current_weather) -> String:
 
 
 func set_night_rain_override(enabled: bool, immediate: bool = false) -> void:
+	_suppress_weather_setter = true
 	night_rain_override = enabled
 	if enabled and current_weather == WeatherState.DAY:
 		current_weather = WeatherState.RAIN
+	_suppress_weather_setter = false
+	if enabled:
+		_sync_solar_time_with_weather(current_weather)
 	_apply_target_weather(current_weather, immediate)
 	weather_changed.emit(current_weather, get_weather_name(current_weather))
 
@@ -141,6 +168,45 @@ func get_sky_material() -> ShaderMaterial:
 
 func get_sun_light() -> DirectionalLight3D:
 	return sun_light
+
+
+func get_time_of_day() -> float:
+	return _time_of_day
+
+
+func get_hour_24() -> float:
+	return _time_of_day * 24.0
+
+
+func get_day_count() -> int:
+	return _day_count
+
+
+func get_sun_direction() -> Vector3:
+	return _sun_direction
+
+
+func is_daytime() -> bool:
+	return _time_of_day >= 0.25 and _time_of_day < 0.75
+
+
+func set_time_of_day(value: float) -> void:
+	_time_of_day = WeatherCycleData.normalize_time(value)
+	_sun_direction = _compute_sun_direction(_time_of_day)
+	_apply_solar_light_orientation()
+	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
+
+
+func get_cycle_data() -> WeatherCycleData:
+	return _get_effective_cycle_data()
+
+
+func set_simulation_paused(paused: bool) -> void:
+	_simulation_paused = paused
+
+
+func is_simulation_paused() -> bool:
+	return _is_clock_paused()
 
 
 func update_rain_particles(cam_pos: Vector3, underwater_blend: float) -> void:
@@ -238,7 +304,7 @@ func _apply_sky_and_light_surface() -> void:
 		return
 
 	if sun_light != null:
-		sun_light.rotation_degrees = _current_surface["sun_rotation_deg"] as Vector3
+		_apply_solar_light_orientation()
 		sun_light.light_color = _current_surface["sun_color"] as Color
 
 	if _runtime_sky_mat != null:
@@ -269,6 +335,70 @@ func _apply_environment_surface_fallback() -> void:
 		_runtime_env.ambient_light_energy = float(_current_surface["ambient_energy"])
 	if sun_light != null:
 		sun_light.light_energy = float(_current_surface["sun_energy"])
+
+
+func _get_effective_cycle_data() -> WeatherCycleData:
+	if cycle_data != null:
+		cycle_data.ensure_defaults()
+		return cycle_data
+	if _fallback_cycle_data == null:
+		_fallback_cycle_data = WeatherCycleData.create_default()
+	return _fallback_cycle_data
+
+
+func _initialize_solar_clock() -> void:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var starts_night: bool = night_rain_override or current_weather == WeatherState.NIGHT
+	_time_of_day = data.pick_start_time(not starts_night, true)
+	_day_count = 0
+	_sun_direction = _compute_sun_direction(_time_of_day)
+
+
+func _advance_solar_clock(delta: float) -> void:
+	var duration: float = _get_effective_cycle_data().get_effective_duration()
+	var raw_time: float = _time_of_day + (delta / duration)
+	if raw_time >= 1.0:
+		var wrapped_days: int = int(floor(raw_time))
+		_time_of_day = WeatherCycleData.normalize_time(raw_time)
+		for _i: int in range(wrapped_days):
+			_day_count += 1
+			day_passed.emit(_day_count)
+	else:
+		_time_of_day = raw_time
+	_sun_direction = _compute_sun_direction(_time_of_day)
+	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
+
+
+func _compute_sun_direction(time_normalized: float) -> Vector3:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var hour_angle: float = (time_normalized - 0.25) * TAU
+	var orbit_dir := Vector3(cos(hour_angle), sin(hour_angle), 0.0)
+	var tilt_basis := Basis(Vector3.RIGHT, deg_to_rad(data.sun_orbit_tilt_degrees))
+	var azimuth_basis := Basis(Vector3.UP, deg_to_rad(data.sun_orbit_azimuth_offset_degrees))
+	return (azimuth_basis * (tilt_basis * orbit_dir)).normalized()
+
+
+func _apply_solar_light_orientation() -> void:
+	if sun_light == null:
+		return
+	# A mesma DirectionalLight3D é compartilhada entre Sol (dia) e Lua (noite):
+	# quando sun_dir.y < 0, inverte-se a direção para manter o astro acima do horizonte.
+	var celestial_dir: Vector3 = _sun_direction if _sun_direction.y >= 0.0 else -_sun_direction
+	celestial_dir = celestial_dir.normalized()
+	var up_vec: Vector3 = Vector3.UP if absf(celestial_dir.dot(Vector3.UP)) < 0.995 else Vector3.FORWARD
+	sun_light.basis = Basis.looking_at(-celestial_dir, up_vec)
+
+
+func _sync_solar_time_with_weather(state: WeatherState) -> void:
+	var wants_night: bool = night_rain_override or state == WeatherState.NIGHT
+	if wants_night and is_daytime():
+		set_time_of_day(0.0)
+	elif not wants_night and not is_daytime():
+		set_time_of_day(0.50)
+
+
+func _is_clock_paused() -> bool:
+	return _simulation_paused or (get_tree() != null and get_tree().paused)
 
 
 func _get_preset(state: WeatherState) -> Dictionary:

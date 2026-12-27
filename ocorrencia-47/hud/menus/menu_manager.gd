@@ -642,6 +642,8 @@ func _set_screen(new_screen: Screen) -> void:
 		_player.set_input_blocked(in_menu)
 	if _psicose != null and _psicose.has_method(&"set_simulation_paused"):
 		_psicose.set_simulation_paused(in_menu)
+	if _weather != null and _weather.has_method(&"set_simulation_paused"):
+		_weather.set_simulation_paused(in_menu)
 	if _hud != null and _hud.visible != (not in_menu):
 		_hud.visible = not in_menu
 

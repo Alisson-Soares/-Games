@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://weather/weather_system.gd" id="1_weather"]
 [ext_resource type="Script" path="res://weather/water_atmosphere.gd" id="2_water_atmo"]
 [ext_resource type="Material" path="res://weather/sky_procedural_material.tres" id="3_sky_mat"]
+[ext_resource type="Resource" path="res://weather/default_weather_cycle.tres" id="4_cycle_data"]
 
 [sub_resource type="Sky" id="Sky_weather"]
 sky_material = ExtResource("3_sky_mat")
@@ -41,6 +42,7 @@ size = Vector2(0.025, 0.55)
 
 [node name="Weather" type="Node3D"]
 script = ExtResource("1_weather")
+cycle_data = ExtResource("4_cycle_data")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_weather")
