@@ -1,7 +1,8 @@
 class_name WeatherCycleData
 extends Resource
-## Resource de dados do ciclo solar e slots de curvas/gradientes para atmosfera e clima.
-## As curvas e gradientes são armazenados como dados nesta etapa para consumo nas Etapas 2 e 3.
+## Resource de dados do ciclo solar e curvas/gradientes para atmosfera e clima.
+## Os 5 gradientes de cor e sunset_weight_curve alimentam sky_procedural.gdshader (Etapa 2).
+## As curvas de energia ambiente e névoa ficam reservadas para consumo na Etapa 3.
 
 @export_group("Cycle Timing")
 ## Duração completa de um dia in-game (0.0 -> 1.0), em segundos reais.
@@ -27,7 +28,7 @@ extends Resource
 @export var core_color_gradient: Gradient = null
 ## Gradiente de cor do horizonte em função de time_of_day [0.0, 1.0].
 @export var horizon_tint_gradient: Gradient = null
-## Gradiente de cor superior do céu em função de time_of_day [0.0, 1.0].
+## Gradiente de cor do clarificador (arco acima do sol) em função de time_of_day [0.0, 1.0].
 @export var upper_lift_color_gradient: Gradient = null
 ## Gradiente de tom mínimo (sombra) das nuvens em função de time_of_day [0.0, 1.0].
 @export var cloud_tint_min_gradient: Gradient = null
@@ -61,54 +62,67 @@ func ensure_defaults() -> void:
 			Vector2(0.45, 0.00),
 			Vector2(1.00, 0.00),
 		])
+	var color_offsets: Array[float] = [
+		0.00, 0.18, 0.25, 0.36, 0.50, 0.64, 0.75, 0.82, 1.00,
+	]
 	if core_color_gradient == null:
-		core_color_gradient = _build_gradient([
-			0.00, 0.25, 0.50, 0.75, 1.00,
-		], [
+		core_color_gradient = _build_gradient(color_offsets, [
 			Color(0.55, 0.68, 0.88, 1.0),
-			Color(1.00, 0.56, 0.30, 1.0),
-			Color(0.95, 0.96, 0.92, 1.0),
-			Color(1.00, 0.50, 0.26, 1.0),
+			Color(0.55, 0.68, 0.88, 1.0),
+			Color(0.92, 0.82, 0.86, 1.0),
+			Color(0.89, 0.93, 0.98, 1.0),
+			Color(0.89, 0.93, 0.98, 1.0),
+			Color(0.89, 0.93, 0.98, 1.0),
+			Color(0.92, 0.79, 0.82, 1.0),
+			Color(0.55, 0.68, 0.88, 1.0),
 			Color(0.55, 0.68, 0.88, 1.0),
 		])
 	if horizon_tint_gradient == null:
-		horizon_tint_gradient = _build_gradient([
-			0.00, 0.25, 0.50, 0.75, 1.00,
-		], [
+		horizon_tint_gradient = _build_gradient(color_offsets, [
 			Color(0.055, 0.085, 0.125, 1.0),
-			Color(0.76, 0.48, 0.36, 1.0),
-			Color(0.46, 0.54, 0.59, 1.0),
-			Color(0.74, 0.42, 0.32, 1.0),
+			Color(0.055, 0.085, 0.125, 1.0),
+			Color(0.35, 0.17, 0.23, 1.0),
+			Color(0.46, 0.55, 0.63, 1.0),
+			Color(0.46, 0.55, 0.63, 1.0),
+			Color(0.46, 0.55, 0.63, 1.0),
+			Color(0.36, 0.15, 0.20, 1.0),
+			Color(0.055, 0.085, 0.125, 1.0),
 			Color(0.055, 0.085, 0.125, 1.0),
 		])
 	if upper_lift_color_gradient == null:
-		upper_lift_color_gradient = _build_gradient([
-			0.00, 0.25, 0.50, 0.75, 1.00,
-		], [
-			Color(0.018, 0.032, 0.058, 1.0),
-			Color(0.26, 0.31, 0.44, 1.0),
-			Color(0.24, 0.34, 0.43, 1.0),
-			Color(0.24, 0.27, 0.40, 1.0),
-			Color(0.018, 0.032, 0.058, 1.0),
+		upper_lift_color_gradient = _build_gradient(color_offsets, [
+			Color(0.10, 0.15, 0.22, 1.0),
+			Color(0.10, 0.15, 0.22, 1.0),
+			Color(0.96, 0.89, 0.92, 1.0),
+			Color(0.94, 0.97, 1.00, 1.0),
+			Color(0.94, 0.97, 1.00, 1.0),
+			Color(0.94, 0.97, 1.00, 1.0),
+			Color(0.96, 0.88, 0.90, 1.0),
+			Color(0.10, 0.15, 0.22, 1.0),
+			Color(0.10, 0.15, 0.22, 1.0),
 		])
 	if cloud_tint_min_gradient == null:
-		cloud_tint_min_gradient = _build_gradient([
-			0.00, 0.25, 0.50, 0.75, 1.00,
-		], [
-			Color(0.04, 0.06, 0.10, 1.0),
-			Color(0.32, 0.24, 0.28, 1.0),
-			Color(0.36, 0.43, 0.49, 1.0),
-			Color(0.30, 0.21, 0.26, 1.0),
-			Color(0.04, 0.06, 0.10, 1.0),
+		cloud_tint_min_gradient = _build_gradient(color_offsets, [
+			Color(0.05, 0.075, 0.115, 1.0),
+			Color(0.05, 0.075, 0.115, 1.0),
+			Color(0.46, 0.28, 0.34, 1.0),
+			Color(0.48, 0.57, 0.65, 1.0),
+			Color(0.48, 0.57, 0.65, 1.0),
+			Color(0.48, 0.57, 0.65, 1.0),
+			Color(0.45, 0.25, 0.30, 1.0),
+			Color(0.05, 0.075, 0.115, 1.0),
+			Color(0.05, 0.075, 0.115, 1.0),
 		])
 	if cloud_tint_max_gradient == null:
-		cloud_tint_max_gradient = _build_gradient([
-			0.00, 0.25, 0.50, 0.75, 1.00,
-		], [
+		cloud_tint_max_gradient = _build_gradient(color_offsets, [
 			Color(0.14, 0.19, 0.27, 1.0),
-			Color(0.88, 0.64, 0.50, 1.0),
-			Color(0.76, 0.81, 0.84, 1.0),
-			Color(0.86, 0.58, 0.44, 1.0),
+			Color(0.14, 0.19, 0.27, 1.0),
+			Color(0.75, 0.59, 0.65, 1.0),
+			Color(0.78, 0.84, 0.89, 1.0),
+			Color(0.78, 0.84, 0.89, 1.0),
+			Color(0.78, 0.84, 0.89, 1.0),
+			Color(0.73, 0.55, 0.60, 1.0),
+			Color(0.14, 0.19, 0.27, 1.0),
 			Color(0.14, 0.19, 0.27, 1.0),
 		])
 	if ambient_energy_curve == null:

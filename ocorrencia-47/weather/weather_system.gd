@@ -194,6 +194,10 @@ func set_time_of_day(value: float) -> void:
 	_time_of_day = WeatherCycleData.normalize_time(value)
 	_sun_direction = _compute_sun_direction(_time_of_day)
 	_apply_solar_light_orientation()
+	if _current_surface.is_empty():
+		_apply_solar_uniforms(_sample_solar_palette())
+	else:
+		_apply_sky_and_light_surface()
 	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
 
 
@@ -303,9 +307,18 @@ func _apply_sky_and_light_surface() -> void:
 	if _current_surface.is_empty():
 		return
 
+	var solar: Dictionary = _sample_solar_palette()
+
 	if sun_light != null:
 		_apply_solar_light_orientation()
-		sun_light.light_color = _current_surface["sun_color"] as Color
+		var base_light_col: Color = _current_surface["sun_color"] as Color
+		var allow_solar_tint: bool = (current_weather == WeatherState.DAY) and not night_rain_override
+		var day_light_blend: float = (
+			smoothstep(-0.08, 0.02, _sun_direction.y) * (1.0 - float(solar["rain_weight"]))
+			if allow_solar_tint
+			else 0.0
+		)
+		sun_light.light_color = base_light_col.lerp(solar["core_color"] as Color, day_light_blend)
 
 	if _runtime_sky_mat != null:
 		_runtime_sky_mat.set_shader_parameter(&"sky_top_color", _current_surface["sky_top_color"] as Color)
@@ -322,6 +335,72 @@ func _apply_sky_and_light_surface() -> void:
 		_runtime_sky_mat.set_shader_parameter(&"celestial_intensity", float(_current_surface["celestial_intensity"]))
 		_runtime_sky_mat.set_shader_parameter(&"star_intensity", float(_current_surface["star_intensity"]))
 		_runtime_sky_mat.set_shader_parameter(&"horizon_haze_height", float(_current_surface["horizon_haze_height"]))
+		_apply_solar_uniforms(solar)
+
+
+func _sample_solar_palette() -> Dictionary:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var twilight_fade: float = smoothstep(-0.12, 0.0, _sun_direction.y)
+	var raw_sunset: float = clampf(
+		data.sample_curve_safe(data.sunset_weight_curve, clampf(_sun_direction.y, 0.0, 1.0), 0.0),
+		0.0,
+		1.0
+	)
+	var is_rain_mode: bool = (current_weather == WeatherState.RAIN) or night_rain_override
+	var rain_weight: float = 1.0 if is_rain_mode else 0.0
+	var eff_sunset_weight: float = clampf(raw_sunset * twilight_fade * lerpf(1.0, 0.35, rain_weight), 0.0, 1.0)
+
+	var core_col: Color = data.sample_gradient_safe(
+		data.core_color_gradient, _time_of_day, Color(0.89, 0.93, 0.98, 1.0)
+	)
+	var horizon_col: Color = data.sample_gradient_safe(
+		data.horizon_tint_gradient, _time_of_day, Color(0.46, 0.55, 0.63, 1.0)
+	)
+	var upper_lift_col: Color = data.sample_gradient_safe(
+		data.upper_lift_color_gradient, _time_of_day, Color(0.94, 0.97, 1.0, 1.0)
+	)
+	var cloud_min_col: Color = data.sample_gradient_safe(
+		data.cloud_tint_min_gradient, _time_of_day, Color(0.48, 0.57, 0.65, 1.0)
+	)
+	var cloud_max_col: Color = data.sample_gradient_safe(
+		data.cloud_tint_max_gradient, _time_of_day, Color(0.78, 0.84, 0.89, 1.0)
+	)
+
+	if rain_weight > 0.0:
+		var desat_t: float = 0.65 * rain_weight
+		horizon_col = _desaturate_cool_rain(horizon_col, desat_t)
+		cloud_min_col = _desaturate_cool_rain(cloud_min_col, desat_t)
+		cloud_max_col = _desaturate_cool_rain(cloud_max_col, desat_t)
+
+	return {
+		"sun_dir": _sun_direction,
+		"core_color": core_col,
+		"horizon_tint": horizon_col,
+		"upper_lift_color": upper_lift_col,
+		"cloud_tint_min": cloud_min_col,
+		"cloud_tint_max": cloud_max_col,
+		"sunset_weight": eff_sunset_weight,
+		"rain_weight": rain_weight,
+	}
+
+
+func _apply_solar_uniforms(solar: Dictionary) -> void:
+	if _runtime_sky_mat == null:
+		return
+	_runtime_sky_mat.set_shader_parameter(&"sun_dir", solar["sun_dir"] as Vector3)
+	_runtime_sky_mat.set_shader_parameter(&"core_color", solar["core_color"] as Color)
+	_runtime_sky_mat.set_shader_parameter(&"horizon_tint", solar["horizon_tint"] as Color)
+	_runtime_sky_mat.set_shader_parameter(&"upper_lift_color", solar["upper_lift_color"] as Color)
+	_runtime_sky_mat.set_shader_parameter(&"cloud_tint_min", solar["cloud_tint_min"] as Color)
+	_runtime_sky_mat.set_shader_parameter(&"cloud_tint_max", solar["cloud_tint_max"] as Color)
+	_runtime_sky_mat.set_shader_parameter(&"sunset_weight", float(solar["sunset_weight"]))
+	_runtime_sky_mat.set_shader_parameter(&"rain_weight", float(solar["rain_weight"]))
+
+
+func _desaturate_cool_rain(col: Color, amount: float) -> Color:
+	var lum: float = col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722
+	var cool_gray := Color(lum * 0.90, lum * 0.98, lum * 1.06, col.a)
+	return col.lerp(cool_gray, clampf(amount, 0.0, 1.0))
 
 
 func _apply_environment_surface_fallback() -> void:

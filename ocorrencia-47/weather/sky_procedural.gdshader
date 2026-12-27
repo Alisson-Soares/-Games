@@ -1,5 +1,6 @@
 shader_type sky;
-// Céu procedural leve com nuvens estilizadas, astro frio e suporte à transição submersa.
+// Céu procedural estilizado com gradiente solar ("Sol de Sangue" -> frio),
+// clarificador em espaço 3D acima do sol, nuvens determinísticas e suporte submerso.
 
 uniform vec4 sky_top_color : source_color = vec4(0.24, 0.34, 0.43, 1.0);
 uniform vec4 sky_horizon_color : source_color = vec4(0.46, 0.54, 0.59, 1.0);
@@ -21,6 +22,24 @@ uniform float horizon_haze_height : hint_range(0.05, 0.6) = 0.20;
 
 uniform float underwater_blend : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 underwater_color : source_color = vec4(0.03, 0.08, 0.11, 1.0);
+
+// Etapa 2: direção real do sol (NÃO invertida à noite) e paleta solar vinda do WeatherCycleData.
+uniform vec3 sun_dir = vec3(0.0, 0.5, -0.866);
+uniform vec4 core_color : source_color = vec4(0.92, 0.95, 1.0, 1.0);
+uniform vec4 horizon_tint : source_color = vec4(0.32, 0.14, 0.18, 1.0);
+uniform vec4 upper_lift_color : source_color = vec4(0.96, 0.88, 0.90, 1.0);
+uniform vec4 cloud_tint_min : source_color = vec4(0.45, 0.24, 0.28, 1.0);
+uniform vec4 cloud_tint_max : source_color = vec4(0.78, 0.62, 0.66, 1.0);
+uniform float sunset_weight : hint_range(0.0, 1.0) = 0.0;
+uniform float rain_weight : hint_range(0.0, 1.0) = 0.0;
+
+vec3 safe_normalize(vec3 v, vec3 fallback) {
+	float len_sq = dot(v, v);
+	if (len_sq > 1e-8) {
+		return v * inversesqrt(len_sq);
+	}
+	return fallback;
+}
 
 float hash21(vec2 p) {
 	vec2 q = fract(p * vec2(123.34, 456.21));
@@ -52,29 +71,97 @@ float fbm3(vec2 p) {
 }
 
 void sky() {
-	vec3 dir = normalize(EYEDIR);
-	vec3 sun_dir = LIGHT0_ENABLED ? normalize(LIGHT0_DIRECTION) : normalize(vec3(0.4, 0.6, -0.5));
+	vec3 dir = safe_normalize(EYEDIR, vec3(0.0, 1.0, 0.0));
+	// Separação explícita: s_dir é a direção real do sol (não invertida); m_dir é o arco lunar.
+	vec3 s_dir = safe_normalize(sun_dir, vec3(0.0, 0.5, -0.866));
+	vec3 m_dir = LIGHT0_ENABLED
+		? safe_normalize(LIGHT0_DIRECTION, safe_normalize(-s_dir, vec3(0.0, 0.5, 0.866)))
+		: safe_normalize(-s_dir, vec3(0.0, 0.5, 0.866));
 
-	// 1. Gradiente vertical frio céu <-> horizonte <-> fundo abaixo do horizonte.
+	float solar_influence = smoothstep(-0.12, 0.05, s_dir.y);
+	float sun_above = smoothstep(-0.08, 0.06, s_dir.y);
+	float moon_presence = smoothstep(0.04, -0.08, s_dir.y);
+	float rain_w = clamp(rain_weight, 0.0, 1.0);
+	float clear_factor = 1.0 - rain_w * 0.75;
+	float sw = clamp(sunset_weight, 0.0, 1.0) * solar_influence;
+	float sw_eff = sw * clear_factor;
+
+	float sun_dot = clamp(dot(dir, s_dir), -1.0, 1.0);
+	float sun_pos_dot = clamp(sun_dot, 0.0, 1.0);
+
+	// 1. Gradiente vertical base céu <-> horizonte <-> fundo abaixo do horizonte.
 	vec3 sky_col;
 	if (dir.y >= 0.0) {
-		float sky_t = pow(clamp(dir.y, 0.0, 1.0), 0.55);
+		float sky_t = pow(max(clamp(dir.y, 0.0, 1.0), 0.0), 0.55);
 		sky_col = mix(sky_horizon_color.rgb, sky_top_color.rgb, sky_t);
+		// No nascer/pôr do sol, escurece suavemente o zênite para ameixa/ardósia fria dessaturada.
+		vec3 sunset_zenith = vec3(0.09, 0.08, 0.13);
+		sky_col = mix(sky_col, sunset_zenith, sky_t * sw_eff * 0.68);
 	} else {
-		float gnd_t = pow(clamp(-dir.y, 0.0, 1.0), 0.65);
+		float gnd_t = pow(max(clamp(-dir.y, 0.0, 1.0), 0.0), 0.65);
 		sky_col = mix(sky_horizon_color.rgb, ground_bottom_color.rgb, gnd_t);
 	}
 
-	// 2. Astro discreto (sol pálido ou lua fria) com halo suave atrás das nuvens.
-	if (celestial_intensity > 0.001 && dir.y > -0.1) {
-		float sun_dot = clamp(dot(dir, sun_dir), 0.0, 1.0);
-		float halo = pow(sun_dot, 10.0) * 0.28;
-		float disc = smoothstep(0.9965, 0.9988, sun_dot) * 0.95;
-		float horizon_fade = smoothstep(-0.04, 0.16, dir.y);
-		sky_col += celestial_color.rgb * (halo + disc) * celestial_intensity * horizon_fade;
+	// 2. Gradiente solar do horizonte (horizon_tint) até o centro do sol (core_color).
+	float dir_xz_len_sq = dot(dir.xz, dir.xz);
+	float sun_xz_len_sq = dot(s_dir.xz, s_dir.xz);
+	float raw_azim = 0.0;
+	if (dir_xz_len_sq > 1e-6 && sun_xz_len_sq > 1e-6) {
+		vec2 dir_xz = dir.xz * inversesqrt(dir_xz_len_sq);
+		vec2 sun_xz = s_dir.xz * inversesqrt(sun_xz_len_sq);
+		raw_azim = clamp(dot(dir_xz, sun_xz), -1.0, 1.0) * 0.5 + 0.5;
+	}
+	float zenith_azim_fade = smoothstep(0.995, 0.75, dir.y);
+	float azim_align = pow(max(raw_azim, 0.0), 1.6) * zenith_azim_fade;
+
+	float horizon_band = (1.0 - smoothstep(0.0, 0.42, max(dir.y, 0.0))) * smoothstep(-0.18, 0.02, dir.y);
+	float sun_elev = max(s_dir.y, 0.08);
+	float toward_sun_height = clamp(max(dir.y, 0.0) / (sun_elev + 0.14), 0.0, 1.0);
+	float sun_prox = pow(max(sun_pos_dot, 0.0), 3.0);
+	float core_mix = smoothstep(0.0, 1.0, clamp(max(sun_prox, toward_sun_height * azim_align * 0.65), 0.0, 1.0));
+	vec3 solar_band_col = mix(horizon_tint.rgb, core_color.rgb, core_mix);
+
+	float sunset_band_strength = horizon_band * mix(0.45, 0.92, azim_align) * sw_eff;
+	float day_band_strength = horizon_band * mix(0.14, 0.30, azim_align) * solar_influence * clear_factor * (1.0 - clamp(sunset_weight, 0.0, 1.0));
+	sky_col = mix(sky_col, solar_band_col, clamp(sunset_band_strength + day_band_strength, 0.0, 0.95));
+
+	// 3. Clarificador (upper_lift_color): lóbulo em arco/cesta acima do sol em espaço 3D de direção.
+	if (solar_influence > 0.001 && dir.y > 0.0) {
+		vec3 sun_right = safe_normalize(cross(vec3(0.0, 1.0, 0.0), s_dir), vec3(1.0, 0.0, 0.0));
+		vec3 sun_up = safe_normalize(cross(s_dir, sun_right), vec3(0.0, 1.0, 0.0));
+		float u_horiz = clamp(dot(dir, sun_right), -1.0, 1.0);
+		float u_vert = clamp(dot(dir, sun_up), -1.0, 1.0);
+
+		float front_mask = smoothstep(0.15, 0.65, sun_dot);
+		float arc_offset = 0.16 + 0.12 * (u_horiz * u_horiz);
+		float vert_delta = (u_vert - arc_offset) / 0.18;
+		float vert_band = smoothstep(0.0, 0.12, u_vert) * exp(-(vert_delta * vert_delta));
+		float horiz_arc = 1.0 - smoothstep(0.08, 0.58, abs(u_horiz));
+		float lift_bounds = smoothstep(0.0, 0.08, dir.y) * smoothstep(0.98, 0.72, dir.y);
+		float lift_strength = mix(0.18, 0.52, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * mix(1.0, 0.18, rain_w);
+		float lift_mask = clamp(vert_band * horiz_arc * front_mask * lift_bounds * lift_strength, 0.0, 0.65);
+		sky_col = mix(sky_col, upper_lift_color.rgb, lift_mask);
 	}
 
-	// 3. Estrelas esparsas para o estado Noite.
+	// 4. Astros atrás das nuvens (Sol ancorado em s_dir; Lua ancorada em m_dir).
+	float sun_disc_vis = smoothstep(-0.02, 0.04, s_dir.y) * smoothstep(-0.02, 0.06, dir.y);
+	if (sun_disc_vis > 0.001 && celestial_intensity > 0.001) {
+		float sun_rain_fade = mix(1.0, 0.15, rain_w);
+		float sun_halo = pow(max(sun_pos_dot, 0.0), 14.0) * 0.30 + pow(max(sun_pos_dot, 0.0), 48.0) * 0.24;
+		float sun_disc = smoothstep(0.9962, 0.9986, sun_pos_dot) * 0.95;
+		vec3 disc_col = mix(core_color.rgb, vec3(0.98, 0.96, 0.97), 0.35);
+		sky_col += (core_color.rgb * sun_halo + disc_col * sun_disc) * celestial_intensity * sun_disc_vis * sun_rain_fade;
+	}
+
+	if (moon_presence > 0.001 && celestial_intensity > 0.001 && dir.y > -0.1) {
+		float moon_dot = clamp(dot(dir, m_dir), 0.0, 1.0);
+		float moon_halo = pow(max(moon_dot, 0.0), 10.0) * 0.28;
+		float moon_disc = smoothstep(0.9965, 0.9988, moon_dot) * 0.95;
+		float moon_horizon_fade = smoothstep(-0.04, 0.16, dir.y) * smoothstep(-0.02, 0.06, m_dir.y);
+		sky_col += celestial_color.rgb * (moon_halo + moon_disc) * celestial_intensity * moon_horizon_fade * moon_presence;
+	}
+
+	// 5. Estrelas esparsas para o estado Noite.
 	float cloud_alpha_mask = 0.0;
 	float star_mask = 0.0;
 	if (star_intensity > 0.001 && dir.y > 0.08) {
@@ -89,33 +176,46 @@ void sky() {
 		}
 	}
 
-	// 4. Nuvens procedurais estilizadas em projeção plana no domo (3 oitavas, sem ray marching).
+	// 6. Nuvens procedurais estilizadas (3 oitavas, sem ray marching) cruzando à frente do sol.
 	if (dir.y > 0.01 && cloud_coverage > 0.005 && cloud_density > 0.005) {
+		vec2 active_light_xz = mix(m_dir.xz, s_dir.xz, sun_above);
+		float active_light_y = mix(max(m_dir.y, 0.0), max(s_dir.y, 0.0), sun_above);
+
 		vec2 uv = (dir.xz / (dir.y + 0.22)) * cloud_scale + TIME * cloud_speed;
 		float n = fbm3(uv);
-		float n_lit = fbm3(uv + sun_dir.xz * 0.16);
+		float n_lit = fbm3(uv + active_light_xz * 0.16);
 
 		float threshold = 1.0 - cloud_coverage;
 		float raw_mask = smoothstep(threshold - cloud_softness, threshold + cloud_softness, n);
 		float horizon_fade = smoothstep(0.02, horizon_haze_height + 0.12, dir.y);
 		cloud_alpha_mask = clamp(raw_mask * cloud_density * horizon_fade, 0.0, 1.0);
 
-		float shade = clamp(0.58 + (n - n_lit) * 2.6 + clamp(sun_dir.y, 0.0, 1.0) * 0.20, 0.0, 1.0);
+		float shade = clamp(0.58 + (n - n_lit) * 2.6 + clamp(active_light_y, 0.0, 1.0) * 0.20, 0.0, 1.0);
 		float stepped = floor(shade * cloud_steps + 0.5) / cloud_steps;
 		float final_shade = mix(shade, stepped, 0.65);
 
-		vec3 cloud_col = mix(cloud_color_shadow.rgb, cloud_color_lit.rgb, final_shade);
+		// Tingimento determinístico e contínuo (sem ruído aleatório por frame).
+		float sun_cloud_prox = pow(max(sun_pos_dot, 0.0), 2.0);
+		float cloud_tone = clamp(final_shade * 0.62 + sun_cloud_prox * 0.28 + (1.0 - raw_mask) * 0.10, 0.0, 1.0);
+		vec3 solar_cloud_col = mix(cloud_tint_min.rgb, cloud_tint_max.rgb, cloud_tone);
+		vec3 preset_cloud_col = mix(cloud_color_shadow.rgb, cloud_color_lit.rgb, final_shade);
+		float cloud_solar_blend = solar_influence * (1.0 - rain_w * 0.72);
+		vec3 cloud_col = mix(preset_cloud_col, solar_cloud_col, cloud_solar_blend);
+
 		sky_col += vec3(0.75, 0.84, 0.95) * star_mask * (1.0 - cloud_alpha_mask);
 		sky_col = mix(sky_col, cloud_col, cloud_alpha_mask);
 	} else {
 		sky_col += vec3(0.75, 0.84, 0.95) * star_mask;
 	}
 
-	// 5. Faixa de névoa no horizonte para integrar céu e oceano na distância curta.
+	// 7. Faixa de névoa no horizonte preservando horizon_tint no nascer/pôr do sol.
+	vec3 solar_haze_col = mix(horizon_tint.rgb, core_color.rgb, pow(max(sun_pos_dot, 0.0), 4.0) * 0.42);
+	float haze_solar_blend = mix(0.35, 0.88, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * clear_factor;
+	vec3 effective_haze_col = mix(sky_horizon_color.rgb, solar_haze_col, haze_solar_blend);
 	float haze_band = 1.0 - smoothstep(0.0, max(horizon_haze_height, 0.02), abs(dir.y));
-	sky_col = mix(sky_col, sky_horizon_color.rgb, haze_band * 0.85);
+	sky_col = mix(sky_col, effective_haze_col, haze_band * 0.85);
 
-	// 6. Submerso: evita vazamento do céu claro através da névoa subaquática.
+	// 8. Submerso: evita vazamento do céu claro através da névoa subaquática.
 	sky_col = mix(sky_col, underwater_color.rgb, clamp(underwater_blend, 0.0, 1.0));
 
 	COLOR = clamp(sky_col, vec3(0.0), vec3(1.0));
