@@ -13,6 +13,8 @@ enum WeatherState {
 }
 
 const SKY_SHADER: Shader = preload("res://weather/sky_procedural.gdshader")
+const DEFAULT_ADJUSTMENT_CONTRAST: float = 1.06
+const DEFAULT_ADJUSTMENT_SATURATION: float = 0.88
 
 @export var current_weather: WeatherState = WeatherState.DAY:
 	set(value):
@@ -53,6 +55,15 @@ var _day_count: int = 0
 var _sun_direction: Vector3 = Vector3.RIGHT
 var _simulation_paused: bool = false
 var _suppress_weather_setter: bool = false
+var _surface_light_energy: float = 1.05
+var _surface_ambient_energy: float = 0.68
+var _surface_sky_contribution: float = 0.46
+var _surface_ambient_color: Color = Color(0.34, 0.42, 0.48, 1.0)
+var _surface_fog_color: Color = Color(0.42, 0.50, 0.55, 1.0)
+var _surface_fog_density: float = 0.0085
+var _surface_fog_sky_affect: float = 0.55
+var _surface_fog_height: float = 1.2
+var _surface_fog_height_density: float = 0.08
 
 
 func _ready() -> void:
@@ -158,6 +169,42 @@ func get_surface_atmosphere_state() -> Dictionary:
 	return _current_surface
 
 
+func get_surface_light_energy() -> float:
+	return _surface_light_energy
+
+
+func get_surface_ambient_energy() -> float:
+	return _surface_ambient_energy
+
+
+func get_surface_sky_contribution() -> float:
+	return _surface_sky_contribution
+
+
+func get_surface_ambient_color() -> Color:
+	return _surface_ambient_color
+
+
+func get_surface_fog_color() -> Color:
+	return _surface_fog_color
+
+
+func get_surface_fog_density() -> float:
+	return _surface_fog_density
+
+
+func get_surface_fog_sky_affect() -> float:
+	return _surface_fog_sky_affect
+
+
+func get_surface_fog_height() -> float:
+	return _surface_fog_height
+
+
+func get_surface_fog_height_density() -> float:
+	return _surface_fog_height_density
+
+
 func get_runtime_environment() -> Environment:
 	return _runtime_env
 
@@ -231,12 +278,18 @@ func _setup_runtime_resources() -> void:
 			_runtime_env = Environment.new()
 
 		_runtime_env.background_mode = Environment.BG_SKY
-		_runtime_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		_runtime_env.ambient_light_sky_contribution = 0.0
+		_runtime_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		_runtime_env.ambient_light_sky_contribution = _surface_sky_contribution
+		_runtime_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		_runtime_env.tonemap_exposure = 1.0
 		_runtime_env.fog_enabled = true
 		_runtime_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+		_runtime_env.fog_height = _surface_fog_height
+		_runtime_env.fog_height_density = _surface_fog_height_density
 		_runtime_env.adjustment_enabled = true
 		_runtime_env.adjustment_brightness = _brightness
+		_runtime_env.adjustment_contrast = DEFAULT_ADJUSTMENT_CONTRAST
+		_runtime_env.adjustment_saturation = DEFAULT_ADJUSTMENT_SATURATION
 
 		if _runtime_env.sky != null:
 			_runtime_sky = _runtime_env.sky.duplicate() as Sky
@@ -268,13 +321,22 @@ func _get_effective_preset(state: WeatherState) -> Dictionary:
 		var night_p: Dictionary = _get_preset(WeatherState.NIGHT)
 		var rain_p: Dictionary = _get_preset(WeatherState.RAIN)
 		var combined: Dictionary = night_p.duplicate(true)
+		combined["sky_top_color"] = Color(0.012, 0.018, 0.028, 1.0)
+		combined["sky_horizon_color"] = Color(0.036, 0.052, 0.068, 1.0)
+		combined["cloud_color_lit"] = Color(0.075, 0.098, 0.122, 1.0)
+		combined["cloud_color_shadow"] = Color(0.022, 0.030, 0.042, 1.0)
 		combined["cloud_coverage"] = rain_p["cloud_coverage"]
 		combined["cloud_density"] = rain_p["cloud_density"]
 		combined["cloud_speed"] = rain_p["cloud_speed"]
-		combined["celestial_intensity"] = 0.08
+		combined["celestial_intensity"] = 0.05
 		combined["star_intensity"] = 0.0
-		combined["fog_density"] = float(rain_p["fog_density"]) + 0.002
-		combined["fog_sky_affect"] = rain_p["fog_sky_affect"]
+		combined["sun_energy"] = 0.15
+		combined["ambient_energy"] = 0.17
+		combined["fog_color"] = Color(0.032, 0.048, 0.064, 1.0)
+		combined["fog_density"] = 0.027
+		combined["fog_sky_affect"] = 0.88
+		combined["fog_height"] = 3.8
+		combined["fog_height_density"] = 0.28
 		combined["rain_strength"] = 1.0
 		return combined
 	return _get_preset(state)
@@ -308,21 +370,42 @@ func _apply_sky_and_light_surface() -> void:
 		return
 
 	var solar: Dictionary = _sample_solar_palette()
+	_update_surface_atmosphere_state(solar)
+
+	var rain_w: float = float(solar["rain_weight"])
+	var sky_top_col: Color = _current_surface["sky_top_color"] as Color
+	var sky_horizon_col: Color = _current_surface["sky_horizon_color"] as Color
+	var star_int: float = float(_current_surface["star_intensity"])
+
+	var is_night_preset: bool = (current_weather == WeatherState.NIGHT) or night_rain_override
+	if not is_night_preset:
+		if rain_w > 0.0:
+			var rain_sunset_w: float = clampf(float(solar["raw_sunset"]) * float(solar["twilight_sat_keep"]), 0.0, 1.0)
+			if rain_sunset_w > 0.0:
+				var dirty_mauve := Color(0.145, 0.112, 0.138, 1.0)
+				sky_horizon_col = sky_horizon_col.lerp(dirty_mauve, rain_sunset_w * 0.65 * rain_w)
+		else:
+			var continuous_night_t: float = 1.0 - smoothstep(-0.20, -0.06, _sun_direction.y)
+			if continuous_night_t > 0.0:
+				sky_top_col = sky_top_col.lerp(Color(0.018, 0.032, 0.058, 1.0), continuous_night_t)
+				sky_horizon_col = sky_horizon_col.lerp(Color(0.055, 0.085, 0.125, 1.0), continuous_night_t)
+			var auto_stars: float = (1.0 - smoothstep(-0.22, -0.12, _sun_direction.y)) * 0.48
+			star_int = maxf(star_int, auto_stars)
 
 	if sun_light != null:
 		_apply_solar_light_orientation()
 		var base_light_col: Color = _current_surface["sun_color"] as Color
 		var allow_solar_tint: bool = (current_weather == WeatherState.DAY) and not night_rain_override
 		var day_light_blend: float = (
-			smoothstep(-0.08, 0.02, _sun_direction.y) * (1.0 - float(solar["rain_weight"]))
+			smoothstep(-0.08, 0.02, _sun_direction.y) * (1.0 - rain_w)
 			if allow_solar_tint
 			else 0.0
 		)
 		sun_light.light_color = base_light_col.lerp(solar["core_color"] as Color, day_light_blend)
 
 	if _runtime_sky_mat != null:
-		_runtime_sky_mat.set_shader_parameter(&"sky_top_color", _current_surface["sky_top_color"] as Color)
-		_runtime_sky_mat.set_shader_parameter(&"sky_horizon_color", _current_surface["sky_horizon_color"] as Color)
+		_runtime_sky_mat.set_shader_parameter(&"sky_top_color", sky_top_col)
+		_runtime_sky_mat.set_shader_parameter(&"sky_horizon_color", sky_horizon_col)
 		_runtime_sky_mat.set_shader_parameter(&"ground_bottom_color", _current_surface["ground_bottom_color"] as Color)
 		_runtime_sky_mat.set_shader_parameter(&"cloud_color_lit", _current_surface["cloud_color_lit"] as Color)
 		_runtime_sky_mat.set_shader_parameter(&"cloud_color_shadow", _current_surface["cloud_color_shadow"] as Color)
@@ -333,42 +416,62 @@ func _apply_sky_and_light_surface() -> void:
 		_runtime_sky_mat.set_shader_parameter(&"cloud_speed", _current_surface["cloud_speed"] as Vector2)
 		_runtime_sky_mat.set_shader_parameter(&"celestial_color", _current_surface["celestial_color"] as Color)
 		_runtime_sky_mat.set_shader_parameter(&"celestial_intensity", float(_current_surface["celestial_intensity"]))
-		_runtime_sky_mat.set_shader_parameter(&"star_intensity", float(_current_surface["star_intensity"]))
+		_runtime_sky_mat.set_shader_parameter(&"star_intensity", star_int)
 		_runtime_sky_mat.set_shader_parameter(&"horizon_haze_height", float(_current_surface["horizon_haze_height"]))
 		_apply_solar_uniforms(solar)
 
 
 func _sample_solar_palette() -> Dictionary:
 	var data: WeatherCycleData = _get_effective_cycle_data()
-	var twilight_fade: float = smoothstep(-0.12, 0.0, _sun_direction.y)
+	var y: float = _sun_direction.y
+	# Clamp de crepúsculo: corta saturação primeiro (0.0 -> -0.10), energia depois (0.0 -> -0.18).
+	var twilight_sat_keep: float = smoothstep(-0.10, 0.0, y)
+	var twilight_desat: float = 1.0 - twilight_sat_keep
+	var below_horizon_decay: float = smoothstep(-0.18, 0.0, y)
+	var post_sunset_cap: float = lerpf(0.55, 1.0, smoothstep(-0.04, 0.0, y))
+
+	var is_rain_mode: bool = (current_weather == WeatherState.RAIN) or night_rain_override
+	var rain_weight: float = 1.0 if is_rain_mode else 0.0
+	var horizon_energy: float = clampf(below_horizon_decay * post_sunset_cap * lerpf(1.0, 0.55, rain_weight), 0.0, 2.0)
+
 	var raw_sunset: float = clampf(
-		data.sample_curve_safe(data.sunset_weight_curve, clampf(_sun_direction.y, 0.0, 1.0), 0.0),
+		data.sample_curve_safe(data.sunset_weight_curve, clampf(y, 0.0, 1.0), 0.0),
 		0.0,
 		1.0
 	)
-	var is_rain_mode: bool = (current_weather == WeatherState.RAIN) or night_rain_override
-	var rain_weight: float = 1.0 if is_rain_mode else 0.0
-	var eff_sunset_weight: float = clampf(raw_sunset * twilight_fade * lerpf(1.0, 0.35, rain_weight), 0.0, 1.0)
+	var eff_sunset_weight: float = clampf(raw_sunset * below_horizon_decay * lerpf(1.0, 0.35, rain_weight), 0.0, 1.0)
 
 	var core_col: Color = data.sample_gradient_safe(
 		data.core_color_gradient, _time_of_day, Color(0.89, 0.93, 0.98, 1.0)
 	)
 	var horizon_col: Color = data.sample_gradient_safe(
-		data.horizon_tint_gradient, _time_of_day, Color(0.46, 0.55, 0.63, 1.0)
+		data.horizon_tint_gradient, _time_of_day, Color(0.40, 0.50, 0.59, 1.0)
 	)
 	var upper_lift_col: Color = data.sample_gradient_safe(
 		data.upper_lift_color_gradient, _time_of_day, Color(0.94, 0.97, 1.0, 1.0)
 	)
 	var cloud_min_col: Color = data.sample_gradient_safe(
-		data.cloud_tint_min_gradient, _time_of_day, Color(0.48, 0.57, 0.65, 1.0)
+		data.cloud_tint_min_gradient, _time_of_day, Color(0.51, 0.60, 0.69, 1.0)
 	)
 	var cloud_max_col: Color = data.sample_gradient_safe(
-		data.cloud_tint_max_gradient, _time_of_day, Color(0.78, 0.84, 0.89, 1.0)
+		data.cloud_tint_max_gradient, _time_of_day, Color(0.79, 0.85, 0.90, 1.0)
 	)
 
+	if twilight_desat > 0.0:
+		horizon_col = _desaturate_twilight(horizon_col, twilight_desat)
+		core_col = _desaturate_twilight(core_col, twilight_desat)
+		upper_lift_col = _desaturate_twilight(upper_lift_col, twilight_desat)
+		cloud_min_col = _desaturate_twilight(cloud_min_col, twilight_desat)
+		cloud_max_col = _desaturate_twilight(cloud_max_col, twilight_desat)
+
 	if rain_weight > 0.0:
-		var desat_t: float = 0.65 * rain_weight
-		horizon_col = _desaturate_cool_rain(horizon_col, desat_t)
+		var desat_t: float = 0.68 * rain_weight
+		var rain_sunset_mix: float = clampf(raw_sunset * twilight_sat_keep, 0.0, 1.0)
+		var rain_target_horizon: Color = Color(0.095, 0.138, 0.152, 1.0).lerp(
+			Color(0.145, 0.112, 0.138, 1.0),
+			rain_sunset_mix * 0.72
+		)
+		horizon_col = _desaturate_cool_rain(horizon_col, desat_t).lerp(rain_target_horizon, 0.55 * rain_weight)
 		cloud_min_col = _desaturate_cool_rain(cloud_min_col, desat_t)
 		cloud_max_col = _desaturate_cool_rain(cloud_max_col, desat_t)
 
@@ -381,7 +484,84 @@ func _sample_solar_palette() -> Dictionary:
 		"cloud_tint_max": cloud_max_col,
 		"sunset_weight": eff_sunset_weight,
 		"rain_weight": rain_weight,
+		"horizon_energy": horizon_energy,
+		"twilight_sat_keep": twilight_sat_keep,
+		"raw_sunset": raw_sunset,
 	}
+
+
+func _update_surface_atmosphere_state(solar: Dictionary) -> void:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var flip_attenuation: float = smoothstep(0.0, 0.045, absf(_sun_direction.y))
+	var curve_amb: float = data.sample_curve_safe(data.ambient_energy_curve, _time_of_day, 0.68)
+	var curve_fog_e: float = data.sample_curve_safe(data.fog_energy_curve, _time_of_day, 1.0)
+	var curve_sun_e: float = data.sample_curve_safe(data.sun_energy_curve, _time_of_day, 1.0)
+	var curve_sky_c: float = data.sample_curve_safe(data.sky_contribution_curve, _time_of_day, 0.0)
+
+	var rain_w: float = float(solar["rain_weight"])
+	var is_night_preset: bool = (current_weather == WeatherState.NIGHT) or night_rain_override
+
+	var base_sun_e: float = float(_current_surface.get("sun_energy", 1.05))
+	var base_amb_e: float = float(_current_surface.get("ambient_energy", 0.72))
+	var base_fog_h: float = float(_current_surface.get("fog_height", 1.2))
+	var base_fog_hd: float = float(_current_surface.get("fog_height_density", 0.08))
+	var base_fog_dens: float = float(_current_surface.get("fog_density", 0.0085))
+	var base_fog_sky: float = float(_current_surface.get("fog_sky_affect", 0.55))
+	var base_fog_col: Color = _current_surface.get("fog_color", Color(0.42, 0.50, 0.55, 1.0)) as Color
+	var base_amb_col: Color = _current_surface.get("ambient_color", Color(0.34, 0.42, 0.48, 1.0)) as Color
+
+	if is_night_preset:
+		_surface_light_energy = base_sun_e * flip_attenuation
+		_surface_ambient_energy = base_amb_e
+		_surface_sky_contribution = 0.0
+		_surface_ambient_color = base_amb_col
+		_surface_fog_color = base_fog_col
+		_surface_fog_density = base_fog_dens
+		_surface_fog_sky_affect = base_fog_sky
+		_surface_fog_height = base_fog_h
+		_surface_fog_height_density = base_fog_hd
+		return
+
+	# Dia / Chuva diurna:
+	if _sun_direction.y >= 0.0:
+		_surface_light_energy = base_sun_e * curve_sun_e * flip_attenuation
+	else:
+		var moon_target_e: float = lerpf(0.26, 0.15, rain_w)
+		_surface_light_energy = lerpf(base_sun_e * curve_sun_e, moon_target_e, smoothstep(0.0, -0.10, _sun_direction.y)) * flip_attenuation
+
+	if rain_w > 0.0:
+		_surface_ambient_energy = minf(base_amb_e, curve_amb * 0.58)
+		_surface_sky_contribution = curve_sky_c * 0.25
+		_surface_ambient_color = base_amb_col
+		var rain_sunset_mix: float = clampf(float(solar["raw_sunset"]) * float(solar["twilight_sat_keep"]), 0.0, 1.0)
+		var dirty_mauve := Color(0.145, 0.112, 0.138, 1.0)
+		_surface_fog_color = base_fog_col.lerp(dirty_mauve, rain_sunset_mix * 0.65 * rain_w)
+		_surface_fog_density = base_fog_dens
+		_surface_fog_sky_affect = base_fog_sky
+		_surface_fog_height = base_fog_h
+		_surface_fog_height_density = base_fog_hd
+	else:
+		_surface_ambient_energy = curve_amb
+		_surface_sky_contribution = curve_sky_c
+		var night_cool_t: float = 1.0 - smoothstep(-0.18, 0.18, _sun_direction.y)
+		_surface_ambient_color = base_amb_col.lerp(Color(0.075, 0.105, 0.165, 1.0), night_cool_t)
+
+		var fog_scale: float = lerpf(0.45, 1.0, curve_fog_e)
+		var scaled_fog := Color(base_fog_col.r * fog_scale, base_fog_col.g * fog_scale, base_fog_col.b * fog_scale, 1.0)
+		var twilight_slate := Color(0.105, 0.095, 0.125, 1.0)
+		var dusk_mauve_t: float = clampf(float(solar["sunset_weight"]) * float(solar["twilight_sat_keep"]) * 0.45, 0.0, 1.0)
+		var cooled_fog: Color = scaled_fog.lerp(twilight_slate, dusk_mauve_t)
+		_surface_fog_color = cooled_fog.lerp(Color(0.045, 0.070, 0.105, 1.0), smoothstep(0.0, -0.18, _sun_direction.y))
+
+		var penumbra_boost: float = clampf(
+			float(solar["sunset_weight"]) * (1.0 - rain_w) + (1.0 - smoothstep(-0.18, 0.05, _sun_direction.y)) * 0.45,
+			0.0,
+			1.0
+		)
+		_surface_fog_height = lerpf(base_fog_h, 2.3, penumbra_boost)
+		_surface_fog_height_density = lerpf(base_fog_hd, 0.18, penumbra_boost)
+		_surface_fog_density = lerpf(base_fog_dens, 0.0135, clampf(penumbra_boost * 0.75, 0.0, 1.0))
+		_surface_fog_sky_affect = lerpf(base_fog_sky, 0.72, clampf(penumbra_boost * 0.6, 0.0, 1.0))
 
 
 func _apply_solar_uniforms(solar: Dictionary) -> void:
@@ -395,6 +575,13 @@ func _apply_solar_uniforms(solar: Dictionary) -> void:
 	_runtime_sky_mat.set_shader_parameter(&"cloud_tint_max", solar["cloud_tint_max"] as Color)
 	_runtime_sky_mat.set_shader_parameter(&"sunset_weight", float(solar["sunset_weight"]))
 	_runtime_sky_mat.set_shader_parameter(&"rain_weight", float(solar["rain_weight"]))
+	_runtime_sky_mat.set_shader_parameter(&"horizon_energy", float(solar["horizon_energy"]))
+
+
+func _desaturate_twilight(col: Color, amount: float) -> Color:
+	var lum: float = col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722
+	var muted_slate := Color(lum * 0.84, lum * 0.86, lum * 1.04, col.a)
+	return col.lerp(muted_slate, clampf(amount, 0.0, 1.0))
 
 
 func _desaturate_cool_rain(col: Color, amount: float) -> Color:
@@ -405,15 +592,17 @@ func _desaturate_cool_rain(col: Color, amount: float) -> Color:
 
 func _apply_environment_surface_fallback() -> void:
 	if _runtime_env != null:
-		var fog_col: Color = _current_surface["fog_color"] as Color
-		_runtime_env.background_color = fog_col
-		_runtime_env.fog_light_color = fog_col
-		_runtime_env.fog_density = float(_current_surface["fog_density"])
-		_runtime_env.fog_sky_affect = float(_current_surface["fog_sky_affect"])
-		_runtime_env.ambient_light_color = _current_surface["ambient_color"] as Color
-		_runtime_env.ambient_light_energy = float(_current_surface["ambient_energy"])
+		_runtime_env.background_color = _surface_fog_color
+		_runtime_env.fog_light_color = _surface_fog_color
+		_runtime_env.fog_density = _surface_fog_density
+		_runtime_env.fog_sky_affect = _surface_fog_sky_affect
+		_runtime_env.fog_height = _surface_fog_height
+		_runtime_env.fog_height_density = _surface_fog_height_density
+		_runtime_env.ambient_light_color = _surface_ambient_color
+		_runtime_env.ambient_light_energy = _surface_ambient_energy
+		_runtime_env.ambient_light_sky_contribution = _surface_sky_contribution
 	if sun_light != null:
-		sun_light.light_energy = float(_current_surface["sun_energy"])
+		sun_light.light_energy = _surface_light_energy
 
 
 func _get_effective_cycle_data() -> WeatherCycleData:
@@ -506,32 +695,36 @@ func _get_preset(state: WeatherState) -> Dictionary:
 				"fog_color": Color(0.045, 0.072, 0.105, 1.0),
 				"fog_density": 0.013,
 				"fog_sky_affect": 0.65,
+				"fog_height": 1.8,
+				"fog_height_density": 0.14,
 				"rain_strength": 0.0,
 			}
 		WeatherState.RAIN:
 			return {
-				"sky_top_color": Color(0.09, 0.12, 0.16, 1.0),
-				"sky_horizon_color": Color(0.20, 0.25, 0.29, 1.0),
-				"ground_bottom_color": Color(0.05, 0.08, 0.11, 1.0),
-				"cloud_color_lit": Color(0.27, 0.32, 0.37, 1.0),
-				"cloud_color_shadow": Color(0.11, 0.14, 0.18, 1.0),
-				"cloud_coverage": 0.88,
-				"cloud_density": 0.96,
+				"sky_top_color": Color(0.032, 0.042, 0.056, 1.0),
+				"sky_horizon_color": Color(0.095, 0.138, 0.152, 1.0),
+				"ground_bottom_color": Color(0.025, 0.042, 0.052, 1.0),
+				"cloud_color_lit": Color(0.165, 0.205, 0.230, 1.0),
+				"cloud_color_shadow": Color(0.048, 0.062, 0.078, 1.0),
+				"cloud_coverage": 0.93,
+				"cloud_density": 0.98,
 				"cloud_softness": 0.09,
 				"cloud_scale": 1.9,
 				"cloud_speed": Vector2(0.032, 0.014),
-				"celestial_color": Color(0.55, 0.62, 0.68, 1.0),
-				"celestial_intensity": 0.12,
+				"celestial_color": Color(0.46, 0.54, 0.60, 1.0),
+				"celestial_intensity": 0.07,
 				"star_intensity": 0.0,
-				"horizon_haze_height": 0.30,
+				"horizon_haze_height": 0.32,
 				"sun_rotation_deg": Vector3(-52.0, -18.0, 0.0),
-				"sun_color": Color(0.62, 0.70, 0.78, 1.0),
-				"sun_energy": 0.42,
-				"ambient_color": Color(0.18, 0.23, 0.28, 1.0),
-				"ambient_energy": 0.48,
-				"fog_color": Color(0.18, 0.23, 0.27, 1.0),
-				"fog_density": 0.019,
-				"fog_sky_affect": 0.78,
+				"sun_color": Color(0.54, 0.64, 0.72, 1.0),
+				"sun_energy": 0.36,
+				"ambient_color": Color(0.095, 0.135, 0.158, 1.0),
+				"ambient_energy": 0.28,
+				"fog_color": Color(0.088, 0.128, 0.145, 1.0),
+				"fog_density": 0.024,
+				"fog_sky_affect": 0.86,
+				"fog_height": 3.5,
+				"fog_height_density": 0.26,
 				"rain_strength": 1.0,
 			}
 		_:
@@ -558,5 +751,7 @@ func _get_preset(state: WeatherState) -> Dictionary:
 				"fog_color": Color(0.42, 0.50, 0.55, 1.0),
 				"fog_density": 0.0085,
 				"fog_sky_affect": 0.55,
+				"fog_height": 1.2,
+				"fog_height_density": 0.08,
 				"rain_strength": 0.0,
 			}

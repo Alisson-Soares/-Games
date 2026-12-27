@@ -2,7 +2,7 @@ class_name WeatherCycleData
 extends Resource
 ## Resource de dados do ciclo solar e curvas/gradientes para atmosfera e clima.
 ## Os 5 gradientes de cor e sunset_weight_curve alimentam sky_procedural.gdshader (Etapa 2).
-## As curvas de energia ambiente e névoa ficam reservadas para consumo na Etapa 3.
+## As curvas de energia ambiente, névoa, luz direcional e sky_contribution alimentam a Etapa 3.
 
 @export_group("Cycle Timing")
 ## Duração completa de um dia in-game (0.0 -> 1.0), em segundos reais.
@@ -34,10 +34,14 @@ extends Resource
 @export var cloud_tint_min_gradient: Gradient = null
 ## Gradiente de tom máximo (iluminado) das nuvens em função de time_of_day [0.0, 1.0].
 @export var cloud_tint_max_gradient: Gradient = null
-## Curva de energia ambiente preparada para a Etapa 3 (domínio time_of_day [0.0, 1.0]).
+## Curva de energia ambiente (domínio time_of_day [0.0, 1.0]).
 @export var ambient_energy_curve: Curve = null
-## Curva de energia da névoa preparada para a Etapa 3 (domínio time_of_day [0.0, 1.0]).
+## Curva de energia/escala da névoa (domínio time_of_day [0.0, 1.0]).
 @export var fog_energy_curve: Curve = null
+## Curva de fator da energia direcional de superfície (domínio time_of_day [0.0, 1.0]).
+@export var sun_energy_curve: Curve = null
+## Curva de ambient_light_sky_contribution (domínio time_of_day [0.0, 1.0]).
+@export var sky_contribution_curve: Curve = null
 
 
 static func create_default() -> WeatherCycleData:
@@ -82,9 +86,9 @@ func ensure_defaults() -> void:
 			Color(0.055, 0.085, 0.125, 1.0),
 			Color(0.055, 0.085, 0.125, 1.0),
 			Color(0.35, 0.17, 0.23, 1.0),
-			Color(0.46, 0.55, 0.63, 1.0),
-			Color(0.46, 0.55, 0.63, 1.0),
-			Color(0.46, 0.55, 0.63, 1.0),
+			Color(0.40, 0.50, 0.59, 1.0),
+			Color(0.40, 0.50, 0.59, 1.0),
+			Color(0.40, 0.50, 0.59, 1.0),
 			Color(0.36, 0.15, 0.20, 1.0),
 			Color(0.055, 0.085, 0.125, 1.0),
 			Color(0.055, 0.085, 0.125, 1.0),
@@ -106,9 +110,9 @@ func ensure_defaults() -> void:
 			Color(0.05, 0.075, 0.115, 1.0),
 			Color(0.05, 0.075, 0.115, 1.0),
 			Color(0.46, 0.28, 0.34, 1.0),
-			Color(0.48, 0.57, 0.65, 1.0),
-			Color(0.48, 0.57, 0.65, 1.0),
-			Color(0.48, 0.57, 0.65, 1.0),
+			Color(0.51, 0.60, 0.69, 1.0),
+			Color(0.51, 0.60, 0.69, 1.0),
+			Color(0.51, 0.60, 0.69, 1.0),
 			Color(0.45, 0.25, 0.30, 1.0),
 			Color(0.05, 0.075, 0.115, 1.0),
 			Color(0.05, 0.075, 0.115, 1.0),
@@ -118,30 +122,68 @@ func ensure_defaults() -> void:
 			Color(0.14, 0.19, 0.27, 1.0),
 			Color(0.14, 0.19, 0.27, 1.0),
 			Color(0.75, 0.59, 0.65, 1.0),
-			Color(0.78, 0.84, 0.89, 1.0),
-			Color(0.78, 0.84, 0.89, 1.0),
-			Color(0.78, 0.84, 0.89, 1.0),
+			Color(0.79, 0.85, 0.90, 1.0),
+			Color(0.79, 0.85, 0.90, 1.0),
+			Color(0.79, 0.85, 0.90, 1.0),
 			Color(0.73, 0.55, 0.60, 1.0),
 			Color(0.14, 0.19, 0.27, 1.0),
 			Color(0.14, 0.19, 0.27, 1.0),
 		])
 	if ambient_energy_curve == null:
 		ambient_energy_curve = _build_curve([
-			Vector2(0.00, 0.28),
-			Vector2(0.22, 0.32),
-			Vector2(0.30, 0.62),
-			Vector2(0.50, 0.72),
-			Vector2(0.70, 0.62),
-			Vector2(0.78, 0.32),
-			Vector2(1.00, 0.28),
+			Vector2(0.00, 0.24),
+			Vector2(0.17, 0.22),
+			Vector2(0.22, 0.14),
+			Vector2(0.25, 0.16),
+			Vector2(0.31, 0.42),
+			Vector2(0.40, 0.64),
+			Vector2(0.50, 0.68),
+			Vector2(0.60, 0.64),
+			Vector2(0.69, 0.42),
+			Vector2(0.75, 0.16),
+			Vector2(0.78, 0.14),
+			Vector2(0.83, 0.22),
+			Vector2(1.00, 0.24),
 		])
 	if fog_energy_curve == null:
 		fog_energy_curve = _build_curve([
-			Vector2(0.00, 0.30),
-			Vector2(0.25, 0.65),
+			Vector2(0.00, 0.25),
+			Vector2(0.18, 0.24),
+			Vector2(0.25, 0.48),
+			Vector2(0.34, 0.84),
 			Vector2(0.50, 1.00),
-			Vector2(0.75, 0.65),
-			Vector2(1.00, 0.30),
+			Vector2(0.66, 0.84),
+			Vector2(0.75, 0.48),
+			Vector2(0.82, 0.24),
+			Vector2(1.00, 0.25),
+		])
+	if sun_energy_curve == null:
+		sun_energy_curve = _build_curve([
+			Vector2(0.00, 0.26),
+			Vector2(0.18, 0.24),
+			Vector2(0.25, 0.04),
+			Vector2(0.30, 0.62),
+			Vector2(0.40, 0.94),
+			Vector2(0.50, 1.00),
+			Vector2(0.60, 0.94),
+			Vector2(0.70, 0.62),
+			Vector2(0.75, 0.04),
+			Vector2(0.82, 0.24),
+			Vector2(1.00, 0.26),
+		])
+	if sky_contribution_curve == null:
+		sky_contribution_curve = _build_curve([
+			Vector2(0.00, 0.00),
+			Vector2(0.18, 0.00),
+			Vector2(0.24, 0.05),
+			Vector2(0.28, 0.12),
+			Vector2(0.38, 0.40),
+			Vector2(0.50, 0.46),
+			Vector2(0.62, 0.40),
+			Vector2(0.72, 0.12),
+			Vector2(0.76, 0.05),
+			Vector2(0.82, 0.00),
+			Vector2(1.00, 0.00),
 		])
 
 

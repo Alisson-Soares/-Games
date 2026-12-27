@@ -11,15 +11,21 @@ sky_material = ExtResource("3_sky_mat")
 [sub_resource type="Environment" id="Environment_weather"]
 background_mode = 2
 sky = SubResource("Sky_weather")
-ambient_light_source = 2
+ambient_light_source = 3
 ambient_light_color = Color(0.34, 0.42, 0.48, 1)
-ambient_light_energy = 0.72
-ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.68
+ambient_light_sky_contribution = 0.46
+tonemap_mode = 4
 fog_enabled = true
 fog_mode = 0
 fog_light_color = Color(0.42, 0.5, 0.55, 1)
 fog_density = 0.0085
 fog_sky_affect = 0.55
+fog_height = 1.2
+fog_height_density = 0.08
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 0.88
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
 emission_shape = 3

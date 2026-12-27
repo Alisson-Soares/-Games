@@ -1,18 +1,18 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://b01351ox76vr0"]
 
-[ext_resource type="Script" path="res://player/player.gd" id="1_player"]
-[ext_resource type="Script" path="res://player/camera_rig.gd" id="2_camrig"]
-[ext_resource type="Script" path="res://player/tether_cable.gd" id="3_tether"]
-[ext_resource type="Script" path="res://player/oxygen_system.gd" id="4_oxygen"]
-[ext_resource type="Script" path="res://player/player_state/player_state_machine.gd" id="5_fsm"]
-[ext_resource type="Script" path="res://player/player_state/state_walking.gd" id="6_walk"]
-[ext_resource type="Script" path="res://player/player_state/state_piloting.gd" id="7_pilot"]
-[ext_resource type="Script" path="res://player/player_state/state_swim_free.gd" id="8_sfree"]
-[ext_resource type="Script" path="res://player/player_state/state_swim_linked.gd" id="9_slinked"]
-[ext_resource type="Script" path="res://player/player_item_controller.gd" id="10_items"]
-[ext_resource type="Script" path="res://player/player_visual_controller.gd" id="11_visual"]
-[ext_resource type="PackedScene" path="res://player/assets/player.glb" id="12_model"]
-[ext_resource type="Script" path="res://player/player_state/state_climbing_ladder.gd" id="13_climb"]
+[ext_resource type="Script" uid="uid://bs40lndx7icpx" path="res://player/player.gd" id="1_player"]
+[ext_resource type="Script" uid="uid://b7lv2hrl4beyv" path="res://player/camera_rig.gd" id="2_camrig"]
+[ext_resource type="Script" uid="uid://cunj7bqe5dlo8" path="res://player/tether_cable.gd" id="3_tether"]
+[ext_resource type="Script" uid="uid://d2kupj48e3pd2" path="res://player/oxygen_system.gd" id="4_oxygen"]
+[ext_resource type="Script" uid="uid://brud3ndoudur3" path="res://player/player_state/player_state_machine.gd" id="5_fsm"]
+[ext_resource type="Script" uid="uid://d27h6pycrd88k" path="res://player/player_state/state_walking.gd" id="6_walk"]
+[ext_resource type="Script" uid="uid://cdpudut6s1ttc" path="res://player/player_state/state_piloting.gd" id="7_pilot"]
+[ext_resource type="Script" uid="uid://6sm0308nvg07" path="res://player/player_state/state_swim_free.gd" id="8_sfree"]
+[ext_resource type="Script" uid="uid://cdxnnju70khrg" path="res://player/player_state/state_swim_linked.gd" id="9_slinked"]
+[ext_resource type="Script" uid="uid://c62i67edj3lj6" path="res://player/player_item_controller.gd" id="10_items"]
+[ext_resource type="Script" uid="uid://bpv3e3phdtvwu" path="res://player/player_visual_controller.gd" id="11_visual"]
+[ext_resource type="PackedScene" uid="uid://b5kf1txhiih8j" path="res://player/assets/player.glb" id="12_model"]
+[ext_resource type="Script" uid="uid://bqh3gksmais3d" path="res://player/player_state/state_climbing_ladder.gd" id="13_climb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.28
@@ -21,69 +21,65 @@ height = 1.78
 [sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
 radius = 1.15
 
-[node name="Player" type="CharacterBody3D"]
-collision_layer = 1
-collision_mask = 1
-floor_stop_on_slope = true
+[node name="Player" type="CharacterBody3D" unique_id=729846855]
+wall_min_slide_angle = 0.08
 floor_max_angle = 0.959931
 floor_snap_length = 0.3
-wall_min_slide_angle = 0.08
-safe_margin = 0.015
 platform_floor_layers = 0
-platform_wall_layers = 0
+safe_margin = 0.015
 script = ExtResource("1_player")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=677079903]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
 shape = SubResource("CapsuleShape3D_player")
 
-[node name="InteractionDetector" type="Area3D" parent="."]
+[node name="InteractionDetector" type="Area3D" parent="." unique_id=2065648356]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 monitorable = false
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractionDetector"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractionDetector" unique_id=1548076020]
 shape = SubResource("SphereShape3D_interact")
 
-[node name="CameraRig" type="Node3D" parent="."]
+[node name="CameraRig" type="Node3D" parent="." unique_id=313035781]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
 script = ExtResource("2_camrig")
 
-[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+[node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=1218091688]
 near = 0.03
 
-[node name="TetherCable" type="Node3D" parent="."]
+[node name="TetherCable" type="Node3D" parent="." unique_id=289165139]
 script = ExtResource("3_tether")
 
-[node name="TetherAttachPoint" type="Marker3D" parent="."]
+[node name="TetherAttachPoint" type="Marker3D" parent="." unique_id=1565116565]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0.14)
 
-[node name="OxygenSystem" type="Node" parent="."]
+[node name="OxygenSystem" type="Node" parent="." unique_id=873434846]
 script = ExtResource("4_oxygen")
 
-[node name="ItemController" type="Node" parent="."]
+[node name="ItemController" type="Node" parent="." unique_id=1700442322]
 script = ExtResource("10_items")
 
-[node name="PlayerVisual" type="Node3D" parent="."]
+[node name="PlayerVisual" type="Node3D" parent="." unique_id=1419574799]
 script = ExtResource("11_visual")
 
-[node name="Model" parent="PlayerVisual" instance=ExtResource("12_model")]
+[node name="Model" parent="PlayerVisual" unique_id=625550101 instance=ExtResource("12_model")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
-[node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+[node name="StateMachine" type="Node" parent="." unique_id=1941478092 node_paths=PackedStringArray("initial_state")]
 script = ExtResource("5_fsm")
 initial_state = NodePath("Walking")
 
-[node name="Walking" type="Node" parent="StateMachine"]
+[node name="Walking" type="Node" parent="StateMachine" unique_id=1230358692]
 script = ExtResource("6_walk")
 
-[node name="Piloting" type="Node" parent="StateMachine"]
+[node name="Piloting" type="Node" parent="StateMachine" unique_id=1968434467]
 script = ExtResource("7_pilot")
 
-[node name="SwimFree" type="Node" parent="StateMachine"]
+[node name="SwimFree" type="Node" parent="StateMachine" unique_id=287308525]
 script = ExtResource("8_sfree")
 
-[node name="SwimLinked" type="Node" parent="StateMachine"]
+[node name="SwimLinked" type="Node" parent="StateMachine" unique_id=1424145705]
 script = ExtResource("9_slinked")
 
-[node name="ClimbingLadder" type="Node" parent="StateMachine"]
+[node name="ClimbingLadder" type="Node" parent="StateMachine" unique_id=1673285682]
 script = ExtResource("13_climb")

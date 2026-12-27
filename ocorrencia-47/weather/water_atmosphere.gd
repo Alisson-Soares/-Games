@@ -108,12 +108,15 @@ func _process(delta: float) -> void:
 		_apply_surface_state(env, sky_mat, sun, surface)
 		return
 
-	var surf_fog_col: Color = surface["fog_color"] as Color
-	var surf_fog_density: float = float(surface["fog_density"])
-	var surf_fog_sky_affect: float = float(surface["fog_sky_affect"])
-	var surf_ambient_col: Color = surface["ambient_color"] as Color
-	var surf_ambient_energy: float = float(surface["ambient_energy"])
-	var surf_sun_energy: float = float(surface["sun_energy"])
+	var surf_fog_col: Color = _weather.get_surface_fog_color() if _weather.has_method(&"get_surface_fog_color") else (surface["fog_color"] as Color)
+	var surf_fog_density: float = _weather.get_surface_fog_density() if _weather.has_method(&"get_surface_fog_density") else float(surface["fog_density"])
+	var surf_fog_sky_affect: float = _weather.get_surface_fog_sky_affect() if _weather.has_method(&"get_surface_fog_sky_affect") else float(surface["fog_sky_affect"])
+	var surf_fog_height: float = _weather.get_surface_fog_height() if _weather.has_method(&"get_surface_fog_height") else float(surface.get("fog_height", 0.0))
+	var surf_fog_height_density: float = _weather.get_surface_fog_height_density() if _weather.has_method(&"get_surface_fog_height_density") else float(surface.get("fog_height_density", 0.0))
+	var surf_ambient_col: Color = _weather.get_surface_ambient_color() if _weather.has_method(&"get_surface_ambient_color") else (surface["ambient_color"] as Color)
+	var surf_ambient_energy: float = _weather.get_surface_ambient_energy() if _weather.has_method(&"get_surface_ambient_energy") else float(surface["ambient_energy"])
+	var surf_sky_contrib: float = _weather.get_surface_sky_contribution() if _weather.has_method(&"get_surface_sky_contribution") else 0.0
+	var surf_sun_energy: float = _weather.get_surface_light_energy() if _weather.has_method(&"get_surface_light_energy") else float(surface["sun_energy"])
 
 	var col_depth: float = maxf(-cam_pos.y, submersion_m)
 	var target_fog_col: Color
@@ -151,8 +154,11 @@ func _process(delta: float) -> void:
 	env.fog_light_color = blended_fog_col
 	env.fog_density = lerpf(surf_fog_density, target_fog_density, _underwater_blend) * fog_mult
 	env.fog_sky_affect = lerpf(surf_fog_sky_affect, 1.0, _underwater_blend)
+	env.fog_height = surf_fog_height
+	env.fog_height_density = lerpf(surf_fog_height_density, 0.0, _underwater_blend)
 	env.ambient_light_color = surf_ambient_col.lerp(target_ambient_col, _underwater_blend)
 	env.ambient_light_energy = lerpf(surf_ambient_energy, target_ambient_energy, _underwater_blend) * amb_mult
+	env.ambient_light_sky_contribution = lerpf(surf_sky_contrib, 0.0, _underwater_blend)
 	if sun != null:
 		sun.light_energy = lerpf(surf_sun_energy, target_sun_energy, _underwater_blend)
 	if sky_mat != null:
@@ -166,17 +172,29 @@ func _apply_surface_state(
 	sun: DirectionalLight3D,
 	surface: Dictionary
 ) -> void:
-	var fog_col: Color = surface["fog_color"] as Color
+	var fog_col: Color = _weather.get_surface_fog_color() if _weather != null and _weather.has_method(&"get_surface_fog_color") else (surface["fog_color"] as Color)
+	var fog_dens: float = _weather.get_surface_fog_density() if _weather != null and _weather.has_method(&"get_surface_fog_density") else float(surface["fog_density"])
+	var fog_sky: float = _weather.get_surface_fog_sky_affect() if _weather != null and _weather.has_method(&"get_surface_fog_sky_affect") else float(surface["fog_sky_affect"])
+	var fog_h: float = _weather.get_surface_fog_height() if _weather != null and _weather.has_method(&"get_surface_fog_height") else float(surface.get("fog_height", 0.0))
+	var fog_hd: float = _weather.get_surface_fog_height_density() if _weather != null and _weather.has_method(&"get_surface_fog_height_density") else float(surface.get("fog_height_density", 0.0))
+	var amb_col: Color = _weather.get_surface_ambient_color() if _weather != null and _weather.has_method(&"get_surface_ambient_color") else (surface["ambient_color"] as Color)
+	var amb_e: float = _weather.get_surface_ambient_energy() if _weather != null and _weather.has_method(&"get_surface_ambient_energy") else float(surface["ambient_energy"])
+	var sky_contrib: float = _weather.get_surface_sky_contribution() if _weather != null and _weather.has_method(&"get_surface_sky_contribution") else 0.0
+	var sun_e: float = _weather.get_surface_light_energy() if _weather != null and _weather.has_method(&"get_surface_light_energy") else float(surface["sun_energy"])
+
 	var fog_mult: float = lerpf(1.0, 1.55, _psychosis_visibility_drop) * lerpf(1.0, 3.6, _caffeine_vision_penalty)
 	var amb_mult: float = lerpf(1.0, 0.78, _psychosis_visibility_drop) * lerpf(1.0, 0.80, _caffeine_vision_penalty)
 	env.background_color = fog_col
 	env.fog_light_color = fog_col
-	env.fog_density = float(surface["fog_density"]) * fog_mult
-	env.fog_sky_affect = lerpf(float(surface["fog_sky_affect"]), 0.95, _caffeine_vision_penalty)
-	env.ambient_light_color = surface["ambient_color"] as Color
-	env.ambient_light_energy = float(surface["ambient_energy"]) * amb_mult
+	env.fog_density = fog_dens * fog_mult
+	env.fog_sky_affect = lerpf(fog_sky, 0.95, _caffeine_vision_penalty)
+	env.fog_height = fog_h
+	env.fog_height_density = fog_hd
+	env.ambient_light_color = amb_col
+	env.ambient_light_energy = amb_e * amb_mult
+	env.ambient_light_sky_contribution = sky_contrib
 	if sun != null:
-		sun.light_energy = float(surface["sun_energy"])
+		sun.light_energy = sun_e
 	if sky_mat != null:
 		sky_mat.set_shader_parameter(&"underwater_blend", 0.0)
 
