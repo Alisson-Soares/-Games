@@ -18,6 +18,7 @@ var _elapsed: float = 0.0
 var _start_local: Vector3 = Vector3.ZERO
 var _bottom_local: Vector3 = Vector3.ZERO
 var _rail_top_local: Vector3 = Vector3.ZERO
+var _crest_local: Vector3 = Vector3.ZERO
 var _deck_exit_local: Vector3 = Vector3.ZERO
 var _inward_local_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
 var _saved_col_disabled: bool = false
@@ -51,6 +52,7 @@ func enter() -> void:
 	_bottom_local = anchors["bottom_local"] as Vector3
 	_rail_top_local = anchors["rail_top_local"] as Vector3
 	_deck_exit_local = anchors["deck_exit_local"] as Vector3
+	_crest_local = anchors.get("crest_local", _rail_top_local.lerp(_deck_exit_local, 0.5) + Vector3(0.0, 0.08, 0.0)) as Vector3
 	_inward_local_dir = (anchors.get("inward_local_dir", Vector3(0.0, 0.0, -1.0)) as Vector3).normalized()
 	_start_local = player.boat.to_local(player.global_position)
 
@@ -116,15 +118,18 @@ func physics_process(delta: float) -> void:
 
 
 func _sample_climb_path_local(p: float) -> Vector3:
-	var split: float = clampf(vertical_phase_ratio, 0.4, 0.9)
-	if p <= split:
-		var tv: float = clampf(p / split, 0.0, 1.0)
+	if p <= 0.68:
+		var tv: float = clampf(p / 0.68, 0.0, 1.0)
 		return _bottom_local.lerp(_rail_top_local, tv)
-	var th: float = clampf((p - split) / maxf(1.0 - split, 0.001), 0.0, 1.0)
-	var s: float = th * th * (3.0 - 2.0 * th)
-	var pos: Vector3 = _rail_top_local.lerp(_deck_exit_local, s)
-	pos.y += sin(th * PI) * step_over_arc_height
-	return pos
+	if p <= 0.86:
+		var ts: float = clampf((p - 0.68) / 0.18, 0.0, 1.0)
+		var ss: float = ts * ts * (3.0 - 2.0 * ts)
+		var pos_over: Vector3 = _rail_top_local.lerp(_crest_local, ss)
+		pos_over.y += sin(ts * PI) * 0.08
+		return pos_over
+	var td: float = clampf((p - 0.86) / 0.14, 0.0, 1.0)
+	var sd: float = td * td * (3.0 - 2.0 * td)
+	return _crest_local.lerp(_deck_exit_local, sd)
 
 
 func get_progress() -> float:

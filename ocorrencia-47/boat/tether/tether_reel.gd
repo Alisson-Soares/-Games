@@ -1272,17 +1272,20 @@ func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, 
 		var jitter_ang: float = sin(_vibration_phase * 1.15) * deg_to_rad(1.6) * vib_ratio
 		hook_basis = hook_basis * Basis(Vector3.UP, jitter_ang)
 
+	var hook_scale: Vector3 = _get_hook_world_scale()
+	var scaled_basis: Basis = hook_basis.scaled(hook_scale)
+
 	if attachment_mode == AttachmentMode.HEAVY_TARGET:
 		_hook_mesh.visible = true
 		var target_origin: Vector3 = attach_world - hook_basis * hook_clip_local_offset
-		_hook_mesh.global_transform = Transform3D(hook_basis, target_origin)
-		return _hook_mesh.to_global(hook_rope_eye_local_offset)
+		_hook_mesh.global_transform = Transform3D(scaled_basis, target_origin)
+		return target_origin + hook_basis * hook_rope_eye_local_offset
 
 	if attachment_mode == AttachmentMode.PLAYER:
 		var lead_dist: float = minf(player_hook_lead_offset, maxf(current_length * 0.35, 0.0))
 		var clip_world: Vector3 = attach_world + to_rope_dir * lead_dist
 		var player_origin: Vector3 = clip_world - hook_basis * hook_clip_local_offset
-		_hook_mesh.global_transform = Transform3D(hook_basis, player_origin)
+		_hook_mesh.global_transform = Transform3D(scaled_basis, player_origin)
 
 		var show_hook: bool = false
 		var vp: Viewport = get_viewport() if is_inside_tree() else null
@@ -1297,10 +1300,19 @@ func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, 
 
 		_hook_mesh.visible = show_hook
 		# Termina sempre na argola superior do mosquetão (nunca estende até o torso do jogador).
-		return _hook_mesh.to_global(hook_rope_eye_local_offset)
+		return player_origin + hook_basis * hook_rope_eye_local_offset
 
 	_restore_hook_pose()
 	return attach_world
+
+
+func _get_hook_world_scale() -> Vector3:
+	var rest_scale: Vector3 = _hook_rest_transform.basis.get_scale()
+	if _hook_mesh != null and is_instance_valid(_hook_mesh):
+		var parent_node: Node3D = _hook_mesh.get_parent() as Node3D
+		if parent_node != null and parent_node.is_inside_tree():
+			return parent_node.global_transform.basis.get_scale() * rest_scale
+	return rest_scale
 
 
 func _restore_hook_pose() -> void:

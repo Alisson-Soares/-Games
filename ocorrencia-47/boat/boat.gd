@@ -46,6 +46,8 @@ const PANEL_INSTRUMENTS_SCRIPT := preload("res://boat/boat_panel_instruments.gd"
 @export var siren_omni_max_energy: float = 2.4
 
 @onready var visual_root: Node3D = $VisualRoot as Node3D
+@onready var visual_pivot: Node3D = get_node_or_null(NodePath("VisualRoot/BoatVisualPivot")) as Node3D
+@onready var motion_animator: BoatMotionAnimator = get_node_or_null(NodePath("BoatMotionAnimator")) as BoatMotionAnimator
 @onready var collision_body: BoatCollisionRig = $CollisionBody as BoatCollisionRig
 @onready var cabin_collision: StaticBody3D = get_node_or_null(NodePath("CabinCollision")) as StaticBody3D
 @onready var water_mask_volume: BoatWaterMask = $WaterMaskVolume as BoatWaterMask
@@ -89,6 +91,8 @@ var _farol_button_area: Area3D = null
 var _sirene_button_area: Area3D = null
 var _panel_instruments: BoatPanelInstruments = null
 var _is_player_piloting: bool = false
+var _visual_pivot_rest_transform: Transform3D = Transform3D.IDENTITY
+var _tether_reel_rest_transform: Transform3D = Transform3D.IDENTITY
 
 var _dredge_target_roll: float = 0.0
 var _dredge_target_pitch: float = 0.0
@@ -102,6 +106,10 @@ var _dredge_heave: float = 0.0
 func _ready() -> void:
 	add_to_group(&"boat")
 	process_physics_priority = -10
+	if visual_pivot != null:
+		_visual_pivot_rest_transform = visual_pivot.transform
+	if tether_reel != null:
+		_tether_reel_rest_transform = tether_reel.transform
 	_sync_boat_structure_from_visual(true)
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
@@ -565,18 +573,24 @@ func get_ladder_climb_anchors_local() -> Dictionary:
 		return {
 			"valid": false,
 			"bottom_local": deck_exit + Vector3(0.0, -1.2, 1.0),
-			"rail_top_local": deck_exit + Vector3(0.0, 0.25, 0.9),
+			"rail_top_local": deck_exit + Vector3(0.0, 0.58, 0.9),
+			"crest_local": deck_exit + Vector3(0.0, 0.62, 0.45),
 			"deck_exit_local": deck_exit,
 			"inward_local_dir": Vector3(0.0, 0.0, -1.0),
 		}
 	var escada_aabb: AABB = ladder_info["aabb"] as AABB
+	var hull_aabb: AABB = get_hull_aabb_local()
 	var cx: float = escada_aabb.get_center().x
-	var bottom_local := Vector3(cx, escada_aabb.position.y + 0.12, escada_aabb.end.z + 0.44)
-	var rail_top_local := Vector3(cx, maxf(deck_y + 0.24, escada_aabb.end.y - 0.75), escada_aabb.end.z + 0.36)
+	var rung_plane_z: float = escada_aabb.end.z - 0.02
+	var bottom_local := Vector3(cx, escada_aabb.position.y + 0.12, rung_plane_z + 0.28)
+	var gunwale_top_y: float = maxf(deck_y + 0.56, hull_aabb.end.y - 0.09)
+	var rail_top_local := Vector3(cx, gunwale_top_y + 0.04, rung_plane_z + 0.26)
+	var crest_local := Vector3(cx, gunwale_top_y + 0.08, escada_aabb.position.z + 0.08)
 	return {
 		"valid": true,
 		"bottom_local": bottom_local,
 		"rail_top_local": rail_top_local,
+		"crest_local": crest_local,
 		"deck_exit_local": deck_exit,
 		"inward_local_dir": Vector3(0.0, 0.0, -1.0),
 		"ladder_aabb": escada_aabb,
@@ -719,15 +733,21 @@ func swap_visual_scene(
 	if visual_root == null or new_visual_scene == null:
 		return null
 
-	for child: Node in visual_root.get_children():
-		visual_root.remove_child(child)
+	var swap_parent: Node3D = visual_pivot if visual_pivot != null else visual_root
+	if visual_pivot != null:
+		visual_pivot.transform = _visual_pivot_rest_transform
+
+	for child: Node in swap_parent.get_children():
+		swap_parent.remove_child(child)
 		child.queue_free()
 
 	var instance: Node3D = new_visual_scene.instantiate() as Node3D
 	if instance == null:
 		return null
 
-	visual_root.add_child(instance)
+	if visual_pivot != null:
+		instance.position = -_visual_pivot_rest_transform.origin
+	swap_parent.add_child(instance)
 	_farol_lens_material = null
 	_sirene_dome_material = null
 
@@ -736,7 +756,10 @@ func swap_visual_scene(
 	_sync_boat_structure_from_visual(refit_buoyancy)
 	if tether_reel != null and tether_reel.has_method(&"invalidate_visual_cache"):
 		tether_reel.invalidate_visual_cache()
+	if motion_animator != null and motion_animator.has_method(&"rebind_visual_rig"):
+		motion_animator.rebind_visual_rig()
 
+	sync_visual_attachments_to_pivot()
 	_sync_ocean_water_mask()
 	return instance
 
@@ -805,10 +828,26 @@ func _sync_boat_structure_from_visual(refit_buoyancy: bool = true) -> void:
 	var reel_info: Dictionary = get_part_bounds_local("carretel_corda")
 	if tether_reel != null and bool(reel_info["valid"]):
 		tether_reel.position = reel_info["origin"] as Vector3
+		_tether_reel_rest_transform = tether_reel.transform
+	elif tether_reel != null:
+		_tether_reel_rest_transform = tether_reel.transform
 
 	_sync_lights_from_visual(cabin_aabb)
 	_sync_panel_buttons_from_visual()
 	_ensure_panel_instruments(true)
+	sync_visual_attachments_to_pivot()
+
+
+func sync_visual_attachments_to_pivot() -> void:
+	if visual_pivot == null:
+		return
+	var delta_xform: Transform3D = visual_pivot.transform * _visual_pivot_rest_transform.affine_inverse()
+	if lights_root != null:
+		lights_root.transform = delta_xform
+	if tether_reel != null:
+		tether_reel.transform = delta_xform * _tether_reel_rest_transform
+	if _panel_buttons_root != null and is_instance_valid(_panel_buttons_root):
+		_panel_buttons_root.transform = delta_xform
 
 
 func _ensure_panel_instruments(force_rebind: bool = false) -> void:
@@ -1110,6 +1149,8 @@ func _collect_visual_meshes(root: Node, out_meshes: Array[MeshInstance3D]) -> vo
 
 
 func _transform_to_boat_local(node: Node3D) -> Transform3D:
+	if visual_pivot != null:
+		return _transform_to_boat(node)
 	if is_inside_tree() and node.is_inside_tree():
 		return global_transform.affine_inverse() * node.global_transform
 	return _transform_to_boat(node)
@@ -1119,7 +1160,9 @@ func _transform_to_boat(node: Node3D) -> Transform3D:
 	var result: Transform3D = Transform3D.IDENTITY
 	var current: Node = node
 	while current != null and current != self:
-		if current is Node3D:
+		if current == visual_pivot:
+			result = _visual_pivot_rest_transform * result
+		elif current is Node3D:
 			result = (current as Node3D).transform * result
 		current = current.get_parent()
 	return result

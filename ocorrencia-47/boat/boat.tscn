@@ -9,29 +9,164 @@
 [ext_resource type="Script" uid="uid://dkh7kkyjgkq6w" path="res://boat/boat_bow_wave.gd" id="7_bow_wave"]
 [ext_resource type="Script" uid="uid://c3lo5acfo1mdf" path="res://boat/sirene_light.gd" id="8_sirene_light"]
 [ext_resource type="Script" uid="uid://cir7sed5ficmw" path="res://map/ocean/water_light_influence.gd" id="9_water_light_influence"]
+[ext_resource type="Script" path="res://boat/boat_motion_animator.gd" id="10_motion_anim"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
 size = Vector3(5.654, 2.646, 3.389)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_pr37h"]
-size = Vector3(1.8, 1.9, 1.8)
+size = Vector3(1.3, 1.9, 1.8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_jsmgm"]
-size = Vector3(1.85, 2.65, 1.95)
+size = Vector3(1.7, 2.4, 1.7)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_water_mask"]
-size = Vector3(12.89, 2.4, 2.95)
+size = Vector3(12.96, 2.4, 3.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_bow_wave"]
 size = Vector3(2.28, 1.72, 2.4)
+
+[sub_resource type="Animation" id="Anim_Boat_Move_Idle"]
+resource_name = "Anim_Boat_Move_Idle"
+length = 1.2
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("BoatVisualPivot:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0), Vector3(0, 0.5, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("BoatVisualPivot:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(0, 0, 0)]
+}
+
+[sub_resource type="Animation" id="Anim_Boat_Move_Slow"]
+resource_name = "Anim_Boat_Move_Slow"
+length = 0.8
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("BoatVisualPivot:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0.5, 0), Vector3(0, 0.50283, 0), Vector3(0, 0.504, 0), Vector3(0, 0.50283, 0), Vector3(0, 0.5, 0), Vector3(0, 0.49717, 0), Vector3(0, 0.496, 0), Vector3(0, 0.49717, 0), Vector3(0, 0.5, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("BoatVisualPivot:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0.0014782, 0, -0.007854), Vector3(0.0025731, 0, -0.0072257), Vector3(0.0021607, 0, -0.007854), Vector3(0.0004826, 0, -0.0084823), Vector3(-0.0014782, 0, -0.007854), Vector3(-0.0025731, 0, -0.0072257), Vector3(-0.0021607, 0, -0.007854), Vector3(-0.0004826, 0, -0.0084823), Vector3(0.0014782, 0, -0.007854)]
+}
+
+[sub_resource type="Animation" id="Anim_Boat_Move_Normal"]
+resource_name = "Anim_Boat_Move_Normal"
+length = 0.6
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("BoatVisualPivot:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0.5, 0), Vector3(0, 0.50636, 0), Vector3(0, 0.509, 0), Vector3(0, 0.50636, 0), Vector3(0, 0.5, 0), Vector3(0, 0.49364, 0), Vector3(0, 0.491, 0), Vector3(0, 0.49364, 0), Vector3(0, 0.5, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("BoatVisualPivot:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0.0, 0.075, 0.15, 0.225, 0.3, 0.375, 0.45, 0.525, 0.6),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0.0029565, 0, -0.02618), Vector3(0.0051463, 0, -0.024086), Vector3(0.0043214, 0, -0.02618), Vector3(0.00096519, 0, -0.028274), Vector3(-0.0029565, 0, -0.02618), Vector3(-0.0051463, 0, -0.024086), Vector3(-0.0043214, 0, -0.02618), Vector3(-0.00096519, 0, -0.028274), Vector3(0.0029565, 0, -0.02618)]
+}
+
+[sub_resource type="Animation" id="Anim_Boat_Move_Fast"]
+resource_name = "Anim_Boat_Move_Fast"
+length = 0.48
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("BoatVisualPivot:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.48),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0.5, 0), Vector3(0, 0.51061, 0), Vector3(0, 0.515, 0), Vector3(0, 0.51061, 0), Vector3(0, 0.5, 0), Vector3(0, 0.48939, 0), Vector3(0, 0.485, 0), Vector3(0, 0.48939, 0), Vector3(0, 0.5, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("BoatVisualPivot:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0.0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.48),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0.0047303, 0, -0.05236), Vector3(0.008234, 0, -0.048171), Vector3(0.0069143, 0, -0.05236), Vector3(0.0015443, 0, -0.056549), Vector3(-0.0047303, 0, -0.05236), Vector3(-0.008234, 0, -0.048171), Vector3(-0.0069143, 0, -0.05236), Vector3(-0.0015443, 0, -0.056549), Vector3(0.0047303, 0, -0.05236)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_boat_move"]
+_data = {
+&"Anim_Boat_Move_Fast": SubResource("Anim_Boat_Move_Fast"),
+&"Anim_Boat_Move_Idle": SubResource("Anim_Boat_Move_Idle"),
+&"Anim_Boat_Move_Normal": SubResource("Anim_Boat_Move_Normal"),
+&"Anim_Boat_Move_Slow": SubResource("Anim_Boat_Move_Slow")
+}
 
 [node name="Boat" type="Node3D" unique_id=2041100355]
 script = ExtResource("1_boat")
 
 [node name="VisualRoot" type="Node3D" parent="." unique_id=1345218894]
 
-[node name="barco_resgate" parent="VisualRoot" unique_id=1672340332 instance=ExtResource("2_li7rg")]
-transform = Transform3D(1.92, 0, 0, 0, 1.92, 0, 0, 0, 1.92, 0, 0, 0)
+[node name="BoatVisualPivot" type="Node3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+
+[node name="barco_resgate" parent="VisualRoot/BoatVisualPivot" unique_id=1672340332 instance=ExtResource("2_li7rg")]
+transform = Transform3D(1.92, 0, 0, 0, 1.92, 0, 0, 0, 1.92, 0, -0.5, 0)
+
+[node name="BoatMotionAnimator" type="Node" parent="."]
+script = ExtResource("10_motion_anim")
+
+[node name="BoatMoveAnimationPlayer" type="AnimationPlayer" parent="BoatMotionAnimator"]
+root_node = NodePath("../../VisualRoot")
+libraries/ = SubResource("AnimationLibrary_boat_move")
 
 [node name="CollisionBody" type="AnimatableBody3D" parent="." unique_id=77818181]
 sync_to_physics = false
@@ -49,16 +184,16 @@ shape = SubResource("BoxShape3D_cabin")
 [node name="BuoyancyPoints" type="Node3D" parent="." unique_id=130351291]
 
 [node name="BowPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=17297991]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.833, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.82, 0, 0)
 
 [node name="SternPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=489584136]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.564, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.566, 0, 0)
 
 [node name="PortPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=1484149367]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.134, 0, -2.006)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.127, 0, -2.006)
 
 [node name="StarboardPoint" type="Marker3D" parent="BuoyancyPoints" unique_id=729784518]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.134, 0, 2.006)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.127, 0, 2.006)
 
 [node name="MountPoints" type="Node3D" parent="." unique_id=1578210380]
 
@@ -72,17 +207,17 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.072, 1.071, -0.461)
 monitoring = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/ControlPanel/ControlPanelArea" unique_id=1401955143]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.85, 0.45, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 0.45, 0)
 shape = SubResource("BoxShape3D_pr37h")
 
 [node name="Ladder" type="Node3D" parent="MountPoints" unique_id=879204828]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.016, 0.309, 2.093)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 0.364, 2.093)
 
 [node name="LadderArea" type="Area3D" parent="MountPoints/Ladder" unique_id=139028972 groups=["boat_ladder"]]
 monitoring = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MountPoints/Ladder/LadderArea" unique_id=2071415342]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0.65)
 shape = SubResource("BoxShape3D_jsmgm")
 
 [node name="TetherReel" parent="MountPoints" unique_id=35167409 instance=ExtResource("5_tether_reel")]
@@ -152,11 +287,11 @@ bow_taper_ratio = 0.28
 bow_tip_width_ratio = 0.28
 
 [node name="MaskShape" type="CollisionShape3D" parent="WaterMaskVolume" unique_id=1412345672]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, -0.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, -0.6, 0)
 shape = SubResource("BoxShape3D_water_mask")
 
 [node name="BowWaveArea" type="Area3D" parent="." unique_id=1412345673]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.05, -0.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.033, -0.14, 0)
 collision_layer = 0
 collision_mask = 0
 input_ray_pickable = false
