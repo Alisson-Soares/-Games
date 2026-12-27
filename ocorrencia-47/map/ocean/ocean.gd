@@ -52,6 +52,27 @@ func get_active_water_light_count() -> int:
 	return _active_water_light_count
 
 
+func sync_celestial_surface_lighting(
+	sun_dir: Vector3,
+	solar_color: Color,
+	solar_horizon_color: Color,
+	solar_intensity: float,
+	moon_color: Color,
+	moon_intensity: float,
+	rain_weight: float = 0.0
+) -> void:
+	if waves_node != null:
+		waves_node.sync_celestial_surface_lighting(
+			sun_dir,
+			solar_color,
+			solar_horizon_color,
+			solar_intensity,
+			moon_color,
+			moon_intensity,
+			rain_weight
+		)
+
+
 func _update_camera_underwater_blend(cam: Camera3D, delta: float) -> void:
 	if cam == null:
 		_camera_underwater_blend = 0.0

@@ -64,6 +64,13 @@ var _surface_fog_density: float = 0.0085
 var _surface_fog_sky_affect: float = 0.55
 var _surface_fog_height: float = 1.2
 var _surface_fog_height_density: float = 0.08
+var _ocean: Ocean = null
+var _surface_solar_color: Color = Color(0.89, 0.93, 0.98, 1.0)
+var _surface_solar_horizon_color: Color = Color(0.40, 0.50, 0.59, 1.0)
+var _surface_solar_intensity: float = 0.85
+var _surface_moon_color: Color = Color(0.58, 0.72, 0.92, 1.0)
+var _surface_moon_intensity: float = 0.0
+var _surface_rain_weight: float = 0.0
 
 
 func _ready() -> void:
@@ -159,8 +166,11 @@ func get_fear_climate_profile() -> StringName:
 
 
 func set_ocean(target_ocean: Ocean) -> void:
+	_ocean = target_ocean
 	if water_atmosphere != null:
 		water_atmosphere.set_ocean(target_ocean)
+	if _ocean != null:
+		_sync_ocean_celestial_lighting()
 
 
 func get_surface_atmosphere_state() -> Dictionary:
@@ -205,6 +215,26 @@ func get_surface_fog_height_density() -> float:
 	return _surface_fog_height_density
 
 
+func get_surface_solar_color() -> Color:
+	return _surface_solar_color
+
+
+func get_surface_solar_horizon_color() -> Color:
+	return _surface_solar_horizon_color
+
+
+func get_surface_solar_intensity() -> float:
+	return _surface_solar_intensity
+
+
+func get_surface_moon_color() -> Color:
+	return _surface_moon_color
+
+
+func get_surface_moon_intensity() -> float:
+	return _surface_moon_intensity
+
+
 func get_runtime_environment() -> Environment:
 	return _runtime_env
 
@@ -242,7 +272,10 @@ func set_time_of_day(value: float) -> void:
 	_sun_direction = _compute_sun_direction(_time_of_day)
 	_apply_solar_light_orientation()
 	if _current_surface.is_empty():
-		_apply_solar_uniforms(_sample_solar_palette())
+		var solar: Dictionary = _sample_solar_palette()
+		_update_surface_atmosphere_state(solar)
+		_apply_solar_uniforms(solar)
+		_sync_ocean_celestial_lighting()
 	else:
 		_apply_sky_and_light_surface()
 	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
@@ -420,6 +453,8 @@ func _apply_sky_and_light_surface() -> void:
 		_runtime_sky_mat.set_shader_parameter(&"horizon_haze_height", float(_current_surface["horizon_haze_height"]))
 		_apply_solar_uniforms(solar)
 
+	_sync_ocean_celestial_lighting()
+
 
 func _sample_solar_palette() -> Dictionary:
 	var data: WeatherCycleData = _get_effective_cycle_data()
@@ -501,6 +536,41 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 	var rain_w: float = float(solar["rain_weight"])
 	var is_night_preset: bool = (current_weather == WeatherState.NIGHT) or night_rain_override
 
+	# Estado óptico efetivo para a superfície do oceano (pronto para overrides da Etapa 5).
+	var y: float = _sun_direction.y
+	var core_col: Color = solar["core_color"] as Color
+	var horizon_col: Color = solar["horizon_tint"] as Color
+	var sunset_w: float = float(solar["sunset_weight"])
+	var h_energy: float = clampf(float(solar["horizon_energy"]), 0.0, 1.0)
+	_surface_rain_weight = rain_w
+
+	var surf_sol_col: Color = core_col.lerp(horizon_col, sunset_w * 0.35 * (1.0 - rain_w))
+	if rain_w > 0.0:
+		surf_sol_col = _desaturate_cool_rain(surf_sol_col, 0.65 * rain_w)
+	_surface_solar_color = surf_sol_col
+
+	var horizon_scale: float = lerpf(0.25, 1.0, h_energy) if y < 0.0 else 1.0
+	_surface_solar_horizon_color = Color(
+		horizon_col.r * horizon_scale,
+		horizon_col.g * horizon_scale,
+		horizon_col.b * horizon_scale,
+		1.0
+	)
+
+	var day_solar_gate: float = smoothstep(0.0, 0.045, y)
+	var solar_elev_scale: float = lerpf(0.68, 1.0, smoothstep(0.04, 0.45, y))
+	var rain_solar_atten: float = lerpf(1.0, 0.22, rain_w)
+	if is_night_preset:
+		_surface_solar_intensity = 0.0
+	else:
+		_surface_solar_intensity = clampf(day_solar_gate * solar_elev_scale * rain_solar_atten, 0.0, 2.0)
+
+	_surface_moon_color = Color(0.58, 0.72, 0.92, 1.0)
+	var moon_elev: float = maxf(-y, 0.0)
+	var moon_gate: float = smoothstep(0.02, 0.14, moon_elev)
+	var moon_rain_atten: float = lerpf(1.0, 0.18, rain_w)
+	_surface_moon_intensity = clampf(0.38 * moon_gate * moon_rain_atten, 0.0, 2.0)
+
 	var base_sun_e: float = float(_current_surface.get("sun_energy", 1.05))
 	var base_amb_e: float = float(_current_surface.get("ambient_energy", 0.72))
 	var base_fog_h: float = float(_current_surface.get("fog_height", 1.2))
@@ -576,6 +646,23 @@ func _apply_solar_uniforms(solar: Dictionary) -> void:
 	_runtime_sky_mat.set_shader_parameter(&"sunset_weight", float(solar["sunset_weight"]))
 	_runtime_sky_mat.set_shader_parameter(&"rain_weight", float(solar["rain_weight"]))
 	_runtime_sky_mat.set_shader_parameter(&"horizon_energy", float(solar["horizon_energy"]))
+
+
+func _sync_ocean_celestial_lighting() -> void:
+	if (_ocean == null or not is_instance_valid(_ocean)) and is_inside_tree():
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			_ocean = tree.get_first_node_in_group(&"ocean") as Ocean
+	if _ocean != null and is_instance_valid(_ocean) and _ocean.has_method(&"sync_celestial_surface_lighting"):
+		_ocean.sync_celestial_surface_lighting(
+			_sun_direction,
+			_surface_solar_color,
+			_surface_solar_horizon_color,
+			_surface_solar_intensity,
+			_surface_moon_color,
+			_surface_moon_intensity,
+			_surface_rain_weight
+		)
 
 
 func _desaturate_twilight(col: Color, amount: float) -> Color:

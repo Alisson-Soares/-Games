@@ -81,6 +81,13 @@ var _bow_trail_active: bool = false
 var _last_synced_bow_trail_count: int = -1
 var _water_lights_initialized: bool = false
 var _wave_variation_seed_offset: Vector4 = Vector4(13.7, -27.4, -41.2, 19.8)
+var _celestial_sun_dir: Vector3 = Vector3(0.0, 0.5, -0.866)
+var _surface_solar_color: Color = Color(0.89, 0.93, 0.98, 1.0)
+var _surface_solar_horizon_color: Color = Color(0.40, 0.50, 0.59, 1.0)
+var _surface_solar_intensity: float = 0.85
+var _surface_moon_color: Color = Color(0.58, 0.72, 0.92, 1.0)
+var _surface_moon_intensity: float = 0.0
+var _surface_rain_weight: float = 0.0
 
 
 func _ready() -> void:
@@ -135,8 +142,42 @@ func sync_shader_parameters() -> void:
 	_sync_wave_variation_uniforms()
 	_sync_bow_trail_uniforms()
 	_sync_underwater_light_breakup_uniforms()
+	_apply_celestial_surface_uniforms()
 	if not _water_lights_initialized:
 		_sync_empty_water_lights()
+
+
+func sync_celestial_surface_lighting(
+	sun_dir: Vector3,
+	solar_color: Color,
+	solar_horizon_color: Color,
+	solar_intensity: float,
+	moon_color: Color,
+	moon_intensity: float,
+	rain_weight: float = 0.0
+) -> void:
+	_celestial_sun_dir = sun_dir
+	_surface_solar_color = solar_color
+	_surface_solar_horizon_color = solar_horizon_color
+	_surface_solar_intensity = maxf(solar_intensity, 0.0)
+	_surface_moon_color = moon_color
+	_surface_moon_intensity = maxf(moon_intensity, 0.0)
+	_surface_rain_weight = clampf(rain_weight, 0.0, 1.0)
+	_apply_celestial_surface_uniforms()
+
+
+func _apply_celestial_surface_uniforms() -> void:
+	if _shader_material == null:
+		_shader_material = _get_ocean_material()
+	if _shader_material == null:
+		return
+	_shader_material.set_shader_parameter(&"solar_dir", _celestial_sun_dir)
+	_shader_material.set_shader_parameter(&"surface_solar_color", _surface_solar_color)
+	_shader_material.set_shader_parameter(&"surface_solar_horizon_color", _surface_solar_horizon_color)
+	_shader_material.set_shader_parameter(&"surface_solar_intensity", _surface_solar_intensity)
+	_shader_material.set_shader_parameter(&"surface_moon_color", _surface_moon_color)
+	_shader_material.set_shader_parameter(&"surface_moon_intensity", _surface_moon_intensity)
+	_shader_material.set_shader_parameter(&"surface_rain_weight", _surface_rain_weight)
 
 
 func _sync_underwater_light_breakup_uniforms() -> void:

@@ -77,6 +77,15 @@ uniform float underwater_light_noise_strength : hint_range(0.0, 1.0) = 0.55;
 uniform float underwater_light_noise_scale : hint_range(0.2, 8.0) = 1.65;
 uniform float underwater_light_noise_speed : hint_range(0.0, 3.0) = 0.45;
 
+// Etapa 4: direção solar real (sem shadowing com shader_globals/sun_dir) e cor/intensidade efetiva do astro.
+uniform vec3 solar_dir = vec3(0.0, 0.5, -0.866);
+uniform vec3 surface_solar_color : source_color = vec3(0.89, 0.93, 0.98);
+uniform vec3 surface_solar_horizon_color : source_color = vec3(0.40, 0.50, 0.59);
+uniform float surface_solar_intensity : hint_range(0.0, 2.0) = 0.85;
+uniform vec3 surface_moon_color : source_color = vec3(0.55, 0.68, 0.88);
+uniform float surface_moon_intensity : hint_range(0.0, 2.0) = 0.0;
+uniform float surface_rain_weight : hint_range(0.0, 1.0) = 0.0;
+
 vec3 safe_normalize(vec3 v, vec3 fallback) {
 	float l = length(v);
 	return l > 0.0001 ? (v / l) : fallback;
@@ -355,7 +364,7 @@ float evaluate_bow_wake_foam(vec2 xz) {
 		float d_inner = dist - inner_crest;
 		float inner_ripple = 0.45 * exp(-(d_inner * d_inner) / (foam_sigma * foam_sigma * 0.85)) * smoothstep(0.08, 0.22, life_t);
 
-		float wake_wash = smoothstep(crest_dist + 0.2, 0.0, dist) * 0.26 * (1.0 - life_t);
+		float wake_wash = (1.0 - smoothstep(0.0, crest_dist + 0.2, dist)) * 0.26 * (1.0 - life_t);
 
 		float hull_guard = smoothstep(half_w * 0.4, half_w + 0.55, dist);
 		float seg_foam = max(max(arm_foam, inner_ripple), wake_wash) * fade * hull_guard;
@@ -385,7 +394,7 @@ void fragment() {
 		discard;
 	}
 
-	vec3 flat_normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 flat_normal = safe_normalize(cross(dFdx(VERTEX), dFdy(VERTEX)), vec3(0.0, 1.0, 0.0));
 	if (dot(flat_normal, VIEW) < 0.0) {
 		flat_normal = -flat_normal;
 	}
@@ -448,7 +457,55 @@ void fragment() {
 	vec3 avg_surface_col = surface_hit_strength > 0.001 ? (surface_hit_color / surface_hit_strength) : vec3(1.0);
 	vec3 lit_surface_col = mix(surface_light_tint * avg_surface_col, foam_color * avg_surface_col, 0.35 + fresnel * 0.25);
 	surface_albedo = mix(surface_albedo, clamp(lit_surface_col, vec3(0.0), vec3(1.0)), hit_t * 0.88);
-	vec3 surface_emission = avg_surface_col * surface_light_tint * hit_t * 0.42;
+	vec3 surface_light_emission = avg_surface_col * surface_light_tint * hit_t * 0.42;
+
+	// 1B) Influência solar/lunar externa (facetas, cristas voltadas ao astro e Fresnel rasante; interior opaco).
+	vec3 s_dir = safe_normalize(solar_dir, vec3(0.0, 0.5, -0.866));
+	vec3 m_dir = safe_normalize(-s_dir, vec3(0.0, 1.0, 0.0));
+	float rain_w = clamp(surface_rain_weight, 0.0, 1.0);
+	float sol_int = max(surface_solar_intensity, 0.0);
+	float moon_int = max(surface_moon_intensity, 0.0);
+	vec3 ext_celestial_emission = vec3(0.0);
+
+	if (underwater_view < 0.995) {
+		vec3 world_view_dir = safe_normalize(cam_pos - v_world_pos, vec3(0.0, 1.0, 0.0));
+		float rain_spec_damp = mix(1.0, 0.30, rain_w);
+
+		if (sol_int > 0.001) {
+			float s_ndotl = clamp(dot(world_normal, s_dir), 0.0, 1.0);
+			vec3 s_half = safe_normalize(s_dir + world_view_dir, vec3(0.0, 1.0, 0.0));
+			float s_ndoth = clamp(dot(world_normal, s_half), 0.0, 1.0);
+			float s_glint = pow(max(s_ndoth, 0.0), 64.0) * 0.85 + pow(max(s_ndoth, 0.0), 14.0) * 0.24;
+			float s_crest_lit = smoothstep(0.32, 0.92, height_factor) * pow(max(s_ndotl, 0.0), 1.8) * 0.30;
+			float s_grazing = pow(max(fresnel, 0.0), 1.1) * (0.28 + 0.72 * pow(max(s_ndotl, 0.0), 1.2));
+			vec3 sol_spec_col = mix(
+				surface_solar_horizon_color,
+				surface_solar_color,
+				clamp(pow(max(s_ndoth, 0.0), 6.0) + 0.35, 0.0, 1.0)
+			);
+			ext_celestial_emission += (
+				sol_spec_col * s_glint
+				+ surface_solar_color * s_crest_lit * 0.45
+				+ surface_solar_horizon_color * s_grazing * 0.32
+			) * sol_int * rain_spec_damp;
+		}
+
+		float twilight_grazing = smoothstep(-0.16, 0.0, s_dir.y) * (1.0 - smoothstep(0.0, 0.045, s_dir.y));
+		if (twilight_grazing > 0.001) {
+			ext_celestial_emission += surface_solar_horizon_color * fresnel * 0.14 * twilight_grazing * (1.0 - rain_w * 0.75);
+		}
+
+		if (moon_int > 0.001) {
+			float m_ndotl = clamp(dot(world_normal, m_dir), 0.0, 1.0);
+			vec3 m_half = safe_normalize(m_dir + world_view_dir, vec3(0.0, 1.0, 0.0));
+			float m_ndoth = clamp(dot(world_normal, m_half), 0.0, 1.0);
+			float m_glint = pow(max(m_ndoth, 0.0), 56.0) * 0.65 + pow(max(m_ndoth, 0.0), 12.0) * 0.18;
+			float m_grazing = fresnel * (0.20 + 0.65 * m_ndotl) * 0.22;
+			ext_celestial_emission += surface_moon_color * (m_glint + m_grazing) * moon_int * mix(1.0, 0.25, rain_w);
+		}
+	}
+
+	vec3 surface_emission = surface_light_emission + ext_celestial_emission;
 
 	// 2) Submerso olhando de baixo para cima: mostra a origem da luz atravessando a superfície.
 	float cam_depth = max(water_level_y - cam_pos.y, 0.0);
@@ -537,6 +594,47 @@ void fragment() {
 		}
 	}
 
+	// 2B) Submerso: janela direcional/Snell do astro do momento com decaimento rápido por profundidade.
+	// Separado de WaterLightInfluence (FarolLight) para não tingir nem multiplicar origin_core/entry_patch.
+	float celestial_depth_decay = exp(-cam_depth * 0.145) * (1.0 - smoothstep(14.0, 28.0, cam_depth));
+	if (underwater_view > 0.005 && celestial_depth_decay > 0.001) {
+		vec3 uw_cam_to_surf = safe_normalize(v_world_pos - cam_pos, vec3(0.0, 1.0, 0.0));
+		float uw_dist_cam_surf = length(v_world_pos - cam_pos);
+		float uw_dist_atten = exp(-uw_dist_cam_surf * 0.038);
+		vec3 warped_look_up = safe_normalize(
+			uw_cam_to_surf + vec3(world_normal.x, 0.0, world_normal.z) * 0.28,
+			uw_cam_to_surf
+		);
+		float snell_window = smoothstep(0.42, 0.76, clamp(warped_look_up.y, 0.0, 1.0));
+		float facet_relief = clamp(abs(world_normal.y) * 0.65 + height_factor * 0.35, 0.0, 1.0);
+		vec3 uw_celestial_emission = vec3(0.0);
+
+		if (sol_int > 0.001 && s_dir.y > 0.0) {
+			vec3 s_refr_down = refract(-s_dir, vec3(0.0, 1.0, 0.0), 0.75);
+			vec3 s_uw_dir = safe_normalize(-s_refr_down, vec3(0.0, 1.0, 0.0));
+			float s_uw_align = clamp(dot(warped_look_up, s_uw_dir), 0.0, 1.0);
+			float s_uw_core = pow(max(s_uw_align, 0.0), 16.0) * 0.95 + pow(max(s_uw_align, 0.0), 4.0) * 0.32;
+			float s_uw_win = snell_window * (0.14 + 0.16 * facet_relief);
+			vec3 uw_sol_col = mix(
+				surface_solar_horizon_color,
+				surface_solar_color,
+				clamp(s_uw_align * 0.85 + 0.15, 0.0, 1.0)
+			);
+			uw_celestial_emission += uw_sol_col * (s_uw_core * (0.65 + 0.55 * facet_relief) + s_uw_win) * sol_int * celestial_depth_decay * uw_dist_atten;
+		}
+
+		if (moon_int > 0.001 && m_dir.y > 0.0) {
+			vec3 m_refr_down = refract(-m_dir, vec3(0.0, 1.0, 0.0), 0.75);
+			vec3 m_uw_dir = safe_normalize(-m_refr_down, vec3(0.0, 1.0, 0.0));
+			float m_uw_align = clamp(dot(warped_look_up, m_uw_dir), 0.0, 1.0);
+			float m_uw_core = pow(max(m_uw_align, 0.0), 18.0) * 0.75 + pow(max(m_uw_align, 0.0), 4.0) * 0.22;
+			float m_uw_win = snell_window * (0.08 + 0.10 * facet_relief);
+			uw_celestial_emission += surface_moon_color * (m_uw_core * (0.65 + 0.55 * facet_relief) + m_uw_win) * moon_int * celestial_depth_decay * uw_dist_atten;
+		}
+
+		uw_emission += uw_celestial_emission;
+	}
+
 	ALBEDO = mix(surface_albedo, uw_albedo, underwater_view);
 	EMISSION = mix(surface_emission, uw_emission, underwater_view);
 	ROUGHNESS = mix(0.22, 0.35, underwater_view);
@@ -547,8 +645,8 @@ void light() {
 	if (camera_underwater_blend <= 0.35 && LIGHT_IS_DIRECTIONAL) {
 		float ndotl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 		DIFFUSE_LIGHT += ndotl * ATTENUATION * LIGHT_COLOR / PI;
-		vec3 half_vec = normalize(LIGHT + VIEW);
-		float spec = pow(clamp(dot(NORMAL, half_vec), 0.0, 1.0), 42.0) * 0.25;
+		vec3 half_vec = safe_normalize(LIGHT + VIEW, vec3(0.0, 1.0, 0.0));
+		float spec = pow(max(clamp(dot(NORMAL, half_vec), 0.0, 1.0), 0.0), 42.0) * mix(0.25, 0.09, clamp(surface_rain_weight, 0.0, 1.0));
 		SPECULAR_LIGHT += spec * LIGHT_COLOR * ATTENUATION;
 	}
 }
