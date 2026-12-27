@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://boat/tether/tether_reel.gd" id="1_tether_reel"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_winch"]
-size = Vector3(0.85, 0.95, 0.85)
+size = Vector3(1.55, 1.9, 1.55)
 
 [node name="TetherReel" type="Node3D"]
 script = ExtResource("1_tether_reel")

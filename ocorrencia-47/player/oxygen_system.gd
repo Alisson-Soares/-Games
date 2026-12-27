@@ -91,7 +91,7 @@ func _is_player_submerged() -> bool:
 		return false
 	if _player.has_method(&"is_head_underwater"):
 		return bool(_player.call(&"is_head_underwater"))
-	var eye_height: float = _player.camera_rig.swim_eye_height if _player.camera_rig != null else 0.48
+	var eye_height: float = _player.camera_rig.swim_eye_height if _player.camera_rig != null else 1.10
 	return (
 		_player.state_machine != null
 		and _player.state_machine.is_swimming()

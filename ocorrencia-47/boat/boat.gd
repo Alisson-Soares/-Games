@@ -472,19 +472,20 @@ func get_last_frame_delta_yaw() -> float:
 
 
 func get_pilot_stand_global_position() -> Vector3:
-	var deck_y: float = get_deck_floor_y_local()
+	var cabin_floor_y: float = get_cabin_floor_y_local()
 	var wheel_info: Dictionary = get_part_bounds_local("volante")
 	if bool(wheel_info["valid"]):
 		var wheel_aabb: AABB = wheel_info["aabb"] as AABB
-		return to_global(Vector3(wheel_aabb.end.x + 0.45, deck_y + 0.02, wheel_aabb.get_center().z))
+		var back_offset: float = maxf(wheel_aabb.size.x * 1.6, 0.58)
+		return to_global(Vector3(wheel_aabb.end.x + back_offset, cabin_floor_y + 0.01, wheel_aabb.get_center().z))
 
 	var panel_info: Dictionary = get_part_bounds_local("painel de controle")
 	if bool(panel_info["valid"]):
 		var panel_aabb: AABB = panel_info["aabb"] as AABB
-		return to_global(Vector3(panel_aabb.end.x + 0.45, deck_y + 0.02, panel_aabb.get_center().z))
+		return to_global(Vector3(panel_aabb.end.x + 0.65, cabin_floor_y + 0.01, panel_aabb.get_center().z))
 
 	var cabin_aabb: AABB = get_cabin_aabb_local()
-	return to_global(Vector3(cabin_aabb.get_center().x + 0.25, deck_y + 0.02, cabin_aabb.get_center().z))
+	return to_global(Vector3(cabin_aabb.get_center().x + 0.45, cabin_floor_y + 0.01, cabin_aabb.get_center().z))
 
 
 func get_tether_anchor_global_position() -> Vector3:
@@ -531,7 +532,7 @@ func get_deck_spawn_global_position() -> Vector3:
 	return to_global(Vector3(spawn_x, get_deck_floor_y_local() + 0.04, hull_aabb.get_center().z))
 
 
-func get_deck_return_global_position() -> Vector3:
+func get_deck_return_local_position() -> Vector3:
 	var hull_aabb: AABB = get_hull_aabb_local()
 	var cabin_aabb: AABB = get_cabin_aabb_local()
 	var deck_y: float = get_deck_floor_y_local()
@@ -539,17 +540,47 @@ func get_deck_return_global_position() -> Vector3:
 	if bool(ladder_info["valid"]):
 		var escada_aabb: AABB = ladder_info["aabb"] as AABB
 		var ret_x: float = clampf(
-			escada_aabb.get_center().x - 0.30,
-			cabin_aabb.end.x + 0.45,
-			hull_aabb.end.x - 0.65
+			escada_aabb.get_center().x,
+			cabin_aabb.end.x + 0.55,
+			hull_aabb.end.x - 0.90
 		)
 		var ret_z: float = clampf(
-			escada_aabb.get_center().z - 0.50,
-			hull_aabb.position.z + 0.35,
-			hull_aabb.end.z - 0.35
+			escada_aabb.position.z - 0.40,
+			hull_aabb.position.z + 0.70,
+			hull_aabb.end.z - 0.95
 		)
-		return to_global(Vector3(ret_x, deck_y + 0.05, ret_z))
-	return get_deck_spawn_global_position()
+		return Vector3(ret_x, deck_y + 0.02, ret_z)
+	return to_local(get_deck_spawn_global_position())
+
+
+func get_deck_return_global_position() -> Vector3:
+	return to_global(get_deck_return_local_position())
+
+
+func get_ladder_climb_anchors_local() -> Dictionary:
+	var deck_y: float = get_deck_floor_y_local()
+	var deck_exit: Vector3 = get_deck_return_local_position()
+	var ladder_info: Dictionary = get_part_bounds_local("escada")
+	if not bool(ladder_info["valid"]):
+		return {
+			"valid": false,
+			"bottom_local": deck_exit + Vector3(0.0, -1.2, 1.0),
+			"rail_top_local": deck_exit + Vector3(0.0, 0.25, 0.9),
+			"deck_exit_local": deck_exit,
+			"inward_local_dir": Vector3(0.0, 0.0, -1.0),
+		}
+	var escada_aabb: AABB = ladder_info["aabb"] as AABB
+	var cx: float = escada_aabb.get_center().x
+	var bottom_local := Vector3(cx, escada_aabb.position.y + 0.12, escada_aabb.end.z + 0.44)
+	var rail_top_local := Vector3(cx, maxf(deck_y + 0.24, escada_aabb.end.y - 0.75), escada_aabb.end.z + 0.36)
+	return {
+		"valid": true,
+		"bottom_local": bottom_local,
+		"rail_top_local": rail_top_local,
+		"deck_exit_local": deck_exit,
+		"inward_local_dir": Vector3(0.0, 0.0, -1.0),
+		"ladder_aabb": escada_aabb,
+	}
 
 
 func get_camera_focus_global_position() -> Vector3:
@@ -597,17 +628,23 @@ func get_deck_floor_y_local() -> float:
 	return hull_aabb.position.y + hull_aabb.size.y * 0.74
 
 
+func get_cabin_floor_y_local() -> float:
+	var cabin_aabb: AABB = get_cabin_aabb_local()
+	var deck_y: float = get_deck_floor_y_local()
+	return deck_y + maxf(cabin_aabb.size.y * 0.022, 0.03)
+
+
 func get_deck_bounds_local(strict: bool = false) -> AABB:
 	var hull_aabb: AABB = get_hull_aabb_local()
 	var cabin_aabb: AABB = get_cabin_aabb_local()
 	var deck_y: float = get_deck_floor_y_local()
 	var hull_center_z: float = hull_aabb.get_center().z
-	var x_min: float = hull_aabb.position.x + (0.30 if strict else 0.20)
-	var x_max: float = hull_aabb.end.x - (0.18 if strict else 0.08)
-	var y_min: float = deck_y - (0.18 if strict else 0.22)
+	var x_min: float = hull_aabb.position.x + (0.45 if strict else 0.25)
+	var x_max: float = hull_aabb.end.x - (0.30 if strict else 0.14)
+	var y_min: float = deck_y - (0.22 if strict else 0.28)
 	var y_max: float = maxf(
-		cabin_aabb.end.y + (0.25 if strict else 0.10),
-		deck_y + (1.60 if strict else 1.40)
+		cabin_aabb.end.y + (0.35 if strict else 0.15),
+		deck_y + (2.60 if strict else 2.25)
 	)
 	var half_z: float = hull_aabb.size.z * (0.43 if strict else 0.47)
 	var min_pt := Vector3(x_min, y_min, hull_center_z - half_z)
@@ -921,9 +958,9 @@ func _ensure_panel_button_hitbox(
 		box = BoxShape3D.new()
 		col_shape.shape = box
 	box.size = Vector3(
-		maxf(btn_aabb.size.x + 0.025, 0.055),
-		maxf(btn_aabb.size.y + 0.02, 0.075),
-		clampf(btn_aabb.size.z + 0.006, 0.036, 0.048)
+		maxf(btn_aabb.size.x + 0.035, 0.075),
+		maxf(btn_aabb.size.y + 0.030, 0.095),
+		maxf(btn_aabb.size.z + 0.014, 0.065)
 	)
 	col_shape.transform = Transform3D.IDENTITY
 	return area

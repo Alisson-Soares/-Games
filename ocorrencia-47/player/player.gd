@@ -2,9 +2,17 @@ class_name Player
 extends CharacterBody3D
 ## Controlador raiz do jogador; delega entrada e física ao estado ativo da FSM.
 
+const STAND_COLLISION_RADIUS: float = 0.28
+const STAND_COLLISION_HEIGHT: float = 1.78
+const STAND_COLLISION_Y: float = 0.89
+const SWIM_COLLISION_RADIUS: float = 0.30
+const SWIM_COLLISION_HEIGHT: float = 1.15
+const SWIM_COLLISION_Y: float = 0.65
+
 @export var boat: Boat = null
 @export var ocean: Ocean = null
 
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D as CollisionShape3D
 @onready var camera_rig: CameraRig = $CameraRig as CameraRig
 @onready var tether_cable: TetherCable = $TetherCable as TetherCable
 @onready var oxygen_system: OxygenSystem = $OxygenSystem as OxygenSystem
@@ -12,6 +20,7 @@ extends CharacterBody3D
 @onready var interaction_detector: Area3D = $InteractionDetector as Area3D
 @onready var tether_attach_point: Marker3D = $TetherAttachPoint as Marker3D
 @onready var item_controller: PlayerItemController = get_node_or_null(NodePath("ItemController")) as PlayerItemController
+@onready var visual_controller: PlayerVisualController = get_node_or_null(NodePath("PlayerVisual")) as PlayerVisualController
 
 var is_dead: bool = false
 var input_blocked: bool = false
@@ -92,10 +101,26 @@ func _bind_tether_reel() -> void:
 			tether_cable.set_tether_reel(boat.get_tether_reel())
 
 
+func set_swim_collision_profile(swimming: bool) -> void:
+	if collision_shape == null:
+		return
+	var cap: CapsuleShape3D = collision_shape.shape as CapsuleShape3D
+	if cap == null:
+		return
+	if swimming:
+		cap.radius = SWIM_COLLISION_RADIUS
+		cap.height = SWIM_COLLISION_HEIGHT
+		collision_shape.position = Vector3(0.0, SWIM_COLLISION_Y, 0.0)
+	else:
+		cap.radius = STAND_COLLISION_RADIUS
+		cap.height = STAND_COLLISION_HEIGHT
+		collision_shape.position = Vector3(0.0, STAND_COLLISION_Y, 0.0)
+
+
 func get_tether_attach_global_position() -> Vector3:
 	if tether_attach_point != null:
 		return tether_attach_point.global_position
-	return global_position + Vector3(0.0, 0.42, 0.0)
+	return global_position + Vector3(0.0, 0.98, 0.0)
 
 
 func set_ocean(target_ocean: Ocean) -> void:
@@ -124,7 +149,7 @@ func get_water_height() -> float:
 func is_head_underwater() -> bool:
 	if state_machine == null or not state_machine.is_swimming():
 		return false
-	var eye_height: float = camera_rig.swim_eye_height if camera_rig != null else 0.48
+	var eye_height: float = camera_rig.swim_eye_height if camera_rig != null else 1.10
 	return (global_position.y + eye_height) < get_water_height() - 0.03
 
 

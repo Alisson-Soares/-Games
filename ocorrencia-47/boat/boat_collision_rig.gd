@@ -225,7 +225,7 @@ func _build_cabin_door_ramp_shape(cabin_mesh: Mesh, rel_xform: Transform3D) -> S
 
 		var min_y: float = minf(v0.y, minf(v1.y, v2.y))
 		var max_y: float = maxf(v0.y, maxf(v1.y, v2.y))
-		if min_y <= floor_y + 0.04 and max_y > floor_y + 0.06 and max_y <= floor_y + 0.35:
+		if min_y <= floor_y + 0.06 and max_y > floor_y + 0.04 and max_y <= floor_y + 0.50:
 			if not found_step or max_y > step_top_y:
 				found_step = true
 				step_x = avg_x
@@ -235,16 +235,17 @@ func _build_cabin_door_ramp_shape(cabin_mesh: Mesh, rel_xform: Transform3D) -> S
 		return null
 
 	var step_height: float = step_top_y - floor_y
-	if step_height <= 0.03:
+	if step_height <= 0.025:
 		return null
 
-	var ramp_len: float = clampf(step_height * 1.75, 0.25, 0.45)
+	var ramp_len: float = clampf(step_height * 2.4, 0.22, 0.65)
 	var x0: float = step_x - ramp_len
-	var x1: float = step_x + 0.015
+	var x1: float = step_x + ramp_len
 	var y_bot: float = floor_y - 0.01
 	var y_top: float = step_top_y + 0.005
-	var z0: float = cabin_aabb.position.z + 0.14
-	var z1: float = cabin_aabb.end.z - 0.14
+	var z_margin: float = maxf(cabin_aabb.size.z * 0.08, 0.14)
+	var z0: float = cabin_aabb.position.z + z_margin
+	var z1: float = cabin_aabb.end.z - z_margin
 	if z1 <= z0:
 		return null
 
@@ -254,8 +255,8 @@ func _build_cabin_door_ramp_shape(cabin_mesh: Mesh, rel_xform: Transform3D) -> S
 		Vector3(x0, y_bot, z1),
 		Vector3(x1, y_bot, z0),
 		Vector3(x1, y_bot, z1),
-		Vector3(x1, y_top, z0),
-		Vector3(x1, y_top, z1),
+		Vector3(step_x, y_top, z0),
+		Vector3(step_x, y_top, z1),
 	])
 	return wedge
 

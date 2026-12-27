@@ -10,38 +10,42 @@
 [ext_resource type="Script" path="res://player/player_state/state_swim_free.gd" id="8_sfree"]
 [ext_resource type="Script" path="res://player/player_state/state_swim_linked.gd" id="9_slinked"]
 [ext_resource type="Script" path="res://player/player_item_controller.gd" id="10_items"]
+[ext_resource type="Script" path="res://player/player_visual_controller.gd" id="11_visual"]
+[ext_resource type="PackedScene" path="res://player/assets/player.glb" id="12_model"]
+[ext_resource type="Script" path="res://player/player_state/state_climbing_ladder.gd" id="13_climb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
-radius = 0.16
-height = 0.72
+radius = 0.28
+height = 1.78
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
-radius = 0.75
+radius = 1.15
 
 [node name="Player" type="CharacterBody3D"]
+collision_layer = 1
 collision_mask = 1
 floor_stop_on_slope = true
 floor_max_angle = 0.959931
-floor_snap_length = 0.2
+floor_snap_length = 0.3
 wall_min_slide_angle = 0.08
-safe_margin = 0.01
+safe_margin = 0.015
 platform_floor_layers = 0
 platform_wall_layers = 0
 script = ExtResource("1_player")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.89, 0)
 shape = SubResource("CapsuleShape3D_player")
 
 [node name="InteractionDetector" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 monitorable = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="InteractionDetector"]
 shape = SubResource("SphereShape3D_interact")
 
 [node name="CameraRig" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
 script = ExtResource("2_camrig")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
@@ -51,13 +55,19 @@ near = 0.03
 script = ExtResource("3_tether")
 
 [node name="TetherAttachPoint" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0.14)
 
 [node name="OxygenSystem" type="Node" parent="."]
 script = ExtResource("4_oxygen")
 
 [node name="ItemController" type="Node" parent="."]
 script = ExtResource("10_items")
+
+[node name="PlayerVisual" type="Node3D" parent="."]
+script = ExtResource("11_visual")
+
+[node name="Model" parent="PlayerVisual" instance=ExtResource("12_model")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
 [node name="StateMachine" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
 script = ExtResource("5_fsm")
@@ -74,3 +84,6 @@ script = ExtResource("8_sfree")
 
 [node name="SwimLinked" type="Node" parent="StateMachine"]
 script = ExtResource("9_slinked")
+
+[node name="ClimbingLadder" type="Node" parent="StateMachine"]
+script = ExtResource("13_climb")

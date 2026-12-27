@@ -2,6 +2,8 @@ class_name TetherCable
 extends Node3D
 ## Fachada no Player para o carretel elástico (TetherReel) montado no barco.
 
+signal rope_snapped(target: RescueTarget, raw_distance: float, max_length_at_snap: float)
+
 @export var is_linked: bool = false
 @export var max_length: float = 25.0
 @export var slack_length: float = 12.5
@@ -14,10 +16,31 @@ var _attach_target: Node3D = null
 func set_tether_reel(reel: TetherReel) -> void:
 	_tether_reel = reel
 	if _tether_reel != null:
+		_connect_reel_signals(_tether_reel)
 		if _attach_target != null:
 			_tether_reel.set_player_attach_target(_attach_target)
 		if not _tether_reel.is_attached_to_heavy_target():
 			_tether_reel.set_linked(is_linked)
+
+
+func _connect_reel_signals(reel: TetherReel) -> void:
+	if reel == null:
+		return
+	if not reel.heavy_target_detached.is_connected(_on_reel_heavy_target_detached):
+		reel.heavy_target_detached.connect(_on_reel_heavy_target_detached)
+	if reel.has_signal(&"rope_snapped") and not reel.rope_snapped.is_connected(_on_reel_rope_snapped):
+		reel.rope_snapped.connect(_on_reel_rope_snapped)
+
+
+func _on_reel_heavy_target_detached(_target: RescueTarget, _reason: StringName) -> void:
+	is_linked = false
+	var owner_player: Player = get_parent() as Player
+	if owner_player != null and owner_player.state_machine != null:
+		owner_player.state_machine.substate_changed.emit()
+
+
+func _on_reel_rope_snapped(target: RescueTarget, raw_distance: float, max_length_at_snap: float) -> void:
+	rope_snapped.emit(target, raw_distance, max_length_at_snap)
 
 
 func set_attach_target(target_node: Node3D) -> void:
@@ -39,6 +62,7 @@ func _resolve_tether_reel() -> TetherReel:
 		if boat_node != null:
 			_tether_reel = boat_node.get_tether_reel()
 			if _tether_reel != null:
+				_connect_reel_signals(_tether_reel)
 				if _attach_target != null:
 					_tether_reel.set_player_attach_target(_attach_target)
 				if not _tether_reel.is_attached_to_heavy_target():

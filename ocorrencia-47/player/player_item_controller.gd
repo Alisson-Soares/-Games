@@ -174,8 +174,10 @@ func is_hotbar_disabled() -> bool:
 		return true
 	if _player.is_dead or _player.input_blocked:
 		return true
-	if _player.state_machine != null and _player.state_machine.get_main_state() == PlayerStateMachine.MainState.PILOTING:
-		return true
+	if _player.state_machine != null:
+		var ms: PlayerStateMachine.MainState = _player.state_machine.get_main_state()
+		if ms == PlayerStateMachine.MainState.PILOTING or ms == PlayerStateMachine.MainState.CLIMBING_LADDER:
+			return true
 	return false
 
 

@@ -2,19 +2,20 @@ class_name StateWalking
 extends PlayerState
 ## Locomoção a pé (andar/correr) sobre barco, doca e superfícies sólidas.
 
-const MAX_BOAT_MICRO_STEP_LIMIT: float = 0.0199
+const MAX_BOAT_MICRO_STEP_LIMIT: float = 0.08
 
 @export var walk_speed: float = 3.5
 @export var sprint_speed: float = 6.0
 @export var jump_velocity: float = 4.5
 @export var gravity: float = 14.0
-@export var water_enter_submersion: float = 0.22
-@export_range(0.0, 0.0199, 0.0005) var boat_micro_step_height: float = 0.0195
+@export var water_enter_submersion: float = 0.55
+@export_range(0.0, 0.08, 0.001) var boat_micro_step_height: float = 0.065
 
 
 func enter() -> void:
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+		player.set_swim_collision_profile(false)
 		if player.tether_cable != null:
 			var keep_linked: bool = state_machine != null and state_machine.has_tether_attached
 			player.tether_cable.set_linked(keep_linked)
@@ -163,7 +164,7 @@ func _try_step_over_boat_micro_barrier(
 
 	var landed_y: float = advanced_xform.origin.y + down_col.get_travel().y
 	var step_rise: float = landed_y - pre_move_xform.origin.y
-	if step_rise <= 0.0001 or step_rise >= 0.02:
+	if step_rise <= 0.0001 or step_rise > step_cap + 0.005:
 		return
 
 	var landed_pos := Vector3(advanced_xform.origin.x, landed_y, advanced_xform.origin.z)

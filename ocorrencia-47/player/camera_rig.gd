@@ -13,11 +13,19 @@ enum CameraProfile {
 @export var mouse_sensitivity: float = 0.0022
 @export var min_pitch_degrees: float = -80.0
 @export var max_pitch_degrees: float = 80.0
-@export var walk_eye_height: float = 0.62
-@export var swim_eye_height: float = 0.48
-@export var pilot_tp_distance: float = 9.5
-@export var pilot_tp_height: float = 5.0
+@export var walk_eye_height: float = 1.68
+@export var swim_eye_height: float = 1.10
+@export var pilot_tp_distance: float = 16.5
+@export var pilot_tp_height: float = 8.5
 @export var min_height_above_water: float = 0.85
+
+@export_group("Neck Camera Anchor")
+@export var use_neck_camera_anchor: bool = true
+@export var neck_follow_smoothness: float = 14.0
+@export var neck_bob_damp_ratio: float = 0.35
+@export var neck_eye_forward_offset: float = 0.12
+@export var neck_eye_up_offset: float = 0.02
+@export var swim_anchor_max_vertical_delta: float = 0.04
 
 @onready var camera: Camera3D = $Camera3D as Camera3D
 
@@ -27,6 +35,8 @@ var _look_pitch: float = 0.0
 var _pilot_orbit_yaw: float = 0.0
 var _pilot_orbit_pitch: float = -0.35
 var _current_profile: CameraProfile = CameraProfile.WALK_FP
+var _last_applied_profile: CameraProfile = CameraProfile.WALK_FP
+var _profile_initialized: bool = false
 
 
 func _ready() -> void:
@@ -59,15 +69,18 @@ func _process(delta: float) -> void:
 		return
 
 	_current_profile = _resolve_profile()
+	var profile_changed: bool = (not _profile_initialized) or (_current_profile != _last_applied_profile)
 	match _current_profile:
 		CameraProfile.WALK_FP, CameraProfile.WALK_TP_FUTURE:
-			_apply_first_person(walk_eye_height)
+			_apply_first_person(walk_eye_height, delta, false, profile_changed)
 		CameraProfile.SWIM_FP:
-			_apply_first_person(swim_eye_height)
+			_apply_first_person(swim_eye_height, delta, true, profile_changed)
 		CameraProfile.PILOT_CABIN_FP:
 			_apply_pilot_cabin_fp()
 		CameraProfile.PILOT_BOAT_TP:
 			_apply_pilot_boat_tp(delta)
+	_last_applied_profile = _current_profile
+	_profile_initialized = true
 
 
 func _resolve_profile() -> CameraProfile:
@@ -83,8 +96,35 @@ func _resolve_profile() -> CameraProfile:
 			return CameraProfile.WALK_FP
 
 
-func _apply_first_person(eye_height: float) -> void:
-	position = Vector3(0.0, eye_height, 0.0)
+func _apply_first_person(
+	eye_height: float,
+	delta: float = 0.0,
+	is_swimming: bool = false,
+	snap_position: bool = true
+) -> void:
+	var target_pos: Vector3 = Vector3(0.0, eye_height, 0.0)
+	if use_neck_camera_anchor and _player != null and _player.visual_controller != null:
+		var vc: PlayerVisualController = _player.visual_controller
+		var neck_pos: Vector3 = vc.get_neck_camera_local_position()
+		var eye_offset: Vector3 = Basis(Vector3.UP, _look_yaw) * Vector3(0.0, neck_eye_up_offset, -neck_eye_forward_offset)
+		if is_swimming:
+			var swim_delta_y: float = clampf(
+				neck_pos.y - swim_eye_height,
+				-swim_anchor_max_vertical_delta,
+				swim_anchor_max_vertical_delta
+			)
+			target_pos = Vector3(0.0, swim_eye_height + swim_delta_y, 0.0) + Vector3(eye_offset.x, 0.0, eye_offset.z)
+		else:
+			var rest_y: float = vc.get_neck_rest_height()
+			var target_y: float = neck_pos.y if vc.is_climbing_ladder() else (rest_y + (neck_pos.y - rest_y) * neck_bob_damp_ratio)
+			target_pos = Vector3(0.0, target_y, 0.0) + eye_offset
+
+	if snap_position or delta <= 0.0:
+		position = target_pos
+	else:
+		var alpha: float = 1.0 - exp(-neck_follow_smoothness * delta)
+		position = position.lerp(target_pos, alpha)
+
 	global_basis = Basis(Vector3.UP, _look_yaw) * Basis(Vector3.RIGHT, _look_pitch)
 	camera.position = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
@@ -131,6 +171,10 @@ func get_look_basis() -> Basis:
 
 func add_yaw_offset(delta_yaw: float) -> void:
 	_look_yaw += delta_yaw
+
+
+func lerp_look_yaw_toward(target_yaw: float, weight: float) -> void:
+	_look_yaw = lerp_angle(_look_yaw, target_yaw, clampf(weight, 0.0, 1.0))
 
 
 func get_current_profile() -> CameraProfile:

@@ -2,8 +2,8 @@ class_name OceanPlayerInteract
 extends Node
 ## Interação física e de superfície entre o mar (ondas) e o jogador.
 
-@export var surface_float_depth: float = 0.40
-@export var water_enter_depth: float = 0.20
+@export var surface_float_depth: float = 1.02
+@export var water_enter_depth: float = 0.55
 @export var above_surface_margin: float = 0.12
 @export var underwater_margin: float = 0.18
 @export var air_gravity: float = 14.0

@@ -10,6 +10,7 @@ enum MainState {
 	WALKING,
 	PILOTING,
 	SWIMMING,
+	CLIMBING_LADDER,
 }
 
 enum PilotCameraMode {
@@ -77,12 +78,18 @@ func get_main_state() -> MainState:
 			return MainState.PILOTING
 		&"SwimFree", &"SwimLinked":
 			return MainState.SWIMMING
+		&"ClimbingLadder":
+			return MainState.CLIMBING_LADDER
 		_:
 			return MainState.WALKING
 
 
 func is_swimming() -> bool:
 	return get_main_state() == MainState.SWIMMING
+
+
+func is_climbing_ladder() -> bool:
+	return get_main_state() == MainState.CLIMBING_LADDER
 
 
 func set_sprinting(value: bool) -> void:
@@ -111,6 +118,15 @@ func exit_water_to_walking() -> void:
 	is_linked = false
 	has_tether_attached = false
 	transition_to(&"Walking")
+
+
+func start_ladder_climb() -> void:
+	is_linked = false
+	has_tether_attached = false
+	if get_node_or_null(NodePath("ClimbingLadder")) != null:
+		transition_to(&"ClimbingLadder")
+	else:
+		exit_water_to_walking()
 
 
 func transfer_tether_to_heavy_target(target: RescueTarget) -> bool:

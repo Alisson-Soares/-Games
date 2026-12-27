@@ -12,6 +12,7 @@ func enter() -> void:
 		state_machine.set_sprinting(false)
 	if player != null:
 		player.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		player.set_swim_collision_profile(true)
 		var entry_vy: float = player.velocity.y
 		player.velocity = Vector3(
 			player.velocity.x * 0.82,
@@ -39,9 +40,7 @@ func handle_input(event: InputEvent) -> void:
 			state_machine.transfer_tether_to_heavy_target(heavy_target)
 			return
 		if player.get_nearby_interaction_group() == &"boat_ladder" and player.boat != null:
-			player.global_position = player.boat.get_deck_return_global_position()
-			player.velocity = Vector3.ZERO
-			state_machine.exit_water_to_walking()
+			state_machine.start_ladder_climb()
 
 
 func physics_process(delta: float) -> void:

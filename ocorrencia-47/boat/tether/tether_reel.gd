@@ -8,6 +8,7 @@ signal heavy_target_attached(target: RescueTarget)
 signal heavy_target_winch_started(target: RescueTarget)
 signal heavy_target_rescued(target: RescueTarget)
 signal heavy_target_detached(target: RescueTarget, reason: StringName)
+signal rope_snapped(target: RescueTarget, raw_distance: float, max_length_at_snap: float)
 signal dredge_state_changed(new_state: DredgeState, old_state: DredgeState)
 
 enum AttachmentMode {
@@ -56,6 +57,9 @@ const COIL_REBUILD_EPSILON_TURNS: float = 0.015
 @export_group("Heavy Winch")
 @export var heavy_winch_speed: float = 3.2
 @export var heavy_winch_arrival_distance: float = 0.85
+
+@export_group("Snap / Rupture")
+@export_range(0.95, 1.05, 0.005) var heavy_target_snap_ratio: float = 0.995
 
 @export_group("Dredging & Hauling")
 @export var hook_clip_local_offset: Vector3 = Vector3(0.0, -0.11, 0.0)
@@ -142,6 +146,9 @@ var _haul_stage: int = 0
 var _prev_deployed_length: float = 0.0
 var _vibration_phase: float = 0.0
 var _complete_timer: float = 0.0
+var _is_snapping: bool = false
+var _snap_audio_player: AudioStreamPlayer3D = null
+var _snap_audio_stream: AudioStreamWAV = null
 
 
 func _ready() -> void:
@@ -179,6 +186,7 @@ func _ready() -> void:
 
 	_build_spool_capacity()
 	_ensure_visual_parts_cached()
+	_setup_snap_audio()
 	_reset_rope_chain()
 	set_linked(false)
 
@@ -220,6 +228,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
 		force_release_all(&"target_invalid")
+		return
+
+	# Checagem determinística pré-clamp: se a distância bruta atingiu o limite máximo, estoura imediatamente.
+	if _check_heavy_target_snap_pre_clamp():
 		return
 
 	if is_winching_heavy_target:
@@ -302,6 +314,7 @@ func force_release_all(reason: StringName = &"reset") -> void:
 	attachment_mode = AttachmentMode.DETACHED
 	is_linked = false
 	_attach_target = _player_attach_target
+	_rope_points.clear()
 
 	_reset_dredge_runtime_state(false)
 	_update_spool_state_and_mesh(0.0, true)
@@ -313,6 +326,90 @@ func force_release_all(reason: StringName = &"reset") -> void:
 	if prev_target != null and is_instance_valid(prev_target):
 		prev_target.on_tether_released(reason)
 		heavy_target_detached.emit(prev_target, reason)
+
+
+func _check_heavy_target_snap_pre_clamp() -> bool:
+	if _is_snapping or attachment_mode != AttachmentMode.HEAVY_TARGET:
+		return false
+	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
+		force_release_all(&"target_invalid")
+		return true
+
+	var limit: float = maxf(max_length, 0.1)
+	var raw_dist: float = get_anchor_global_position().distance_to(
+		attached_heavy_target.get_tether_attach_global_position()
+	)
+	if raw_dist >= limit * heavy_target_snap_ratio:
+		_execute_heavy_target_snap(raw_dist)
+		return true
+	return false
+
+
+func _execute_heavy_target_snap(raw_distance: float) -> void:
+	if _is_snapping:
+		return
+	_is_snapping = true
+	var snapped_target: RescueTarget = attached_heavy_target
+	var snap_max_len: float = max_length
+	var snap_pos: Vector3 = (
+		snapped_target.get_tether_attach_global_position()
+		if snapped_target != null and is_instance_valid(snapped_target)
+		else get_anchor_global_position()
+	)
+	_play_rope_snap_sound(snap_pos)
+	force_release_all(&"max_length_snap")
+	rope_snapped.emit(snapped_target, raw_distance, snap_max_len)
+	_is_snapping = false
+
+
+func _setup_snap_audio() -> void:
+	if _snap_audio_player != null:
+		return
+	_snap_audio_player = AudioStreamPlayer3D.new()
+	_snap_audio_player.name = "RopeSnapAudio"
+	if AudioServer.get_bus_index(&"SFX") != -1:
+		_snap_audio_player.bus = &"SFX"
+	_snap_audio_player.unit_size = 6.0
+	_snap_audio_player.max_distance = 40.0
+	_snap_audio_player.volume_db = -6.0
+	add_child(_snap_audio_player)
+	_snap_audio_stream = _build_rope_snap_wav()
+
+
+func _play_rope_snap_sound(world_pos: Vector3) -> void:
+	if _snap_audio_player == null or _snap_audio_stream == null:
+		return
+	if _snap_audio_player.is_inside_tree():
+		_snap_audio_player.global_position = world_pos
+	_snap_audio_player.stream = _snap_audio_stream
+	_snap_audio_player.play()
+
+
+func _build_rope_snap_wav() -> AudioStreamWAV:
+	var sample_rate: int = 22050
+	var duration_sec: float = 0.28
+	var sample_count: int = int(float(sample_rate) * duration_sec)
+	var data := PackedByteArray()
+	data.resize(sample_count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47004
+	for i: int in range(sample_count):
+		var t: float = float(i) / float(sample_rate)
+		var env: float = exp(-t * 18.0)
+		var twang_freq: float = lerpf(420.0, 95.0, clampf(t / 0.16, 0.0, 1.0))
+		var twang: float = sin(TAU * twang_freq * t) * exp(-t * 12.0) * 0.55
+		var crack: float = rng.randf_range(-1.0, 1.0) * exp(-t * 48.0) * 0.70
+		var sample: float = (twang + crack) * maxf(env, 0.15) * 0.75
+		var s: int = clampi(int(round(sample * 32767.0)), -32767, 32767)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sample_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 
 func _complete_heavy_winch_rescue() -> void:
@@ -475,6 +572,8 @@ func evaluate_rope_color(ratio: float) -> Color:
 func set_max_length(new_max: float) -> void:
 	max_length = clampf(new_max, 10.0, 120.0)
 	_build_spool_capacity()
+	if _check_heavy_target_snap_pre_clamp():
+		return
 	_update_spool_state_and_mesh(current_length, true)
 
 
@@ -1029,6 +1128,8 @@ func _step_heavy_haul(delta: float) -> void:
 	_apply_boat_load_reaction(attached_heavy_target.get_tether_attach_global_position())
 
 	var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+	if _check_heavy_target_snap_pre_clamp():
+		return
 	step_rope_simulation(new_attach, delta)
 
 	if _haul_stage == 1 and new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
