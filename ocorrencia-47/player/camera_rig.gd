@@ -22,9 +22,9 @@ enum CameraProfile {
 
 @export_group("Neck Camera Anchor")
 @export var use_neck_camera_anchor: bool = true
-@export var neck_follow_smoothness: float = 14.0
+@export var neck_follow_smoothness: float = 20.0
 @export var neck_bob_damp_ratio: float = 0.35
-@export var neck_eye_forward_offset: float = 0.12
+@export var neck_eye_forward_offset: float = 0.15
 @export var neck_eye_up_offset: float = 0.02
 @export var swim_anchor_max_vertical_delta: float = 0.04
 
@@ -43,6 +43,7 @@ var _profile_initialized: bool = false
 func _ready() -> void:
 	_player = get_parent() as Player
 	_look_yaw = deg_to_rad(90.0)
+	process_priority = 10
 
 
 func handle_input(event: InputEvent) -> void:
@@ -108,17 +109,7 @@ func _apply_first_person(
 		var vc: PlayerVisualController = _player.visual_controller
 		var neck_pos: Vector3 = vc.get_neck_camera_local_position()
 		var eye_offset: Vector3 = Basis(Vector3.UP, _look_yaw) * Vector3(0.0, neck_eye_up_offset, -neck_eye_forward_offset)
-		if is_swimming:
-			var swim_delta_y: float = clampf(
-				neck_pos.y - swim_eye_height,
-				-swim_anchor_max_vertical_delta,
-				swim_anchor_max_vertical_delta
-			)
-			target_pos = Vector3(0.0, swim_eye_height + swim_delta_y, 0.0) + Vector3(eye_offset.x, 0.0, eye_offset.z)
-		else:
-			var rest_y: float = vc.get_neck_rest_height()
-			var target_y: float = neck_pos.y if vc.is_climbing_ladder() else (rest_y + (neck_pos.y - rest_y) * neck_bob_damp_ratio)
-			target_pos = Vector3(0.0, target_y, 0.0) + eye_offset
+		target_pos = neck_pos + eye_offset
 
 	if snap_position or delta <= 0.0:
 		position = target_pos

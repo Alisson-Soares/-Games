@@ -3,10 +3,12 @@ extends Node3D
 ## Controlador visual leve do personagem: sincroniza o modelo glTF, animações,
 ## orientação e o osso Neck_CameraAnchor com a FSM existente sem alterar a física.
 
+const ANIM_IDLE: StringName = &"idle"
 const ANIM_WALK: StringName = &"Anim_Walk"
 const ANIM_RUN: StringName = &"Anim_Run"
 const ANIM_SWIM_IDLE: StringName = &"Anim_Swim_Idle_Base"
 const ANIM_SWIM_PROPULSIVE: StringName = &"Anim_Swim_Propulsive"
+const ANIM_TREADING_WATER: StringName = &"Anim_Treading_Water"
 const ANIM_CLIMB_LADDER: StringName = &"Anim_Climb_Ladder"
 
 const NECK_BONE_NAME: StringName = &"Neck_CameraAnchor"
@@ -25,6 +27,9 @@ const HANDS_MATERIAL_NAME: StringName = &"Mat_Pele_Maos"
 @export var hide_visual_while_piloting: bool = true
 @export var swim_neck_alignment_y: float = 1.10
 @export var swim_body_back_offset: float = 0.80
+@export var swim_tread_speed_threshold: float = 0.25
+@export var tread_neck_alignment_y: float = 1.10
+@export var tread_body_back_offset: float = 0.14
 @export var climb_ladder_vertical_offset: float = -1.04
 @export var climb_ladder_back_offset: float = 0.50
 @export var model_offset_smoothness: float = 12.0
@@ -42,9 +47,11 @@ var _hips_bone_idx: int = -1
 var _hips_rest_origin_skel: Vector3 = Vector3(0.0, 0.92, 0.0)
 var _neck_rest_height: float = 1.75
 var _swim_model_y_offset: float = 0.0
+var _tread_model_y_offset: float = -0.52
 
 var _current_anim: StringName = &""
 var _is_climbing: bool = false
+var _is_treading_water: bool = false
 var _climb_manual_mode: bool = false
 var _climb_duration: float = 1.7667
 var _climb_elapsed: float = 0.0
@@ -81,10 +88,17 @@ func _bind_model_references() -> void:
 	if _anim_player != null:
 		if not _anim_player.animation_finished.is_connected(_on_animation_finished):
 			_anim_player.animation_finished.connect(_on_animation_finished)
+		for loop_name: StringName in [ANIM_IDLE, ANIM_WALK, ANIM_RUN, ANIM_SWIM_IDLE, ANIM_SWIM_PROPULSIVE, ANIM_TREADING_WATER]:
+			if _anim_player.has_animation(loop_name):
+				var loop_anim: Animation = _anim_player.get_animation(loop_name)
+				if loop_anim != null:
+					loop_anim.loop_mode = Animation.LOOP_LINEAR
 		if _anim_player.has_animation(ANIM_CLIMB_LADDER):
 			var climb_anim: Animation = _anim_player.get_animation(ANIM_CLIMB_LADDER)
-			if climb_anim != null and climb_anim.length > 0.01:
-				_climb_duration = climb_anim.length
+			if climb_anim != null:
+				climb_anim.loop_mode = Animation.LOOP_NONE
+				if climb_anim.length > 0.01:
+					_climb_duration = climb_anim.length
 
 
 func _ensure_hands_vertex_color_material() -> void:
@@ -128,11 +142,17 @@ func _cache_rest_metrics() -> void:
 	var neck_rest_skel: Vector3 = _skeleton.get_bone_global_rest(_neck_bone_idx).origin
 	var to_visual: Transform3D = _model_root.transform * _get_skeleton_relative_transform()
 	_neck_rest_height = (to_visual * neck_rest_skel).y
-	_hips_bone_idx = _skeleton.find_bone("Hips")
+	_hips_bone_idx = _skeleton.find_bone("mixamorig:Hips")
+	if _hips_bone_idx < 0:
+		_hips_bone_idx = _skeleton.find_bone("mixamorig_Hips")
+	if _hips_bone_idx < 0:
+		_hips_bone_idx = _skeleton.find_bone("Hips")
 	if _hips_bone_idx >= 0:
 		_hips_rest_origin_skel = _skeleton.get_bone_global_rest(_hips_bone_idx).origin
 	# Em Anim_Swim_Idle_Base/Propulsive, o pescoço fica em ~1.10m em espaço local do modelo.
 	_swim_model_y_offset = swim_neck_alignment_y - 1.10
+	# Em Anim_Treading_Water, o pescoço fica em ~1.62m em espaço local do modelo.
+	_tread_model_y_offset = tread_neck_alignment_y - 1.62
 
 
 func _process(delta: float) -> void:
@@ -152,11 +172,13 @@ func _process(delta: float) -> void:
 	if is_piloting:
 		if _is_climbing:
 			_stop_climb_ladder()
+		_is_treading_water = false
 		_apply_idle_rest(delta)
 		_lerp_model_offset(Vector3.ZERO, delta)
 		return
 
 	if main_state == PlayerStateMachine.MainState.CLIMBING_LADDER:
+		_is_treading_water = false
 		# A posição de mundo é dirigida por StateClimbingLadder no espaço local do barco.
 		return
 
@@ -164,10 +186,16 @@ func _process(delta: float) -> void:
 		if _is_climbing:
 			_stop_climb_ladder()
 		_update_swimming_animation(delta)
-		_lerp_model_offset(Vector3(0.0, _swim_model_y_offset, swim_body_back_offset), delta)
+		var swim_offset: Vector3 = (
+			Vector3(0.0, _tread_model_y_offset, tread_body_back_offset)
+			if _is_treading_water
+			else Vector3(0.0, _swim_model_y_offset, swim_body_back_offset)
+		)
+		_lerp_model_offset(swim_offset, delta)
 		return
 
 	# Estado WALKING
+	_is_treading_water = false
 	if _is_climbing:
 		var move_input: Vector2 = _player.get_move_input()
 		if move_input.length_squared() > 0.01:
@@ -219,6 +247,22 @@ func _update_swimming_animation(_delta: float) -> void:
 	if not use_propulsive and use_propulsive_swim_on_caffeine_boost:
 		use_propulsive = _player.get_move_speed_multiplier() > 1.05
 
+	var has_swim_input: bool = (
+		_player.get_move_input().length_squared() > 0.01
+		or absf(_player.get_vertical_input()) > 0.01
+	)
+	if (
+		not use_propulsive
+		and not has_swim_input
+		and speed_3d <= swim_tread_speed_threshold
+		and _anim_player != null
+		and _anim_player.has_animation(ANIM_TREADING_WATER)
+	):
+		_is_treading_water = true
+		_play_anim(ANIM_TREADING_WATER, blend_time, 1.0)
+		return
+
+	_is_treading_water = false
 	if use_propulsive:
 		var prop_scale: float = clampf(0.95 + speed_3d * 0.04, 0.9, 1.35)
 		_play_anim(ANIM_SWIM_PROPULSIVE, blend_time, prop_scale)
@@ -267,6 +311,9 @@ func _play_anim(anim_name: StringName, custom_blend: float, speed_scale: float) 
 
 
 func _apply_idle_rest(delta: float) -> void:
+	if _anim_player != null and _anim_player.has_animation(ANIM_IDLE):
+		_play_anim(ANIM_IDLE, blend_time, 1.0)
+		return
 	if _anim_player != null and _anim_player.is_playing():
 		_anim_player.stop()
 	_current_anim = &""
@@ -298,6 +345,12 @@ func _apply_idle_rest(delta: float) -> void:
 
 
 func _reset_to_clean_rest_pose() -> void:
+	if _anim_player != null and _anim_player.has_animation(ANIM_IDLE):
+		_anim_player.speed_scale = 1.0
+		_anim_player.play(ANIM_IDLE, 0.0)
+		_current_anim = ANIM_IDLE
+		_idle_rest_converged = false
+		return
 	if _anim_player != null:
 		_anim_player.stop()
 	if _skeleton != null:
