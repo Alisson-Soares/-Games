@@ -275,6 +275,14 @@
 			"rain": "Chuva",
 			"rain_night": "Chuva + Noite"
 		  },
+		  "rare_events_header": "Eventos Raros (Eclipse / Lua de Sangue)",
+		  "rare_events": {
+			"none": "Nenhum",
+			"solar_eclipse": "Eclipse Solar",
+			"blood_moon": "Lua de Sangue",
+			"clear": "Encerrar Evento"
+		  },
+		  "rare_events_readout": "Evento ativo: {active} ({weight}%) | Dia {day} ({hour}) | Cooldown Eclipse: {solar_cd}/{solar_min}d | Lua de Sangue: {blood_cd}/{blood_min}d",
 		  "psychosis_header": "Medo e Opções de Psicose (Níveis 1–6)",
 		  "psychosis": {
 			"level_1": "1: Vida Marinha",
@@ -328,7 +336,10 @@
 		  "status_fear_added": "Medo aumentado em +20%.",
 		  "status_psychosis_reset": "Medo e estados de psicose reiniciados.",
 		  "status_cooldowns_cleared": "Cooldowns dos itens zerados.",
-		  "status_items_restored": "Itens iniciais da hotbar restaurados."
+		  "status_items_restored": "Itens iniciais da hotbar restaurados.",
+		  "status_solar_eclipse_started": "Eclipse Solar iniciado (modo debug).",
+		  "status_blood_moon_started": "Lua de Sangue iniciada (modo debug).",
+		  "status_rare_event_cleared": "Evento raro encerrado."
 		}
 	  }
 	}

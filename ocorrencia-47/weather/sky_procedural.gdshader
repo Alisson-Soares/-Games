@@ -34,6 +34,13 @@ uniform float sunset_weight : hint_range(0.0, 1.0) = 0.0;
 uniform float rain_weight : hint_range(0.0, 1.0) = 0.0;
 uniform float horizon_energy : hint_range(0.0, 2.0) = 1.0;
 
+// Etapa 5: eventos raros (Eclipse Solar Total e Lua de Sangue).
+uniform float solar_eclipse_weight : hint_range(0.0, 1.0) = 0.0;
+uniform float blood_moon_weight : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 solar_eclipse_corona_color : source_color = vec4(0.76, 0.84, 0.94, 1.0);
+uniform vec4 blood_moon_color : source_color = vec4(0.58, 0.26, 0.22, 1.0);
+uniform vec4 blood_moon_halo_color : source_color = vec4(0.30, 0.13, 0.12, 1.0);
+
 vec3 safe_normalize(vec3 v, vec3 fallback) {
 	float len_sq = dot(v, v);
 	if (len_sq > 1e-8) {
@@ -82,6 +89,8 @@ void sky() {
 	float sun_above = smoothstep(-0.08, 0.06, s_dir.y);
 	float moon_presence = 1.0 - smoothstep(-0.08, 0.0, s_dir.y);
 	float rain_w = clamp(rain_weight, 0.0, 1.0);
+	float eclipse_w = clamp(solar_eclipse_weight, 0.0, 1.0) * smoothstep(0.0, 0.04, s_dir.y);
+	float blood_w = clamp(blood_moon_weight, 0.0, 1.0) * moon_presence;
 	float clear_factor = 1.0 - rain_w * 0.80;
 	float h_energy = clamp(horizon_energy, 0.0, 2.0);
 	float twilight_h_factor = clamp(h_energy, 0.0, 1.0);
@@ -100,9 +109,23 @@ void sky() {
 		float zenith_close_t = pow(max(clamp(dir.y, 0.0, 1.0), 0.0), 0.45);
 		vec3 sunset_zenith = vec3(0.048, 0.045, 0.080);
 		sky_col = mix(sky_col, sunset_zenith, clamp(zenith_close_t * sw_eff * 0.85, 0.0, 0.92));
+		if (eclipse_w > 0.001) {
+			vec3 eclipse_sky = mix(vec3(0.045, 0.058, 0.080), vec3(0.010, 0.013, 0.022), sky_t);
+			sky_col = mix(sky_col, eclipse_sky, eclipse_w * 0.92);
+		}
+		if (blood_w > 0.001) {
+			vec3 blood_sky = mix(vec3(0.095, 0.048, 0.052), vec3(0.026, 0.014, 0.018), sky_t);
+			sky_col = mix(sky_col, blood_sky, blood_w * 0.80);
+		}
 	} else {
 		float gnd_t = pow(max(clamp(-dir.y, 0.0, 1.0), 0.0), 0.65);
 		sky_col = mix(sky_horizon_color.rgb, ground_bottom_color.rgb, gnd_t);
+		if (eclipse_w > 0.001) {
+			sky_col = mix(sky_col, vec3(0.008, 0.011, 0.018), eclipse_w * 0.90);
+		}
+		if (blood_w > 0.001) {
+			sky_col = mix(sky_col, vec3(0.020, 0.011, 0.014), blood_w * 0.72);
+		}
 	}
 
 	// 2. Gradiente solar contido na faixa baixa do horizonte (horizon_tint) até o sol (core_color).
@@ -126,7 +149,8 @@ void sky() {
 
 	float sunset_band_strength = horizon_band * mix(0.45, 0.92, azim_align) * sw_eff * twilight_h_factor;
 	float day_band_strength = horizon_band * mix(0.14, 0.30, azim_align) * solar_influence * clear_factor * (1.0 - clamp(sunset_weight, 0.0, 1.0)) * twilight_h_factor;
-	sky_col = mix(sky_col, solar_band_col, clamp(sunset_band_strength + day_band_strength, 0.0, 0.95));
+	float eclipse_dim = 1.0 - eclipse_w * 0.92;
+	sky_col = mix(sky_col, solar_band_col, clamp((sunset_band_strength + day_band_strength) * eclipse_dim, 0.0, 0.95));
 
 	// 3. Clarificador (upper_lift_color): lóbulo em arco/cesta acima do sol em espaço 3D de direção.
 	if (solar_influence > 0.001 && twilight_h_factor > 0.001 && dir.y > 0.0) {
@@ -141,7 +165,7 @@ void sky() {
 		float vert_band = smoothstep(0.0, 0.12, u_vert) * exp(-(vert_delta * vert_delta));
 		float horiz_arc = 1.0 - smoothstep(0.08, 0.58, abs(u_horiz));
 		float lift_bounds = smoothstep(0.0, 0.08, dir.y) * (1.0 - smoothstep(0.72, 0.98, dir.y));
-		float lift_strength = mix(0.18, 0.52, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * twilight_h_factor * mix(1.0, 0.18, rain_w);
+		float lift_strength = mix(0.18, 0.52, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * twilight_h_factor * mix(1.0, 0.18, rain_w) * eclipse_dim;
 		float lift_mask = clamp(vert_band * horiz_arc * front_mask * lift_bounds * lift_strength, 0.0, 0.65);
 		sky_col = mix(sky_col, upper_lift_color.rgb, lift_mask);
 	}
@@ -150,10 +174,19 @@ void sky() {
 	float sun_disc_vis = smoothstep(-0.02, 0.04, s_dir.y) * smoothstep(-0.02, 0.06, dir.y);
 	if (sun_disc_vis > 0.001 && celestial_intensity > 0.001) {
 		float sun_rain_fade = mix(1.0, 0.08, rain_w);
+		float sun_eclipse_fade = 1.0 - eclipse_w * 0.96;
 		float sun_halo = pow(max(sun_pos_dot, 0.0), 14.0) * 0.30 + pow(max(sun_pos_dot, 0.0), 48.0) * 0.24;
 		float sun_disc = smoothstep(0.9962, 0.9986, sun_pos_dot) * 0.95;
 		vec3 disc_col = mix(core_color.rgb, vec3(0.98, 0.96, 0.97), 0.35);
-		sky_col += (core_color.rgb * sun_halo + disc_col * sun_disc) * celestial_intensity * sun_disc_vis * sun_rain_fade;
+		sky_col += (core_color.rgb * sun_halo + disc_col * sun_disc) * celestial_intensity * sun_disc_vis * sun_rain_fade * sun_eclipse_fade;
+	}
+
+	if (eclipse_w > 0.001 && sun_disc_vis > 0.001) {
+		float occulter = smoothstep(0.9966, 0.9985, sun_pos_dot);
+		float corona_ring = smoothstep(0.9915, 0.9968, sun_pos_dot) * (1.0 - smoothstep(0.9970, 0.9988, sun_pos_dot));
+		float corona_glow = pow(max(sun_pos_dot, 0.0), 44.0) * 0.24 * (1.0 - occulter);
+		sky_col = mix(sky_col, vec3(0.006, 0.008, 0.014), occulter * eclipse_w * sun_disc_vis);
+		sky_col += solar_eclipse_corona_color.rgb * (corona_ring * 0.95 + corona_glow) * eclipse_w * sun_disc_vis * mix(1.0, 0.14, rain_w);
 	}
 
 	if (moon_presence > 0.001 && celestial_intensity > 0.001 && dir.y > -0.1) {
@@ -161,7 +194,10 @@ void sky() {
 		float moon_halo = pow(max(moon_dot, 0.0), 10.0) * 0.28;
 		float moon_disc = smoothstep(0.9965, 0.9988, moon_dot) * 0.95;
 		float moon_horizon_fade = smoothstep(-0.04, 0.16, dir.y) * smoothstep(-0.02, 0.06, m_dir.y);
-		sky_col += celestial_color.rgb * (moon_halo + moon_disc) * celestial_intensity * moon_horizon_fade * moon_presence;
+		vec3 eff_moon_disc_col = mix(celestial_color.rgb, blood_moon_color.rgb, blood_w);
+		vec3 eff_moon_halo_col = mix(celestial_color.rgb, blood_moon_halo_color.rgb, blood_w);
+		float moon_rain_fade = mix(1.0, 0.18, rain_w);
+		sky_col += (eff_moon_halo_col * moon_halo + eff_moon_disc_col * moon_disc) * celestial_intensity * moon_horizon_fade * moon_presence * moon_rain_fade;
 	}
 
 	// 5. Estrelas esparsas para o estado Noite.
@@ -175,7 +211,7 @@ void sky() {
 		if (h > 0.986) {
 			float d = length(local_uv);
 			float twinkle = 0.72 + 0.28 * sin(TIME * 1.4 + h * 120.0);
-			star_mask = (1.0 - smoothstep(0.06, 0.24, d)) * smoothstep(0.08, 0.32, dir.y) * twinkle * star_intensity;
+			star_mask = (1.0 - smoothstep(0.06, 0.24, d)) * smoothstep(0.08, 0.32, dir.y) * twinkle * star_intensity * mix(1.0, 0.48, blood_w);
 		}
 	}
 
@@ -204,6 +240,14 @@ void sky() {
 		vec3 preset_cloud_col = mix(cloud_color_shadow.rgb, cloud_color_lit.rgb, final_shade);
 		float cloud_solar_blend = solar_influence * twilight_h_factor * (1.0 - rain_w * 0.72);
 		vec3 cloud_col = mix(preset_cloud_col, solar_cloud_col, cloud_solar_blend);
+		if (eclipse_w > 0.001) {
+			vec3 eclipse_cloud_col = mix(vec3(0.032, 0.042, 0.058), vec3(0.085, 0.105, 0.132), final_shade);
+			cloud_col = mix(cloud_col, eclipse_cloud_col, eclipse_w * 0.90);
+		}
+		if (blood_w > 0.001) {
+			vec3 blood_cloud_col = mix(vec3(0.042, 0.024, 0.026), vec3(0.135, 0.072, 0.068), final_shade);
+			cloud_col = mix(cloud_col, blood_cloud_col, blood_w * 0.80);
+		}
 
 		sky_col += vec3(0.75, 0.84, 0.95) * star_mask * (1.0 - cloud_alpha_mask);
 		sky_col = mix(sky_col, cloud_col, cloud_alpha_mask);
@@ -213,8 +257,14 @@ void sky() {
 
 	// 7. Faixa de névoa no horizonte preservando horizon_tint e respeitando horizon_energy no crepúsculo.
 	vec3 solar_haze_col = mix(horizon_tint.rgb, core_color.rgb, pow(max(sun_pos_dot, 0.0), 4.0) * 0.42) * min(h_energy, 1.2);
-	float haze_solar_blend = mix(0.35, 0.88, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * twilight_h_factor * clear_factor;
+	float haze_solar_blend = mix(0.35, 0.88, clamp(sunset_weight, 0.0, 1.0)) * solar_influence * twilight_h_factor * clear_factor * eclipse_dim;
 	vec3 effective_haze_col = mix(sky_horizon_color.rgb, solar_haze_col, haze_solar_blend);
+	if (eclipse_w > 0.001) {
+		effective_haze_col = mix(effective_haze_col, vec3(0.045, 0.058, 0.080), eclipse_w * 0.92);
+	}
+	if (blood_w > 0.001) {
+		effective_haze_col = mix(effective_haze_col, vec3(0.11, 0.055, 0.058), blood_w * 0.82);
+	}
 	float haze_band = 1.0 - smoothstep(0.0, max(horizon_haze_height, 0.02), abs(dir.y));
 	sky_col = mix(sky_col, effective_haze_col, haze_band * 0.85);
 

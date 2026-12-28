@@ -5,6 +5,8 @@ extends Node3D
 signal weather_changed(new_state: WeatherState, state_name: String)
 signal solar_time_updated(time_normalized: float, sun_direction: Vector3, day_count: int)
 signal day_passed(new_day_count: int)
+signal rare_event_started(event_type: int, day_count: int)
+signal rare_event_ended(event_type: int, day_count: int)
 
 enum WeatherState {
 	DAY = 0,
@@ -12,9 +14,16 @@ enum WeatherState {
 	RAIN = 2,
 }
 
+enum RareEventType {
+	NONE = 0,
+	SOLAR_ECLIPSE = 1,
+	BLOOD_MOON = 2,
+}
+
 const SKY_SHADER: Shader = preload("res://weather/sky_procedural.gdshader")
 const DEFAULT_ADJUSTMENT_CONTRAST: float = 1.06
 const DEFAULT_ADJUSTMENT_SATURATION: float = 0.88
+const INVALID_NIGHT_ID: int = -999999
 
 @export var current_weather: WeatherState = WeatherState.DAY:
 	set(value):
@@ -37,6 +46,10 @@ const DEFAULT_ADJUSTMENT_SATURATION: float = 0.88
 @export_group("Solar Cycle")
 @export var cycle_data: WeatherCycleData = null
 @export var solar_clock_enabled: bool = true
+
+@export_group("Rare Events")
+@export var persist_rare_event_timers: bool = true
+@export var rare_event_state_path: String = "user://weather_cycle_state.cfg"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D as DirectionalLight3D
@@ -71,12 +84,28 @@ var _surface_solar_intensity: float = 0.85
 var _surface_moon_color: Color = Color(0.58, 0.72, 0.92, 1.0)
 var _surface_moon_intensity: float = 0.0
 var _surface_rain_weight: float = 0.0
+var _rare_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _days_since_last_solar_eclipse: int = 0
+var _days_since_last_blood_moon: int = 0
+var _active_rare_event: int = RareEventType.NONE
+var _forced_rare_event: int = RareEventType.NONE
+var _scheduled_solar_eclipse_day_id: int = -1
+var _scheduled_blood_moon_night_id: int = INVALID_NIGHT_ID
+var _last_rolled_solar_day_id: int = -1
+var _last_rolled_blood_night_id: int = INVALID_NIGHT_ID
+var _last_rare_event_cycle_id: int = -1
+var _blocked_solar_day_id: int = -1
+var _blocked_blood_night_id: int = INVALID_NIGHT_ID
+var _solar_eclipse_weight: float = 0.0
+var _blood_moon_weight: float = 0.0
 
 
 func _ready() -> void:
 	process_priority = -5
+	_rare_rng.randomize()
 	_setup_runtime_resources()
 	_initialize_solar_clock()
+	_initialize_rare_events()
 	_apply_target_weather(current_weather, true)
 	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
 
@@ -89,6 +118,8 @@ func _process(delta: float) -> void:
 
 	if solar_clock_enabled and not _is_clock_paused() and delta > 0.0:
 		_advance_solar_clock(delta)
+		_evaluate_rare_event_rolls()
+		_update_rare_event_weights()
 
 	var alpha: float = 1.0 - exp(-transition_speed * delta)
 	_interpolate_surface_state(alpha)
@@ -103,7 +134,12 @@ func set_weather(new_state: WeatherState, immediate: bool = false) -> void:
 	_suppress_weather_setter = true
 	current_weather = new_state
 	_suppress_weather_setter = false
+	if new_state == WeatherState.NIGHT:
+		_clear_solar_eclipse_only()
+	elif new_state == WeatherState.DAY or (new_state == WeatherState.RAIN and not night_rain_override):
+		_clear_blood_moon_only()
 	_sync_solar_time_with_weather(new_state)
+	_update_rare_event_weights()
 	_apply_target_weather(new_state, immediate)
 	if changed or immediate:
 		weather_changed.emit(new_state, get_weather_name(new_state))
@@ -137,7 +173,9 @@ func set_night_rain_override(enabled: bool, immediate: bool = false) -> void:
 		current_weather = WeatherState.RAIN
 	_suppress_weather_setter = false
 	if enabled:
+		_clear_solar_eclipse_only()
 		_sync_solar_time_with_weather(current_weather)
+	_update_rare_event_weights()
 	_apply_target_weather(current_weather, immediate)
 	weather_changed.emit(current_weather, get_weather_name(current_weather))
 
@@ -270,6 +308,8 @@ func is_daytime() -> bool:
 func set_time_of_day(value: float) -> void:
 	_time_of_day = WeatherCycleData.normalize_time(value)
 	_sun_direction = _compute_sun_direction(_time_of_day)
+	_evaluate_rare_event_rolls()
+	_update_rare_event_weights()
 	_apply_solar_light_orientation()
 	if _current_surface.is_empty():
 		var solar: Dictionary = _sample_solar_palette()
@@ -291,6 +331,159 @@ func set_simulation_paused(paused: bool) -> void:
 
 func is_simulation_paused() -> bool:
 	return _is_clock_paused()
+
+
+func get_active_rare_event() -> int:
+	return _active_rare_event
+
+
+func get_solar_eclipse_weight() -> float:
+	return _solar_eclipse_weight
+
+
+func get_blood_moon_weight() -> float:
+	return _blood_moon_weight
+
+
+func get_days_since_last_solar_eclipse() -> int:
+	return _days_since_last_solar_eclipse
+
+
+func get_days_since_last_blood_moon() -> int:
+	return _days_since_last_blood_moon
+
+
+func is_solar_eclipse_eligible() -> bool:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	return _days_since_last_solar_eclipse >= maxi(data.solar_eclipse_min_cooldown_days, 1)
+
+
+func is_blood_moon_eligible() -> bool:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	return _days_since_last_blood_moon >= maxi(data.blood_moon_min_cooldown_days, 1)
+
+
+func set_days_since_last_solar_eclipse(days: int) -> void:
+	_days_since_last_solar_eclipse = maxi(days, 0)
+	_auto_save_rare_event_state()
+
+
+func set_days_since_last_blood_moon(days: int) -> void:
+	_days_since_last_blood_moon = maxi(days, 0)
+	_auto_save_rare_event_state()
+
+
+func advance_days(days: int) -> void:
+	var count: int = maxi(days, 0)
+	if count == 0:
+		return
+	for _i: int in range(count):
+		_on_day_incremented()
+	_evaluate_rare_event_rolls()
+	_update_rare_event_weights()
+	if not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+	_auto_save_rare_event_state()
+	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
+
+
+func force_solar_eclipse(enabled: bool, reset_cooldown: bool = false) -> void:
+	if enabled:
+		_clear_blood_moon_only()
+		_forced_rare_event = RareEventType.SOLAR_ECLIPSE
+		_scheduled_solar_eclipse_day_id = -1
+		_blocked_blood_night_id = _day_count
+		if reset_cooldown:
+			_days_since_last_solar_eclipse = 0
+			_last_rare_event_cycle_id = _day_count
+			_auto_save_rare_event_state()
+	else:
+		_clear_solar_eclipse_only()
+	_update_rare_event_weights()
+	if not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+
+
+func force_blood_moon(enabled: bool, reset_cooldown: bool = false) -> void:
+	if enabled:
+		_clear_solar_eclipse_only()
+		_forced_rare_event = RareEventType.BLOOD_MOON
+		_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
+		var night_id: int = _get_current_night_id()
+		if night_id != INVALID_NIGHT_ID:
+			_blocked_solar_day_id = night_id + 1
+		if reset_cooldown:
+			_days_since_last_blood_moon = 0
+			_last_rare_event_cycle_id = night_id if night_id != INVALID_NIGHT_ID else _day_count
+			_auto_save_rare_event_state()
+	else:
+		_clear_blood_moon_only()
+	_update_rare_event_weights()
+	if not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+
+
+func clear_rare_event() -> void:
+	_forced_rare_event = RareEventType.NONE
+	_scheduled_solar_eclipse_day_id = -1
+	_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
+	_update_rare_event_weights()
+	if not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+
+
+func set_rare_event_rng_seed(seed_value: int) -> void:
+	_rare_rng.seed = seed_value
+
+
+func get_rare_event_state() -> Dictionary:
+	return {
+		"day_count": _day_count,
+		"days_since_last_solar_eclipse": _days_since_last_solar_eclipse,
+		"days_since_last_blood_moon": _days_since_last_blood_moon,
+		"last_rare_event_cycle_id": _last_rare_event_cycle_id,
+		"blocked_solar_day_id": _blocked_solar_day_id,
+		"blocked_blood_night_id": _blocked_blood_night_id,
+	}
+
+
+func apply_rare_event_state(state: Dictionary) -> void:
+	_day_count = maxi(int(state.get("day_count", _day_count)), 0)
+	_days_since_last_solar_eclipse = maxi(int(state.get("days_since_last_solar_eclipse", _days_since_last_solar_eclipse)), 0)
+	_days_since_last_blood_moon = maxi(int(state.get("days_since_last_blood_moon", _days_since_last_blood_moon)), 0)
+	_last_rare_event_cycle_id = int(state.get("last_rare_event_cycle_id", -1))
+	_blocked_solar_day_id = int(state.get("blocked_solar_day_id", -1))
+	_blocked_blood_night_id = int(state.get("blocked_blood_night_id", INVALID_NIGHT_ID))
+	_update_rare_event_weights()
+	if not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+
+
+func save_rare_event_state(path: String = "") -> Error:
+	var target_path: String = rare_event_state_path if path.is_empty() else path
+	var cfg := ConfigFile.new()
+	var st: Dictionary = get_rare_event_state()
+	for key: String in st.keys():
+		cfg.set_value("rare_events", key, st[key])
+	return cfg.save(target_path)
+
+
+func load_rare_event_state(path: String = "") -> Error:
+	var target_path: String = rare_event_state_path if path.is_empty() else path
+	var cfg := ConfigFile.new()
+	var err: Error = cfg.load(target_path)
+	if err != OK:
+		return err
+	var state := {
+		"day_count": maxi(int(cfg.get_value("rare_events", "day_count", _day_count)), 0),
+		"days_since_last_solar_eclipse": maxi(int(cfg.get_value("rare_events", "days_since_last_solar_eclipse", 0)), 0),
+		"days_since_last_blood_moon": maxi(int(cfg.get_value("rare_events", "days_since_last_blood_moon", 0)), 0),
+		"last_rare_event_cycle_id": int(cfg.get_value("rare_events", "last_rare_event_cycle_id", -1)),
+		"blocked_solar_day_id": int(cfg.get_value("rare_events", "blocked_solar_day_id", -1)),
+		"blocked_blood_night_id": int(cfg.get_value("rare_events", "blocked_blood_night_id", INVALID_NIGHT_ID)),
+	}
+	apply_rare_event_state(state)
+	return OK
 
 
 func update_rain_particles(cam_pos: Vector3, underwater_blend: float) -> void:
@@ -411,6 +604,9 @@ func _apply_sky_and_light_surface() -> void:
 	var star_int: float = float(_current_surface["star_intensity"])
 
 	var is_night_preset: bool = (current_weather == WeatherState.NIGHT) or night_rain_override
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var ew: float = clampf(_solar_eclipse_weight, 0.0, 1.0)
+	var bw: float = clampf(_blood_moon_weight, 0.0, 1.0)
 	if not is_night_preset:
 		if rain_w > 0.0:
 			var rain_sunset_w: float = clampf(float(solar["raw_sunset"]) * float(solar["twilight_sat_keep"]), 0.0, 1.0)
@@ -425,6 +621,14 @@ func _apply_sky_and_light_surface() -> void:
 			var auto_stars: float = (1.0 - smoothstep(-0.22, -0.12, _sun_direction.y)) * 0.48
 			star_int = maxf(star_int, auto_stars)
 
+	if ew > 0.001:
+		sky_top_col = sky_top_col.lerp(data.solar_eclipse_sky_top_color, ew * 0.92)
+		sky_horizon_col = sky_horizon_col.lerp(data.solar_eclipse_horizon_color, ew * 0.92)
+		star_int = maxf(star_int, ew * 0.36 * (1.0 - rain_w))
+	if bw > 0.001:
+		sky_top_col = sky_top_col.lerp(data.blood_moon_sky_top_color, bw * 0.85)
+		sky_horizon_col = sky_horizon_col.lerp(data.blood_moon_horizon_color, bw * 0.85)
+
 	if sun_light != null:
 		_apply_solar_light_orientation()
 		var base_light_col: Color = _current_surface["sun_color"] as Color
@@ -434,7 +638,12 @@ func _apply_sky_and_light_surface() -> void:
 			if allow_solar_tint
 			else 0.0
 		)
-		sun_light.light_color = base_light_col.lerp(solar["core_color"] as Color, day_light_blend)
+		var light_col: Color = base_light_col.lerp(solar["core_color"] as Color, day_light_blend)
+		if ew > 0.001:
+			light_col = light_col.lerp(Color(0.68, 0.78, 0.92, 1.0), ew * 0.90)
+		if bw > 0.001:
+			light_col = light_col.lerp(data.blood_moon_color, bw * 0.88)
+		sun_light.light_color = light_col
 
 	if _runtime_sky_mat != null:
 		_runtime_sky_mat.set_shader_parameter(&"sky_top_color", sky_top_col)
@@ -590,48 +799,70 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 		_surface_fog_sky_affect = base_fog_sky
 		_surface_fog_height = base_fog_h
 		_surface_fog_height_density = base_fog_hd
-		return
-
-	# Dia / Chuva diurna:
-	if _sun_direction.y >= 0.0:
-		_surface_light_energy = base_sun_e * curve_sun_e * flip_attenuation
 	else:
-		var moon_target_e: float = lerpf(0.26, 0.15, rain_w)
-		_surface_light_energy = lerpf(base_sun_e * curve_sun_e, moon_target_e, smoothstep(0.0, -0.10, _sun_direction.y)) * flip_attenuation
+		# Dia / Chuva diurna:
+		if _sun_direction.y >= 0.0:
+			_surface_light_energy = base_sun_e * curve_sun_e * flip_attenuation
+		else:
+			var moon_target_e: float = lerpf(0.26, 0.15, rain_w)
+			_surface_light_energy = lerpf(base_sun_e * curve_sun_e, moon_target_e, smoothstep(0.0, -0.10, _sun_direction.y)) * flip_attenuation
 
-	if rain_w > 0.0:
-		_surface_ambient_energy = minf(base_amb_e, curve_amb * 0.58)
-		_surface_sky_contribution = curve_sky_c * 0.25
-		_surface_ambient_color = base_amb_col
-		var rain_sunset_mix: float = clampf(float(solar["raw_sunset"]) * float(solar["twilight_sat_keep"]), 0.0, 1.0)
-		var dirty_mauve := Color(0.145, 0.112, 0.138, 1.0)
-		_surface_fog_color = base_fog_col.lerp(dirty_mauve, rain_sunset_mix * 0.65 * rain_w)
-		_surface_fog_density = base_fog_dens
-		_surface_fog_sky_affect = base_fog_sky
-		_surface_fog_height = base_fog_h
-		_surface_fog_height_density = base_fog_hd
-	else:
-		_surface_ambient_energy = curve_amb
-		_surface_sky_contribution = curve_sky_c
-		var night_cool_t: float = 1.0 - smoothstep(-0.18, 0.18, _sun_direction.y)
-		_surface_ambient_color = base_amb_col.lerp(Color(0.075, 0.105, 0.165, 1.0), night_cool_t)
+		if rain_w > 0.0:
+			_surface_ambient_energy = minf(base_amb_e, curve_amb * 0.58)
+			_surface_sky_contribution = curve_sky_c * 0.25
+			_surface_ambient_color = base_amb_col
+			var rain_sunset_mix: float = clampf(float(solar["raw_sunset"]) * float(solar["twilight_sat_keep"]), 0.0, 1.0)
+			var dirty_mauve := Color(0.145, 0.112, 0.138, 1.0)
+			_surface_fog_color = base_fog_col.lerp(dirty_mauve, rain_sunset_mix * 0.65 * rain_w)
+			_surface_fog_density = base_fog_dens
+			_surface_fog_sky_affect = base_fog_sky
+			_surface_fog_height = base_fog_h
+			_surface_fog_height_density = base_fog_hd
+		else:
+			_surface_ambient_energy = curve_amb
+			_surface_sky_contribution = curve_sky_c
+			var night_cool_t: float = 1.0 - smoothstep(-0.18, 0.18, _sun_direction.y)
+			_surface_ambient_color = base_amb_col.lerp(Color(0.075, 0.105, 0.165, 1.0), night_cool_t)
 
-		var fog_scale: float = lerpf(0.45, 1.0, curve_fog_e)
-		var scaled_fog := Color(base_fog_col.r * fog_scale, base_fog_col.g * fog_scale, base_fog_col.b * fog_scale, 1.0)
-		var twilight_slate := Color(0.105, 0.095, 0.125, 1.0)
-		var dusk_mauve_t: float = clampf(float(solar["sunset_weight"]) * float(solar["twilight_sat_keep"]) * 0.45, 0.0, 1.0)
-		var cooled_fog: Color = scaled_fog.lerp(twilight_slate, dusk_mauve_t)
-		_surface_fog_color = cooled_fog.lerp(Color(0.045, 0.070, 0.105, 1.0), smoothstep(0.0, -0.18, _sun_direction.y))
+			var fog_scale: float = lerpf(0.45, 1.0, curve_fog_e)
+			var scaled_fog := Color(base_fog_col.r * fog_scale, base_fog_col.g * fog_scale, base_fog_col.b * fog_scale, 1.0)
+			var twilight_slate := Color(0.105, 0.095, 0.125, 1.0)
+			var dusk_mauve_t: float = clampf(float(solar["sunset_weight"]) * float(solar["twilight_sat_keep"]) * 0.45, 0.0, 1.0)
+			var cooled_fog: Color = scaled_fog.lerp(twilight_slate, dusk_mauve_t)
+			_surface_fog_color = cooled_fog.lerp(Color(0.045, 0.070, 0.105, 1.0), smoothstep(0.0, -0.18, _sun_direction.y))
 
-		var penumbra_boost: float = clampf(
-			float(solar["sunset_weight"]) * (1.0 - rain_w) + (1.0 - smoothstep(-0.18, 0.05, _sun_direction.y)) * 0.45,
-			0.0,
-			1.0
-		)
-		_surface_fog_height = lerpf(base_fog_h, 2.3, penumbra_boost)
-		_surface_fog_height_density = lerpf(base_fog_hd, 0.18, penumbra_boost)
-		_surface_fog_density = lerpf(base_fog_dens, 0.0135, clampf(penumbra_boost * 0.75, 0.0, 1.0))
-		_surface_fog_sky_affect = lerpf(base_fog_sky, 0.72, clampf(penumbra_boost * 0.6, 0.0, 1.0))
+			var penumbra_boost: float = clampf(
+				float(solar["sunset_weight"]) * (1.0 - rain_w) + (1.0 - smoothstep(-0.18, 0.05, _sun_direction.y)) * 0.45,
+				0.0,
+				1.0
+			)
+			_surface_fog_height = lerpf(base_fog_h, 2.3, penumbra_boost)
+			_surface_fog_height_density = lerpf(base_fog_hd, 0.18, penumbra_boost)
+			_surface_fog_density = lerpf(base_fog_dens, 0.0135, clampf(penumbra_boost * 0.75, 0.0, 1.0))
+			_surface_fog_sky_affect = lerpf(base_fog_sky, 0.72, clampf(penumbra_boost * 0.6, 0.0, 1.0))
+
+	# Etapa 5: Overrides sóbrios de Eclipse Solar Total e Lua de Sangue sobre getters/água.
+	var ew: float = clampf(_solar_eclipse_weight, 0.0, 1.0)
+	if ew > 0.001:
+		_surface_light_energy *= lerpf(1.0, data.solar_eclipse_sun_energy_scale, ew)
+		_surface_ambient_energy *= lerpf(1.0, data.solar_eclipse_ambient_scale, ew)
+		_surface_sky_contribution *= lerpf(1.0, data.solar_eclipse_sky_contribution_scale, ew)
+		_surface_ambient_color = _surface_ambient_color.lerp(Color(0.05, 0.068, 0.095, 1.0), ew * 0.85)
+		_surface_fog_color = _surface_fog_color.lerp(data.solar_eclipse_fog_color, ew * 0.90)
+		_surface_fog_density = maxf(_surface_fog_density, lerpf(_surface_fog_density, 0.016, ew))
+		_surface_fog_height_density += data.solar_eclipse_fog_height_density_boost * ew
+		_surface_solar_color = _surface_solar_color.lerp(data.solar_eclipse_corona_color, ew)
+		_surface_solar_horizon_color = _surface_solar_horizon_color.lerp(data.solar_eclipse_horizon_color, ew)
+		_surface_solar_intensity *= lerpf(1.0, data.solar_eclipse_sun_energy_scale, ew)
+
+	var bw: float = clampf(_blood_moon_weight, 0.0, 1.0)
+	if bw > 0.001:
+		_surface_light_energy *= lerpf(1.0, data.blood_moon_light_energy_scale, bw)
+		_surface_ambient_color = _surface_ambient_color.lerp(data.blood_moon_ambient_color, bw * 0.85)
+		_surface_fog_color = _surface_fog_color.lerp(data.blood_moon_fog_color, bw * 0.90)
+		_surface_fog_height_density += 0.06 * bw
+		_surface_moon_color = _surface_moon_color.lerp(data.blood_moon_color, bw)
+		_surface_moon_intensity *= lerpf(1.0, data.blood_moon_light_energy_scale, bw)
 
 
 func _apply_solar_uniforms(solar: Dictionary) -> void:
@@ -643,9 +874,15 @@ func _apply_solar_uniforms(solar: Dictionary) -> void:
 	_runtime_sky_mat.set_shader_parameter(&"upper_lift_color", solar["upper_lift_color"] as Color)
 	_runtime_sky_mat.set_shader_parameter(&"cloud_tint_min", solar["cloud_tint_min"] as Color)
 	_runtime_sky_mat.set_shader_parameter(&"cloud_tint_max", solar["cloud_tint_max"] as Color)
+	var data: WeatherCycleData = _get_effective_cycle_data()
 	_runtime_sky_mat.set_shader_parameter(&"sunset_weight", float(solar["sunset_weight"]))
 	_runtime_sky_mat.set_shader_parameter(&"rain_weight", float(solar["rain_weight"]))
 	_runtime_sky_mat.set_shader_parameter(&"horizon_energy", float(solar["horizon_energy"]))
+	_runtime_sky_mat.set_shader_parameter(&"solar_eclipse_weight", _solar_eclipse_weight)
+	_runtime_sky_mat.set_shader_parameter(&"blood_moon_weight", _blood_moon_weight)
+	_runtime_sky_mat.set_shader_parameter(&"solar_eclipse_corona_color", data.solar_eclipse_corona_color)
+	_runtime_sky_mat.set_shader_parameter(&"blood_moon_color", data.blood_moon_color)
+	_runtime_sky_mat.set_shader_parameter(&"blood_moon_halo_color", data.blood_moon_halo_color)
 
 
 func _sync_ocean_celestial_lighting() -> void:
@@ -709,6 +946,124 @@ func _initialize_solar_clock() -> void:
 	_sun_direction = _compute_sun_direction(_time_of_day)
 
 
+func _initialize_rare_events() -> void:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	_days_since_last_solar_eclipse = maxi(data.initial_days_since_solar_eclipse, 0)
+	_days_since_last_blood_moon = maxi(data.initial_days_since_blood_moon, 0)
+	if persist_rare_event_timers and not _is_headless_runtime():
+		load_rare_event_state()
+	# Nunca sortear aleatoriamente em _ready(): marca a janela inicial como já avaliada.
+	if is_daytime():
+		_last_rolled_solar_day_id = _day_count
+	else:
+		_last_rolled_blood_night_id = _get_current_night_id()
+	_update_rare_event_weights()
+
+
+func _get_current_night_id() -> int:
+	if _time_of_day >= 0.75:
+		return _day_count
+	if _time_of_day < 0.25:
+		return _day_count - 1
+	return INVALID_NIGHT_ID
+
+
+func _on_day_incremented() -> void:
+	_day_count += 1
+	_days_since_last_solar_eclipse += 1
+	_days_since_last_blood_moon += 1
+	day_passed.emit(_day_count)
+
+
+func _evaluate_rare_event_rolls() -> void:
+	if _forced_rare_event != RareEventType.NONE:
+		return
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	if is_daytime():
+		var day_id: int = _day_count
+		if _last_rolled_solar_day_id != day_id:
+			_last_rolled_solar_day_id = day_id
+			if is_solar_eclipse_eligible() and day_id != _blocked_solar_day_id and _scheduled_blood_moon_night_id != (day_id - 1):
+				if _rare_rng.randf() < clampf(data.solar_eclipse_daily_chance, 0.0, 1.0):
+					_scheduled_solar_eclipse_day_id = day_id
+					_days_since_last_solar_eclipse = 0
+					_last_rare_event_cycle_id = day_id
+					_blocked_blood_night_id = day_id
+					_auto_save_rare_event_state()
+	else:
+		var night_id: int = _get_current_night_id()
+		if night_id != INVALID_NIGHT_ID and _last_rolled_blood_night_id != night_id:
+			_last_rolled_blood_night_id = night_id
+			if is_blood_moon_eligible() and night_id != _blocked_blood_night_id and _scheduled_solar_eclipse_day_id != night_id:
+				if _rare_rng.randf() < clampf(data.blood_moon_daily_chance, 0.0, 1.0):
+					_scheduled_blood_moon_night_id = night_id
+					_days_since_last_blood_moon = 0
+					_last_rare_event_cycle_id = night_id
+					_blocked_solar_day_id = night_id + 1
+					_auto_save_rare_event_state()
+
+
+func _update_rare_event_weights() -> void:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	if _scheduled_solar_eclipse_day_id != -1 and (_day_count != _scheduled_solar_eclipse_day_id or not is_daytime()):
+		_scheduled_solar_eclipse_day_id = -1
+	if _scheduled_blood_moon_night_id != INVALID_NIGHT_ID and is_daytime():
+		_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
+
+	var eclipse_w: float = 0.0
+	if _forced_rare_event == RareEventType.SOLAR_ECLIPSE:
+		eclipse_w = smoothstep(0.0, 0.04, _sun_direction.y)
+	elif _scheduled_solar_eclipse_day_id == _day_count and _sun_direction.y > 0.0:
+		var dist: float = absf(_time_of_day - data.solar_eclipse_center_time)
+		var half_w: float = maxf(data.solar_eclipse_half_width, 0.005)
+		if dist < half_w:
+			var u: float = clampf(1.0 - (dist / half_w), 0.0, 1.0)
+			eclipse_w = smoothstep(0.0, 0.72, u) * smoothstep(0.0, 0.04, _sun_direction.y)
+
+	var blood_w: float = 0.0
+	var night_id: int = _get_current_night_id()
+	if _forced_rare_event == RareEventType.BLOOD_MOON or (_scheduled_blood_moon_night_id != INVALID_NIGHT_ID and _scheduled_blood_moon_night_id == night_id):
+		blood_w = 1.0 - smoothstep(-0.08, 0.0, _sun_direction.y)
+
+	_solar_eclipse_weight = clampf(eclipse_w, 0.0, 1.0)
+	_blood_moon_weight = clampf(blood_w, 0.0, 1.0)
+
+	var new_active: int = RareEventType.NONE
+	if _solar_eclipse_weight > 0.001:
+		new_active = RareEventType.SOLAR_ECLIPSE
+	elif _blood_moon_weight > 0.001:
+		new_active = RareEventType.BLOOD_MOON
+
+	if new_active != _active_rare_event:
+		var prev_active: int = _active_rare_event
+		_active_rare_event = new_active
+		if prev_active != RareEventType.NONE:
+			rare_event_ended.emit(prev_active, _day_count)
+		if new_active != RareEventType.NONE:
+			rare_event_started.emit(new_active, _day_count)
+
+
+func _clear_solar_eclipse_only() -> void:
+	if _forced_rare_event == RareEventType.SOLAR_ECLIPSE:
+		_forced_rare_event = RareEventType.NONE
+	_scheduled_solar_eclipse_day_id = -1
+
+
+func _clear_blood_moon_only() -> void:
+	if _forced_rare_event == RareEventType.BLOOD_MOON:
+		_forced_rare_event = RareEventType.NONE
+	_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
+
+
+func _auto_save_rare_event_state() -> void:
+	if persist_rare_event_timers and not _is_headless_runtime():
+		save_rare_event_state()
+
+
+func _is_headless_runtime() -> bool:
+	return DisplayServer.get_name().to_lower().contains("headless")
+
+
 func _advance_solar_clock(delta: float) -> void:
 	var duration: float = _get_effective_cycle_data().get_effective_duration()
 	var raw_time: float = _time_of_day + (delta / duration)
@@ -716,8 +1071,9 @@ func _advance_solar_clock(delta: float) -> void:
 		var wrapped_days: int = int(floor(raw_time))
 		_time_of_day = WeatherCycleData.normalize_time(raw_time)
 		for _i: int in range(wrapped_days):
-			_day_count += 1
-			day_passed.emit(_day_count)
+			_on_day_incremented()
+		if wrapped_days > 0:
+			_auto_save_rare_event_state()
 	else:
 		_time_of_day = raw_time
 	_sun_direction = _compute_sun_direction(_time_of_day)

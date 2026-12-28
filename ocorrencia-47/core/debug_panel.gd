@@ -28,6 +28,10 @@ var _refill_btn: Button = null
 var _unlimited_o2_check: CheckButton = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
+var _rare_events_header: Label = null
+var _rare_events_label: Label = null
+var _rare_event_buttons: Dictionary = {}
+var _clear_rare_event_btn: Button = null
 var _psy_header: Label = null
 var _psy_buttons: Dictionary = {}
 var _auto_psy_btn: Button = null
@@ -67,6 +71,10 @@ func bind_systems(
 	_settings = target_settings
 	if _weather != null and not _weather.weather_changed.is_connected(_on_weather_changed):
 		_weather.weather_changed.connect(_on_weather_changed)
+	if _weather != null and not _weather.rare_event_started.is_connected(_on_rare_event_changed):
+		_weather.rare_event_started.connect(_on_rare_event_changed)
+	if _weather != null and not _weather.rare_event_ended.is_connected(_on_rare_event_changed):
+		_weather.rare_event_ended.connect(_on_rare_event_changed)
 	sync_controls_from_systems()
 	refresh_readout()
 
@@ -230,6 +238,43 @@ func _build_ui() -> void:
 		weather_row.add_child(btn)
 		_weather_buttons[w_id] = btn
 
+	# --- Eventos Raros ---
+	_rare_events_header = Label.new()
+	_rare_events_header.text = LocalizationManager.t("debug.rare_events_header")
+	_rare_events_header.add_theme_font_size_override("font_size", 14)
+	_rare_events_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_rare_events_header)
+
+	_rare_events_label = Label.new()
+	_rare_events_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rare_events_label.add_theme_font_size_override("font_size", 12)
+	_rare_events_label.add_theme_color_override("font_color", Color(0.88, 0.78, 0.80, 1.0))
+	content.add_child(_rare_events_label)
+
+	var rare_row := HFlowContainer.new()
+	rare_row.add_theme_constant_override("h_separation", 8)
+	rare_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(rare_row)
+
+	var rare_defs: Array[Dictionary] = [
+		{"id": &"solar_eclipse", "key": "debug.rare_events.solar_eclipse"},
+		{"id": &"blood_moon", "key": "debug.rare_events.blood_moon"},
+	]
+	for r_def: Dictionary in rare_defs:
+		var r_id: StringName = r_def["id"]
+		var r_btn := Button.new()
+		r_btn.text = LocalizationManager.t(str(r_def["key"]))
+		r_btn.focus_mode = Control.FOCUS_NONE
+		r_btn.pressed.connect(trigger_rare_event.bind(r_id))
+		rare_row.add_child(r_btn)
+		_rare_event_buttons[r_id] = r_btn
+
+	_clear_rare_event_btn = Button.new()
+	_clear_rare_event_btn.text = LocalizationManager.t("debug.rare_events.clear")
+	_clear_rare_event_btn.focus_mode = Control.FOCUS_NONE
+	_clear_rare_event_btn.pressed.connect(clear_rare_event)
+	rare_row.add_child(_clear_rare_event_btn)
+
 	# --- Ativar Psicose e Medo ---
 	_psy_header = Label.new()
 	_psy_header.text = LocalizationManager.t("debug.psychosis_header")
@@ -351,6 +396,14 @@ func _apply_localized_texts() -> void:
 		var w_btn: Button = _weather_buttons[w_id] as Button
 		if w_btn != null:
 			w_btn.text = LocalizationManager.t("debug.weather.%s" % String(w_id))
+	if _rare_events_header != null:
+		_rare_events_header.text = LocalizationManager.t("debug.rare_events_header")
+	for r_id: StringName in _rare_event_buttons.keys():
+		var r_btn: Button = _rare_event_buttons[r_id] as Button
+		if r_btn != null:
+			r_btn.text = LocalizationManager.t("debug.rare_events.%s" % String(r_id))
+	if _clear_rare_event_btn != null:
+		_clear_rare_event_btn.text = LocalizationManager.t("debug.rare_events.clear")
 	if _psy_header != null:
 		_psy_header.text = LocalizationManager.t("debug.psychosis_header")
 	for lvl: int in _psy_buttons.keys():
@@ -392,6 +445,7 @@ func sync_controls_from_systems() -> void:
 			_unlimited_o2_check.button_pressed = _player.oxygen_system.unlimited_oxygen
 	_syncing = false
 	_update_weather_button_highlight()
+	_update_rare_event_button_highlight()
 
 
 func refresh_readout() -> void:
@@ -442,6 +496,32 @@ func refresh_readout() -> void:
 		"o2": o2_text,
 		"rope": rope_text,
 	})
+
+	if _rare_events_label != null and _weather != null:
+		var active_ev: int = _weather.get_active_rare_event()
+		var ev_key: String = "debug.rare_events.none"
+		var ev_weight_pct: int = 0
+		if active_ev == WeatherSystem.RareEventType.SOLAR_ECLIPSE:
+			ev_key = "debug.rare_events.solar_eclipse"
+			ev_weight_pct = roundi(clampf(_weather.get_solar_eclipse_weight(), 0.0, 1.0) * 100.0)
+		elif active_ev == WeatherSystem.RareEventType.BLOOD_MOON:
+			ev_key = "debug.rare_events.blood_moon"
+			ev_weight_pct = roundi(clampf(_weather.get_blood_moon_weight(), 0.0, 1.0) * 100.0)
+		var hour_val: float = _weather.get_hour_24()
+		var hh: int = int(floor(hour_val)) % 24
+		var mm: int = int(floor((hour_val - floor(hour_val)) * 60.0)) % 60
+		var solar_min: int = _weather.cycle_data.solar_eclipse_min_cooldown_days if _weather.cycle_data != null else 45
+		var blood_min: int = _weather.cycle_data.blood_moon_min_cooldown_days if _weather.cycle_data != null else 45
+		_rare_events_label.text = LocalizationManager.t("debug.rare_events_readout", {
+			"active": LocalizationManager.t(ev_key),
+			"weight": ev_weight_pct,
+			"day": _weather.get_day_count(),
+			"hour": "%02d:%02d" % [hh, mm],
+			"solar_cd": _weather.get_days_since_last_solar_eclipse(),
+			"solar_min": solar_min,
+			"blood_cd": _weather.get_days_since_last_blood_moon(),
+			"blood_min": blood_min,
+		})
 
 	if _dredge_label != null:
 		var d_snap: Dictionary = {}
@@ -556,6 +636,47 @@ func select_weather_preset(preset_id: StringName) -> void:
 			_weather.set_weather(WeatherSystem.WeatherState.RAIN, false)
 			_weather.set_night_rain_override(true, false)
 	_update_weather_button_highlight()
+	_update_rare_event_button_highlight()
+	refresh_readout()
+
+
+func trigger_rare_event(event_id: StringName) -> void:
+	if _weather == null:
+		return
+	if event_id == &"solar_eclipse":
+		if _weather.night_rain_override:
+			_weather.set_night_rain_override(false, false)
+		if _weather.current_weather == WeatherSystem.WeatherState.NIGHT:
+			_weather.set_weather(WeatherSystem.WeatherState.DAY, false)
+		if _weather.get_sun_direction().y < 0.15:
+			var center_t: float = _weather.cycle_data.solar_eclipse_center_time if _weather.cycle_data != null else 0.50
+			_weather.set_time_of_day(center_t)
+		_weather.force_solar_eclipse(true, false)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.status_solar_eclipse_started")
+	elif event_id == &"blood_moon":
+		if _weather.current_weather == WeatherSystem.WeatherState.RAIN:
+			if not _weather.night_rain_override:
+				_weather.set_night_rain_override(true, false)
+		elif _weather.current_weather != WeatherSystem.WeatherState.NIGHT:
+			_weather.set_weather(WeatherSystem.WeatherState.NIGHT, false)
+		if _weather.get_sun_direction().y > -0.15:
+			_weather.set_time_of_day(0.0)
+		_weather.force_blood_moon(true, false)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.status_blood_moon_started")
+	_update_weather_button_highlight()
+	_update_rare_event_button_highlight()
+	refresh_readout()
+
+
+func clear_rare_event() -> void:
+	if _weather == null:
+		return
+	_weather.clear_rare_event()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.status_rare_event_cleared")
+	_update_rare_event_button_highlight()
 	refresh_readout()
 
 
@@ -658,6 +779,12 @@ func _on_restore_initial_items_pressed() -> void:
 
 func _on_weather_changed(_new_state: WeatherSystem.WeatherState, _state_name: String) -> void:
 	_update_weather_button_highlight()
+	_update_rare_event_button_highlight()
+	refresh_readout()
+
+
+func _on_rare_event_changed(_event_type: int, _day_count: int) -> void:
+	_update_rare_event_button_highlight()
 	refresh_readout()
 
 
@@ -676,3 +803,19 @@ func _update_weather_button_highlight() -> void:
 		var btn: Button = _weather_buttons[w_id] as Button
 		if btn != null:
 			btn.modulate = Color(0.55, 0.90, 0.98, 1.0) if w_id == active_id else Color(1.0, 1.0, 1.0, 0.85)
+
+
+func _update_rare_event_button_highlight() -> void:
+	if _weather == null:
+		return
+	var active_ev: int = _weather.get_active_rare_event()
+	var active_id: StringName = &""
+	if active_ev == WeatherSystem.RareEventType.SOLAR_ECLIPSE:
+		active_id = &"solar_eclipse"
+	elif active_ev == WeatherSystem.RareEventType.BLOOD_MOON:
+		active_id = &"blood_moon"
+
+	for r_id: StringName in _rare_event_buttons.keys():
+		var btn: Button = _rare_event_buttons[r_id] as Button
+		if btn != null:
+			btn.modulate = Color(0.55, 0.90, 0.98, 1.0) if r_id == active_id else Color(1.0, 1.0, 1.0, 0.85)

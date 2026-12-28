@@ -43,6 +43,43 @@ extends Resource
 ## Curva de ambient_light_sky_contribution (domínio time_of_day [0.0, 1.0]).
 @export var sky_contribution_curve: Curve = null
 
+@export_group("Rare Events Rules")
+## Cooldown mínimo independente em dias in-game para o Eclipse Solar Total.
+@export var solar_eclipse_min_cooldown_days: int = 45
+## Cooldown mínimo independente em dias in-game para a Lua de Sangue.
+@export var blood_moon_min_cooldown_days: int = 45
+## Probabilidade diária de Eclipse Solar após cumprir o cooldown mínimo.
+@export_range(0.0, 1.0, 0.005) var solar_eclipse_daily_chance: float = 0.08
+## Probabilidade por noite de Lua de Sangue após cumprir o cooldown mínimo.
+@export_range(0.0, 1.0, 0.005) var blood_moon_daily_chance: float = 0.08
+## Contagem inicial de dias desde o último Eclipse Solar (0 = início limpo).
+@export var initial_days_since_solar_eclipse: int = 0
+## Contagem inicial de dias desde a última Lua de Sangue (0 = início limpo).
+@export var initial_days_since_blood_moon: int = 0
+## Horário normalizado do ápice da totalidade do Eclipse Solar.
+@export_range(0.30, 0.70, 0.005) var solar_eclipse_center_time: float = 0.50
+## Meia-largura normalizada do envelope do Eclipse Solar (~1.8 min em ciclo de 20 min).
+@export_range(0.015, 0.12, 0.005) var solar_eclipse_half_width: float = 0.045
+
+@export_group("Solar Eclipse Visuals")
+@export var solar_eclipse_corona_color: Color = Color(0.76, 0.84, 0.94, 1.0)
+@export var solar_eclipse_sky_top_color: Color = Color(0.010, 0.013, 0.022, 1.0)
+@export var solar_eclipse_horizon_color: Color = Color(0.045, 0.058, 0.080, 1.0)
+@export var solar_eclipse_fog_color: Color = Color(0.032, 0.042, 0.058, 1.0)
+@export_range(0.0, 1.0, 0.01) var solar_eclipse_sun_energy_scale: float = 0.04
+@export_range(0.0, 1.0, 0.01) var solar_eclipse_ambient_scale: float = 0.22
+@export_range(0.0, 1.0, 0.01) var solar_eclipse_sky_contribution_scale: float = 0.10
+@export_range(0.0, 0.5, 0.01) var solar_eclipse_fog_height_density_boost: float = 0.08
+
+@export_group("Blood Moon Visuals")
+@export var blood_moon_color: Color = Color(0.58, 0.26, 0.22, 1.0)
+@export var blood_moon_halo_color: Color = Color(0.30, 0.13, 0.12, 1.0)
+@export var blood_moon_sky_top_color: Color = Color(0.026, 0.014, 0.018, 1.0)
+@export var blood_moon_horizon_color: Color = Color(0.11, 0.055, 0.058, 1.0)
+@export var blood_moon_fog_color: Color = Color(0.068, 0.036, 0.040, 1.0)
+@export_range(0.1, 1.5, 0.01) var blood_moon_light_energy_scale: float = 0.90
+@export var blood_moon_ambient_color: Color = Color(0.16, 0.095, 0.10, 1.0)
+
 
 static func create_default() -> WeatherCycleData:
 	var data := WeatherCycleData.new()
@@ -185,6 +222,11 @@ func ensure_defaults() -> void:
 			Vector2(0.82, 0.00),
 			Vector2(1.00, 0.00),
 		])
+	solar_eclipse_min_cooldown_days = maxi(solar_eclipse_min_cooldown_days, 1)
+	blood_moon_min_cooldown_days = maxi(blood_moon_min_cooldown_days, 1)
+	initial_days_since_solar_eclipse = maxi(initial_days_since_solar_eclipse, 0)
+	initial_days_since_blood_moon = maxi(initial_days_since_blood_moon, 0)
+	solar_eclipse_half_width = clampf(solar_eclipse_half_width, 0.01, 0.20)
 
 
 func get_effective_duration() -> float:
