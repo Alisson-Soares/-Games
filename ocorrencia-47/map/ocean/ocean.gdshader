@@ -79,6 +79,7 @@ uniform float underwater_light_noise_speed : hint_range(0.0, 3.0) = 0.45;
 
 // Etapa 4: direção solar real (sem shadowing com shader_globals/sun_dir) e cor/intensidade efetiva do astro.
 uniform vec3 solar_dir = vec3(0.0, 0.5, -0.866);
+uniform vec3 lunar_dir = vec3(0.0, 0.5, 0.866);
 uniform vec3 surface_solar_color : source_color = vec3(0.89, 0.93, 0.98);
 uniform vec3 surface_solar_horizon_color : source_color = vec3(0.40, 0.50, 0.59);
 uniform float surface_solar_intensity : hint_range(0.0, 2.0) = 0.85;
@@ -461,7 +462,7 @@ void fragment() {
 
 	// 1B) Influência solar/lunar externa (facetas, cristas voltadas ao astro e Fresnel rasante; interior opaco).
 	vec3 s_dir = safe_normalize(solar_dir, vec3(0.0, 0.5, -0.866));
-	vec3 m_dir = safe_normalize(-s_dir, vec3(0.0, 1.0, 0.0));
+	vec3 m_dir = safe_normalize(lunar_dir, safe_normalize(-s_dir, vec3(0.0, 1.0, 0.0)));
 	float rain_w = clamp(surface_rain_weight, 0.0, 1.0);
 	float sol_int = max(surface_solar_intensity, 0.0);
 	float moon_int = max(surface_moon_intensity, 0.0);

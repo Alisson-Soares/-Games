@@ -21,6 +21,20 @@ extends Resource
 ## Deslocamento azimutal da órbita solar ao redor do eixo Y (graus).
 @export_range(-180.0, 180.0, 0.5) var sun_orbit_azimuth_offset_degrees: float = 0.0
 
+@export_group("Lunar Orbit")
+## Rotação do plano orbital da Lua em torno do ponto de cruzamento com o Sol (graus).
+@export_range(-180.0, 180.0, 0.5) var moon_orbit_plane_angle_degrees: float = 55.0
+## Razão de cadência orbital da Lua em relação ao ciclo solar.
+@export_range(0.5, 1.5, 0.005) var moon_orbit_speed_ratio: float = 0.965
+## Horário normalizado do cruzamento entre as órbitas Solar e Lunar (< 0.0 reutiliza solar_eclipse_center_time).
+@export_range(-1.0, 0.9999, 0.005) var moon_crossing_time_of_day: float = -1.0
+## Separação angular mínima obrigatória entre Sol e Lua em dias normais sem eclipse (graus).
+@export_range(10.0, 120.0, 0.5) var moon_min_normal_separation_degrees: float = 38.0
+## Separação angular na qual os discos começam a se sobrepor e iniciar o Eclipse Solar (graus).
+@export_range(1.0, 20.0, 0.1) var moon_eclipse_overlap_start_degrees: float = 6.5
+## Separação angular de totalidade máxima do Eclipse Solar (graus).
+@export_range(0.1, 10.0, 0.1) var moon_eclipse_totality_degrees: float = 1.6
+
 @export_group("Atmosphere Curves & Gradients")
 ## Peso de nascer/pôr do sol em função de clampf(sun_dir.y, 0.0, 1.0): 1.0 no horizonte, 0.0 no sol alto.
 @export var sunset_weight_curve: Curve = null
@@ -227,6 +241,10 @@ func ensure_defaults() -> void:
 	initial_days_since_solar_eclipse = maxi(initial_days_since_solar_eclipse, 0)
 	initial_days_since_blood_moon = maxi(initial_days_since_blood_moon, 0)
 	solar_eclipse_half_width = clampf(solar_eclipse_half_width, 0.01, 0.20)
+	moon_orbit_speed_ratio = clampf(moon_orbit_speed_ratio, 0.5, 1.5)
+	moon_min_normal_separation_degrees = clampf(moon_min_normal_separation_degrees, 10.0, 150.0)
+	moon_eclipse_overlap_start_degrees = clampf(moon_eclipse_overlap_start_degrees, 1.0, 30.0)
+	moon_eclipse_totality_degrees = clampf(moon_eclipse_totality_degrees, 0.1, moon_eclipse_overlap_start_degrees - 0.1)
 
 
 func get_effective_duration() -> float:

@@ -82,6 +82,7 @@ var _last_synced_bow_trail_count: int = -1
 var _water_lights_initialized: bool = false
 var _wave_variation_seed_offset: Vector4 = Vector4(13.7, -27.4, -41.2, 19.8)
 var _celestial_sun_dir: Vector3 = Vector3(0.0, 0.5, -0.866)
+var _celestial_moon_dir: Vector3 = Vector3(0.0, 0.5, 0.866)
 var _surface_solar_color: Color = Color(0.89, 0.93, 0.98, 1.0)
 var _surface_solar_horizon_color: Color = Color(0.40, 0.50, 0.59, 1.0)
 var _surface_solar_intensity: float = 0.85
@@ -154,9 +155,11 @@ func sync_celestial_surface_lighting(
 	solar_intensity: float,
 	moon_color: Color,
 	moon_intensity: float,
-	rain_weight: float = 0.0
+	rain_weight: float = 0.0,
+	moon_dir: Vector3 = Vector3.ZERO
 ) -> void:
 	_celestial_sun_dir = sun_dir
+	_celestial_moon_dir = moon_dir.normalized() if moon_dir.length_squared() > 0.0001 else (-sun_dir).normalized()
 	_surface_solar_color = solar_color
 	_surface_solar_horizon_color = solar_horizon_color
 	_surface_solar_intensity = maxf(solar_intensity, 0.0)
@@ -172,6 +175,7 @@ func _apply_celestial_surface_uniforms() -> void:
 	if _shader_material == null:
 		return
 	_shader_material.set_shader_parameter(&"solar_dir", _celestial_sun_dir)
+	_shader_material.set_shader_parameter(&"lunar_dir", _celestial_moon_dir)
 	_shader_material.set_shader_parameter(&"surface_solar_color", _surface_solar_color)
 	_shader_material.set_shader_parameter(&"surface_solar_horizon_color", _surface_solar_horizon_color)
 	_shader_material.set_shader_parameter(&"surface_solar_intensity", _surface_solar_intensity)

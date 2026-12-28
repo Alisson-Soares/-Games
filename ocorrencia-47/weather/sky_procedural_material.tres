@@ -1,6 +1,7 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://weather/sky_procedural.gdshader" id="1_sky_shader"]
+[ext_resource type="Texture2D" path="res://weather/textures/moon_placeholder.png" id="2_moon_tex"]
 
 [resource]
 shader = ExtResource("1_sky_shader")
@@ -21,3 +22,8 @@ shader_parameter/star_intensity = 0.0
 shader_parameter/horizon_haze_height = 0.2
 shader_parameter/underwater_blend = 0.0
 shader_parameter/underwater_color = Color(0.03, 0.08, 0.11, 1)
+shader_parameter/moon_dir = Vector3(0, 0.5, 0.866)
+shader_parameter/moon_texture = ExtResource("2_moon_tex")
+shader_parameter/moon_disk_radius = 0.062
+shader_parameter/moon_tint_color = Color(0.84, 0.88, 0.94, 1)
+shader_parameter/moon_texture_strength = 1.0

@@ -66,6 +66,7 @@ var _fallback_cycle_data: WeatherCycleData = null
 var _time_of_day: float = 0.25
 var _day_count: int = 0
 var _sun_direction: Vector3 = Vector3.RIGHT
+var _moon_direction: Vector3 = Vector3(0.0, 0.5, 0.866)
 var _simulation_paused: bool = false
 var _suppress_weather_setter: bool = false
 var _surface_light_energy: float = 1.05
@@ -96,6 +97,7 @@ var _last_rolled_blood_night_id: int = INVALID_NIGHT_ID
 var _last_rare_event_cycle_id: int = -1
 var _blocked_solar_day_id: int = -1
 var _blocked_blood_night_id: int = INVALID_NIGHT_ID
+var _consumed_solar_eclipse_day_id: int = -1
 var _solar_eclipse_weight: float = 0.0
 var _blood_moon_weight: float = 0.0
 
@@ -119,6 +121,7 @@ func _process(delta: float) -> void:
 	if solar_clock_enabled and not _is_clock_paused() and delta > 0.0:
 		_advance_solar_clock(delta)
 		_evaluate_rare_event_rolls()
+		_moon_direction = _compute_moon_direction()
 		_update_rare_event_weights()
 
 	var alpha: float = 1.0 - exp(-transition_speed * delta)
@@ -139,6 +142,7 @@ func set_weather(new_state: WeatherState, immediate: bool = false) -> void:
 	elif new_state == WeatherState.DAY or (new_state == WeatherState.RAIN and not night_rain_override):
 		_clear_blood_moon_only()
 	_sync_solar_time_with_weather(new_state)
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	_apply_target_weather(new_state, immediate)
 	if changed or immediate:
@@ -175,6 +179,7 @@ func set_night_rain_override(enabled: bool, immediate: bool = false) -> void:
 	if enabled:
 		_clear_solar_eclipse_only()
 		_sync_solar_time_with_weather(current_weather)
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	_apply_target_weather(current_weather, immediate)
 	weather_changed.emit(current_weather, get_weather_name(current_weather))
@@ -301,6 +306,44 @@ func get_sun_direction() -> Vector3:
 	return _sun_direction
 
 
+func get_sun_direction_for_time(time_normalized: float) -> Vector3:
+	return _compute_sun_direction(WeatherCycleData.normalize_time(time_normalized))
+
+
+func get_moon_direction() -> Vector3:
+	return _moon_direction
+
+
+func get_moon_crossing_direction() -> Vector3:
+	return _compute_moon_orbit_basis()["crossing_dir"] as Vector3
+
+
+func get_sun_orbit_plane_normal() -> Vector3:
+	return _compute_moon_orbit_basis()["sun_plane_normal"] as Vector3
+
+
+func get_moon_orbit_plane_normal() -> Vector3:
+	return _compute_moon_orbit_basis()["moon_plane_normal"] as Vector3
+
+
+func get_moon_direction_for_theta(theta: float) -> Vector3:
+	var basis: Dictionary = _compute_moon_orbit_basis()
+	var crossing_dir: Vector3 = basis["crossing_dir"] as Vector3
+	var moon_tangent: Vector3 = basis["moon_tangent"] as Vector3
+	return (crossing_dir * cos(theta) + moon_tangent * sin(theta)).normalized()
+
+
+func get_sun_moon_separation_degrees() -> float:
+	return rad_to_deg(acos(clampf(_sun_direction.dot(_moon_direction), -1.0, 1.0)))
+
+
+func are_sun_and_moon_overlapping() -> bool:
+	if _sun_direction.y <= 0.0:
+		return false
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	return get_sun_moon_separation_degrees() <= maxf(data.moon_eclipse_overlap_start_degrees, 1.0)
+
+
 func is_daytime() -> bool:
 	return _time_of_day >= 0.25 and _time_of_day < 0.75
 
@@ -309,6 +352,7 @@ func set_time_of_day(value: float) -> void:
 	_time_of_day = WeatherCycleData.normalize_time(value)
 	_sun_direction = _compute_sun_direction(_time_of_day)
 	_evaluate_rare_event_rolls()
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	_apply_solar_light_orientation()
 	if _current_surface.is_empty():
@@ -380,6 +424,7 @@ func advance_days(days: int) -> void:
 	for _i: int in range(count):
 		_on_day_incremented()
 	_evaluate_rare_event_rolls()
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
@@ -399,6 +444,7 @@ func force_solar_eclipse(enabled: bool, reset_cooldown: bool = false) -> void:
 			_auto_save_rare_event_state()
 	else:
 		_clear_solar_eclipse_only()
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
@@ -418,6 +464,7 @@ func force_blood_moon(enabled: bool, reset_cooldown: bool = false) -> void:
 			_auto_save_rare_event_state()
 	else:
 		_clear_blood_moon_only()
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
@@ -427,6 +474,7 @@ func clear_rare_event() -> void:
 	_forced_rare_event = RareEventType.NONE
 	_scheduled_solar_eclipse_day_id = -1
 	_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
@@ -454,6 +502,7 @@ func apply_rare_event_state(state: Dictionary) -> void:
 	_last_rare_event_cycle_id = int(state.get("last_rare_event_cycle_id", -1))
 	_blocked_solar_day_id = int(state.get("blocked_solar_day_id", -1))
 	_blocked_blood_night_id = int(state.get("blocked_blood_night_id", INVALID_NIGHT_ID))
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
@@ -775,11 +824,13 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 		_surface_solar_intensity = clampf(day_solar_gate * solar_elev_scale * rain_solar_atten, 0.0, 2.0)
 
 	_surface_moon_color = Color(0.58, 0.72, 0.92, 1.0)
-	var moon_elev: float = maxf(-y, 0.0)
-	var moon_gate: float = smoothstep(0.02, 0.14, moon_elev)
+	var moon_elev: float = maxf(_moon_direction.y, 0.0)
+	var night_gate: float = smoothstep(0.02, 0.14, maxf(-y, 0.0))
+	var moon_above_gate: float = smoothstep(0.0, 0.12, moon_elev)
 	var moon_rain_atten: float = lerpf(1.0, 0.18, rain_w)
-	_surface_moon_intensity = clampf(0.38 * moon_gate * moon_rain_atten, 0.0, 2.0)
+	_surface_moon_intensity = clampf(0.38 * night_gate * moon_above_gate * moon_rain_atten, 0.0, 2.0)
 
+	var moon_light_fade: float = lerpf(0.04, 1.0, smoothstep(0.0, 0.06, _moon_direction.y))
 	var base_sun_e: float = float(_current_surface.get("sun_energy", 1.05))
 	var base_amb_e: float = float(_current_surface.get("ambient_energy", 0.72))
 	var base_fog_h: float = float(_current_surface.get("fog_height", 1.2))
@@ -790,7 +841,7 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 	var base_amb_col: Color = _current_surface.get("ambient_color", Color(0.34, 0.42, 0.48, 1.0)) as Color
 
 	if is_night_preset:
-		_surface_light_energy = base_sun_e * flip_attenuation
+		_surface_light_energy = base_sun_e * flip_attenuation * moon_light_fade
 		_surface_ambient_energy = base_amb_e
 		_surface_sky_contribution = 0.0
 		_surface_ambient_color = base_amb_col
@@ -804,7 +855,7 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 		if _sun_direction.y >= 0.0:
 			_surface_light_energy = base_sun_e * curve_sun_e * flip_attenuation
 		else:
-			var moon_target_e: float = lerpf(0.26, 0.15, rain_w)
+			var moon_target_e: float = lerpf(0.26, 0.15, rain_w) * moon_light_fade
 			_surface_light_energy = lerpf(base_sun_e * curve_sun_e, moon_target_e, smoothstep(0.0, -0.10, _sun_direction.y)) * flip_attenuation
 
 		if rain_w > 0.0:
@@ -869,6 +920,7 @@ func _apply_solar_uniforms(solar: Dictionary) -> void:
 	if _runtime_sky_mat == null:
 		return
 	_runtime_sky_mat.set_shader_parameter(&"sun_dir", solar["sun_dir"] as Vector3)
+	_runtime_sky_mat.set_shader_parameter(&"moon_dir", _moon_direction)
 	_runtime_sky_mat.set_shader_parameter(&"core_color", solar["core_color"] as Color)
 	_runtime_sky_mat.set_shader_parameter(&"horizon_tint", solar["horizon_tint"] as Color)
 	_runtime_sky_mat.set_shader_parameter(&"upper_lift_color", solar["upper_lift_color"] as Color)
@@ -898,7 +950,8 @@ func _sync_ocean_celestial_lighting() -> void:
 			_surface_solar_intensity,
 			_surface_moon_color,
 			_surface_moon_intensity,
-			_surface_rain_weight
+			_surface_rain_weight,
+			_moon_direction
 		)
 
 
@@ -944,6 +997,7 @@ func _initialize_solar_clock() -> void:
 	_time_of_day = data.pick_start_time(not starts_night, true)
 	_day_count = 0
 	_sun_direction = _compute_sun_direction(_time_of_day)
+	_moon_direction = _compute_moon_direction()
 
 
 func _initialize_rare_events() -> void:
@@ -957,6 +1011,7 @@ func _initialize_rare_events() -> void:
 		_last_rolled_solar_day_id = _day_count
 	else:
 		_last_rolled_blood_night_id = _get_current_night_id()
+	_moon_direction = _compute_moon_direction()
 	_update_rare_event_weights()
 
 
@@ -986,10 +1041,7 @@ func _evaluate_rare_event_rolls() -> void:
 			if is_solar_eclipse_eligible() and day_id != _blocked_solar_day_id and _scheduled_blood_moon_night_id != (day_id - 1):
 				if _rare_rng.randf() < clampf(data.solar_eclipse_daily_chance, 0.0, 1.0):
 					_scheduled_solar_eclipse_day_id = day_id
-					_days_since_last_solar_eclipse = 0
-					_last_rare_event_cycle_id = day_id
 					_blocked_blood_night_id = day_id
-					_auto_save_rare_event_state()
 	else:
 		var night_id: int = _get_current_night_id()
 		if night_id != INVALID_NIGHT_ID and _last_rolled_blood_night_id != night_id:
@@ -1010,20 +1062,35 @@ func _update_rare_event_weights() -> void:
 	if _scheduled_blood_moon_night_id != INVALID_NIGHT_ID and is_daytime():
 		_scheduled_blood_moon_night_id = INVALID_NIGHT_ID
 
+	var sep_deg: float = get_sun_moon_separation_degrees()
+	var eclipse_allowed: bool = (
+		_forced_rare_event == RareEventType.SOLAR_ECLIPSE
+		or (_scheduled_solar_eclipse_day_id == _day_count and is_daytime())
+	)
 	var eclipse_w: float = 0.0
-	if _forced_rare_event == RareEventType.SOLAR_ECLIPSE:
-		eclipse_w = smoothstep(0.0, 0.04, _sun_direction.y)
-	elif _scheduled_solar_eclipse_day_id == _day_count and _sun_direction.y > 0.0:
-		var dist: float = absf(_time_of_day - data.solar_eclipse_center_time)
-		var half_w: float = maxf(data.solar_eclipse_half_width, 0.005)
-		if dist < half_w:
-			var u: float = clampf(1.0 - (dist / half_w), 0.0, 1.0)
-			eclipse_w = smoothstep(0.0, 0.72, u) * smoothstep(0.0, 0.04, _sun_direction.y)
+	if eclipse_allowed and _sun_direction.y > 0.0:
+		var overlap_start: float = maxf(data.moon_eclipse_overlap_start_degrees, 1.0)
+		var totality_deg: float = clampf(data.moon_eclipse_totality_degrees, 0.1, overlap_start - 0.1)
+		if sep_deg <= overlap_start:
+			var overlap_w: float = 1.0 - smoothstep(totality_deg, overlap_start, sep_deg)
+			eclipse_w = overlap_w * smoothstep(0.0, 0.04, _sun_direction.y)
+
+	if (
+		eclipse_w > 0.001
+		and _forced_rare_event != RareEventType.SOLAR_ECLIPSE
+		and _scheduled_solar_eclipse_day_id == _day_count
+		and _consumed_solar_eclipse_day_id != _day_count
+	):
+		_consumed_solar_eclipse_day_id = _day_count
+		_days_since_last_solar_eclipse = 0
+		_last_rare_event_cycle_id = _day_count
+		_blocked_blood_night_id = _day_count
+		_auto_save_rare_event_state()
 
 	var blood_w: float = 0.0
 	var night_id: int = _get_current_night_id()
 	if _forced_rare_event == RareEventType.BLOOD_MOON or (_scheduled_blood_moon_night_id != INVALID_NIGHT_ID and _scheduled_blood_moon_night_id == night_id):
-		blood_w = 1.0 - smoothstep(-0.08, 0.0, _sun_direction.y)
+		blood_w = (1.0 - smoothstep(-0.08, 0.0, _sun_direction.y)) * smoothstep(0.0, 0.08, _moon_direction.y)
 
 	_solar_eclipse_weight = clampf(eclipse_w, 0.0, 1.0)
 	_blood_moon_weight = clampf(blood_w, 0.0, 1.0)
@@ -1089,12 +1156,93 @@ func _compute_sun_direction(time_normalized: float) -> Vector3:
 	return (azimuth_basis * (tilt_basis * orbit_dir)).normalized()
 
 
+func _compute_moon_orbit_basis() -> Dictionary:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	var raw_cross: float = data.solar_eclipse_center_time if data.moon_crossing_time_of_day < 0.0 else data.moon_crossing_time_of_day
+	var crossing_time: float = WeatherCycleData.normalize_time(raw_cross)
+	var crossing_dir: Vector3 = _compute_sun_direction(crossing_time)
+	var sun_next: Vector3 = _compute_sun_direction(WeatherCycleData.normalize_time(crossing_time + 0.15))
+	var sun_plane_normal: Vector3 = crossing_dir.cross(sun_next)
+	if sun_plane_normal.length_squared() < 0.000001:
+		sun_plane_normal = Vector3.BACK
+	sun_plane_normal = sun_plane_normal.normalized()
+	var moon_plane_normal: Vector3 = (Basis(crossing_dir, deg_to_rad(data.moon_orbit_plane_angle_degrees)) * sun_plane_normal).normalized()
+	var moon_tangent: Vector3 = moon_plane_normal.cross(crossing_dir)
+	if moon_tangent.length_squared() < 0.000001:
+		var fallback_ref: Vector3 = Vector3.RIGHT if absf(crossing_dir.dot(Vector3.RIGHT)) < 0.9 else Vector3.UP
+		moon_tangent = crossing_dir.cross(fallback_ref)
+	moon_tangent = moon_tangent.normalized()
+	return {
+		"crossing_time": crossing_time,
+		"crossing_dir": crossing_dir,
+		"sun_plane_normal": sun_plane_normal,
+		"moon_plane_normal": moon_plane_normal,
+		"moon_tangent": moon_tangent,
+	}
+
+
+func _compute_moon_direction() -> Vector3:
+	var data: WeatherCycleData = _get_effective_cycle_data()
+	if _forced_rare_event == RareEventType.SOLAR_ECLIPSE and _sun_direction.y > 0.0:
+		return _sun_direction
+
+	var basis: Dictionary = _compute_moon_orbit_basis()
+	var crossing_t: float = float(basis["crossing_time"])
+	var crossing_dir: Vector3 = basis["crossing_dir"] as Vector3
+	var moon_tangent: Vector3 = basis["moon_tangent"] as Vector3
+
+	if _scheduled_solar_eclipse_day_id == _day_count and is_daytime():
+		var theta_eclipse: float = (_time_of_day - crossing_t) * TAU * data.moon_orbit_speed_ratio
+		var rise_end: float = minf(crossing_t - 0.14, 0.36)
+		if rise_end > 0.255 and _time_of_day < rise_end:
+			theta_eclipse = lerpf(-2.05, theta_eclipse, smoothstep(0.25, rise_end, _time_of_day))
+		return (crossing_dir * cos(theta_eclipse) + moon_tangent * sin(theta_eclipse)).normalized()
+
+	var t_opp: float = WeatherCycleData.normalize_time(crossing_t + 0.5)
+	var drift_angle: float = (float(_day_count) + _time_of_day) * (1.0 - data.moon_orbit_speed_ratio) * TAU
+	var phase_offset: float = 0.35 + 0.15 * sin(drift_angle)
+	var theta_normal: float = (_time_of_day - t_opp) * TAU + phase_offset
+	var candidate: Vector3 = (crossing_dir * cos(theta_normal) + moon_tangent * sin(theta_normal)).normalized()
+
+	if _forced_rare_event == RareEventType.BLOOD_MOON and _sun_direction.y < 0.0 and candidate.y < 0.30:
+		var vis_theta: float = 0.35
+		candidate = (crossing_dir * cos(vis_theta) + moon_tangent * sin(vis_theta)).normalized()
+
+	var min_sep: float = clampf(data.moon_min_normal_separation_degrees, 10.0, 150.0)
+	var sep_deg: float = rad_to_deg(acos(clampf(_sun_direction.dot(candidate), -1.0, 1.0)))
+	if sep_deg < min_sep:
+		var opp_theta: float = theta_normal + PI
+		var cand_opp: Vector3 = (crossing_dir * cos(opp_theta) + moon_tangent * sin(opp_theta)).normalized()
+		var opp_sep: float = rad_to_deg(acos(clampf(_sun_direction.dot(cand_opp), -1.0, 1.0)))
+		if opp_sep > sep_deg:
+			candidate = cand_opp
+		else:
+			var step_rad: float = deg_to_rad(10.0)
+			for i: int in range(1, 19):
+				for sign_dir: float in [1.0, -1.0]:
+					var test_theta: float = theta_normal + sign_dir * float(i) * step_rad
+					var test_dir: Vector3 = (crossing_dir * cos(test_theta) + moon_tangent * sin(test_theta)).normalized()
+					if rad_to_deg(acos(clampf(_sun_direction.dot(test_dir), -1.0, 1.0))) >= min_sep:
+						candidate = test_dir
+						break
+				if rad_to_deg(acos(clampf(_sun_direction.dot(candidate), -1.0, 1.0))) >= min_sep:
+					break
+
+	return candidate
+
+
 func _apply_solar_light_orientation() -> void:
 	if sun_light == null:
 		return
 	# A mesma DirectionalLight3D é compartilhada entre Sol (dia) e Lua (noite):
-	# quando sun_dir.y < 0, inverte-se a direção para manter o astro acima do horizonte.
-	var celestial_dir: Vector3 = _sun_direction if _sun_direction.y >= 0.0 else -_sun_direction
+	# quando sun_dir.y < 0, orienta pela órbita real da Lua quando acima do horizonte.
+	var celestial_dir: Vector3
+	if _sun_direction.y >= 0.0:
+		celestial_dir = _sun_direction
+	elif _moon_direction.y > 0.0:
+		celestial_dir = _moon_direction
+	else:
+		celestial_dir = -_sun_direction
 	celestial_dir = celestial_dir.normalized()
 	var up_vec: Vector3 = Vector3.UP if absf(celestial_dir.dot(Vector3.UP)) < 0.995 else Vector3.FORWARD
 	sun_light.basis = Basis.looking_at(-celestial_dir, up_vec)
@@ -1137,7 +1285,7 @@ func _get_preset(state: WeatherState) -> Dictionary:
 				"ambient_energy": 0.28,
 				"fog_color": Color(0.045, 0.072, 0.105, 1.0),
 				"fog_density": 0.013,
-				"fog_sky_affect": 0.65,
+				"fog_sky_affect": 0.48,
 				"fog_height": 1.8,
 				"fog_height_density": 0.14,
 				"rain_strength": 0.0,

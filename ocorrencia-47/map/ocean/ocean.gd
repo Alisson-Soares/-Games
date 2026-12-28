@@ -59,7 +59,8 @@ func sync_celestial_surface_lighting(
 	solar_intensity: float,
 	moon_color: Color,
 	moon_intensity: float,
-	rain_weight: float = 0.0
+	rain_weight: float = 0.0,
+	moon_dir: Vector3 = Vector3.ZERO
 ) -> void:
 	if waves_node != null:
 		waves_node.sync_celestial_surface_lighting(
@@ -69,7 +70,8 @@ func sync_celestial_surface_lighting(
 			solar_intensity,
 			moon_color,
 			moon_intensity,
-			rain_weight
+			rain_weight,
+			moon_dir
 		)
 
 

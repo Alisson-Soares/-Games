@@ -25,6 +25,7 @@ uniform vec4 underwater_color : source_color = vec4(0.03, 0.08, 0.11, 1.0);
 
 // Etapa 2/3: direção real do sol (NÃO invertida à noite), paleta solar e teto de energia do crepúsculo.
 uniform vec3 sun_dir = vec3(0.0, 0.5, -0.866);
+uniform vec3 moon_dir = vec3(0.0, 0.5, 0.866);
 uniform vec4 core_color : source_color = vec4(0.92, 0.95, 1.0, 1.0);
 uniform vec4 horizon_tint : source_color = vec4(0.32, 0.14, 0.18, 1.0);
 uniform vec4 upper_lift_color : source_color = vec4(0.96, 0.88, 0.90, 1.0);
@@ -40,6 +41,12 @@ uniform float blood_moon_weight : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 solar_eclipse_corona_color : source_color = vec4(0.76, 0.84, 0.94, 1.0);
 uniform vec4 blood_moon_color : source_color = vec4(0.58, 0.26, 0.22, 1.0);
 uniform vec4 blood_moon_halo_color : source_color = vec4(0.30, 0.13, 0.12, 1.0);
+
+// Extra: textura da Lua e distinção visual Sol x Lua.
+uniform sampler2D moon_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform float moon_disk_radius : hint_range(0.01, 0.25) = 0.062;
+uniform vec4 moon_tint_color : source_color = vec4(0.84, 0.88, 0.94, 1.0);
+uniform float moon_texture_strength : hint_range(0.0, 1.0) = 1.0;
 
 vec3 safe_normalize(vec3 v, vec3 fallback) {
 	float len_sq = dot(v, v);
@@ -80,17 +87,20 @@ float fbm3(vec2 p) {
 
 void sky() {
 	vec3 dir = safe_normalize(EYEDIR, vec3(0.0, 1.0, 0.0));
-	// Separação explícita e contínua: s_dir é a direção real do sol; m_dir é sempre o oposto (-s_dir),
-	// evitando salto de 180° da lua quando LIGHT0_DIRECTION alterna em s_dir.y == 0.0.
+	// Separação explícita e contínua: s_dir é a direção real do sol; m_dir vem da órbita lunar independente.
 	vec3 s_dir = safe_normalize(sun_dir, vec3(0.0, 0.5, -0.866));
-	vec3 m_dir = safe_normalize(-s_dir, vec3(0.0, 1.0, 0.0));
+	vec3 m_dir = safe_normalize(moon_dir, vec3(0.0, 0.5, 0.866));
 
 	float solar_influence = smoothstep(-0.18, 0.04, s_dir.y);
 	float sun_above = smoothstep(-0.08, 0.06, s_dir.y);
-	float moon_presence = 1.0 - smoothstep(-0.08, 0.0, s_dir.y);
 	float rain_w = clamp(rain_weight, 0.0, 1.0);
+	float moon_above = smoothstep(0.0, 0.08, m_dir.y);
+	float night_moon_t = 1.0 - smoothstep(-0.08, 0.06, s_dir.y);
+	float twilight_moon_t = 1.0 - smoothstep(0.05, 0.55, s_dir.y);
+	float day_moon_presence = mix(0.24, 0.46, twilight_moon_t) * (1.0 - rain_w * 0.85);
+	float moon_presence = mix(day_moon_presence, 1.0, night_moon_t) * moon_above;
 	float eclipse_w = clamp(solar_eclipse_weight, 0.0, 1.0) * smoothstep(0.0, 0.04, s_dir.y);
-	float blood_w = clamp(blood_moon_weight, 0.0, 1.0) * moon_presence;
+	float blood_w = clamp(blood_moon_weight, 0.0, 1.0) * night_moon_t * moon_above;
 	float clear_factor = 1.0 - rain_w * 0.80;
 	float h_energy = clamp(horizon_energy, 0.0, 2.0);
 	float twilight_h_factor = clamp(h_energy, 0.0, 1.0);
@@ -184,20 +194,63 @@ void sky() {
 	if (eclipse_w > 0.001 && sun_disc_vis > 0.001) {
 		float occulter = smoothstep(0.9966, 0.9985, sun_pos_dot);
 		float corona_ring = smoothstep(0.9915, 0.9968, sun_pos_dot) * (1.0 - smoothstep(0.9970, 0.9988, sun_pos_dot));
-		float corona_glow = pow(max(sun_pos_dot, 0.0), 44.0) * 0.24 * (1.0 - occulter);
+		float corona_glow = pow(max(sun_pos_dot, 0.0), 44.0) * 0.36 * (1.0 - occulter);
 		sky_col = mix(sky_col, vec3(0.006, 0.008, 0.014), occulter * eclipse_w * sun_disc_vis);
-		sky_col += solar_eclipse_corona_color.rgb * (corona_ring * 0.95 + corona_glow) * eclipse_w * sun_disc_vis * mix(1.0, 0.14, rain_w);
+		sky_col += solar_eclipse_corona_color.rgb * (corona_ring * 1.85 + corona_glow) * eclipse_w * sun_disc_vis * mix(1.0, 0.14, rain_w);
 	}
 
-	if (moon_presence > 0.001 && celestial_intensity > 0.001 && dir.y > -0.1) {
-		float moon_dot = clamp(dot(dir, m_dir), 0.0, 1.0);
-		float moon_halo = pow(max(moon_dot, 0.0), 10.0) * 0.28;
-		float moon_disc = smoothstep(0.9965, 0.9988, moon_dot) * 0.95;
-		float moon_horizon_fade = smoothstep(-0.04, 0.16, dir.y) * smoothstep(-0.02, 0.06, m_dir.y);
-		vec3 eff_moon_disc_col = mix(celestial_color.rgb, blood_moon_color.rgb, blood_w);
-		vec3 eff_moon_halo_col = mix(celestial_color.rgb, blood_moon_halo_color.rgb, blood_w);
-		float moon_rain_fade = mix(1.0, 0.18, rain_w);
-		sky_col += (eff_moon_halo_col * moon_halo + eff_moon_disc_col * moon_disc) * celestial_intensity * moon_horizon_fade * moon_presence * moon_rain_fade;
+	float moon_occlude_mask = 0.0;
+	float moon_disc_vis_cloud = 0.0;
+	if (moon_presence > 0.001 && dir.y > -0.1) {
+		float moon_raw_dot = clamp(dot(dir, m_dir), -1.0, 1.0);
+		if (moon_raw_dot > 0.0) {
+			vec3 moon_ref_up = abs(m_dir.y) > 0.98 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+			vec3 moon_right = safe_normalize(cross(moon_ref_up, m_dir), vec3(1.0, 0.0, 0.0));
+			vec3 moon_up = safe_normalize(cross(m_dir, moon_right), vec3(0.0, 1.0, 0.0));
+
+			vec2 moon_local = vec2(clamp(dot(dir, moon_right), -1.0, 1.0), -clamp(dot(dir, moon_up), -1.0, 1.0));
+			float moon_rad = max(moon_disk_radius, 0.005);
+			float moon_uv_scale = max(moon_rad / 0.82, 0.0001);
+			vec2 moon_uv = (moon_local / moon_uv_scale) * 0.5 + 0.5;
+
+			float moon_local_r = length(moon_local) / moon_rad;
+			float moon_analytic_mask = 1.0 - smoothstep(0.95, 1.01, moon_local_r);
+			float moon_in_bounds = step(0.0, moon_uv.x) * step(moon_uv.x, 1.0) * step(0.0, moon_uv.y) * step(moon_uv.y, 1.0);
+			vec4 moon_tex = texture(moon_texture, clamp(moon_uv, vec2(0.0), vec2(1.0)));
+			float moon_disc_mask = moon_analytic_mask * moon_in_bounds * moon_tex.a;
+
+			// Desfaz a linearização dupla de fonte sRGB para manter mares e crateras nítidos sob AgX.
+			float moon_luma_lin = clamp(dot(moon_tex.rgb, vec3(0.333333)), 0.0, 1.0);
+			float moon_luma = pow(max(moon_luma_lin, 0.0), 0.4545);
+			float moon_detail = mix(0.88, clamp(moon_luma, 0.34, 1.0), clamp(moon_texture_strength, 0.0, 1.0));
+
+			float sun_moon_dot = clamp(dot(s_dir, m_dir), -1.0, 1.0);
+			float eclipse_sil_t = clamp(max(eclipse_w, smoothstep(0.985, 0.996, sun_moon_dot) * sun_disc_vis), 0.0, 1.0);
+
+			vec3 eff_moon_disc_tint = mix(moon_tint_color.rgb, blood_moon_color.rgb, blood_w);
+			vec3 eff_moon_halo_col = mix(moon_tint_color.rgb * vec3(0.80, 0.88, 1.0), blood_moon_halo_color.rgb, blood_w);
+
+			float night_hdr_boost = mix(2.35, 3.10, blood_w);
+			float eff_hdr_boost = mix(0.85, night_hdr_boost, night_moon_t);
+
+			float moon_dot = clamp(moon_raw_dot, 0.0, 1.0);
+			float moon_halo = (pow(max(moon_dot, 0.0), 22.0) * 0.20 + pow(max(moon_dot, 0.0), 80.0) * 0.18) * (1.0 - moon_disc_mask * 0.85);
+			float moon_horizon_fade = smoothstep(-0.02, 0.14, dir.y) * smoothstep(0.0, 0.08, m_dir.y);
+			float moon_rain_fade = mix(1.0, 0.18, rain_w);
+			float moon_atmo = moon_horizon_fade * moon_presence * moon_rain_fade;
+			float moon_int_scale = mix(1.0, clamp(celestial_intensity * 1.65, 0.65, 1.25), night_moon_t);
+			float moon_disc_alpha = clamp(moon_disc_mask * moon_atmo * moon_int_scale, 0.0, 1.0);
+			float lit_disc_alpha = moon_disc_alpha * (1.0 - eclipse_sil_t);
+
+			vec3 moon_surface_col = eff_moon_disc_tint * moon_detail * eff_hdr_boost;
+			sky_col += eff_moon_halo_col * moon_halo * mix(0.35, 1.35, night_moon_t) * moon_atmo * (1.0 - eclipse_sil_t);
+			sky_col = mix(sky_col, max(sky_col, moon_surface_col), lit_disc_alpha);
+			// Silhueta escura em movimento sobrepondo o Sol na aproximação/totalidade do eclipse.
+			float sil_alpha = clamp(moon_disc_mask * moon_horizon_fade * eclipse_sil_t * mix(1.0, 0.55, rain_w), 0.0, 1.0);
+			sky_col = mix(sky_col, vec3(0.006, 0.008, 0.014), sil_alpha);
+			moon_occlude_mask = clamp(max(lit_disc_alpha, sil_alpha), 0.0, 1.0);
+			moon_disc_vis_cloud = lit_disc_alpha;
+		}
 	}
 
 	// 5. Estrelas esparsas para o estado Noite.
@@ -211,7 +264,7 @@ void sky() {
 		if (h > 0.986) {
 			float d = length(local_uv);
 			float twinkle = 0.72 + 0.28 * sin(TIME * 1.4 + h * 120.0);
-			star_mask = (1.0 - smoothstep(0.06, 0.24, d)) * smoothstep(0.08, 0.32, dir.y) * twinkle * star_intensity * mix(1.0, 0.48, blood_w);
+			star_mask = (1.0 - smoothstep(0.06, 0.24, d)) * smoothstep(0.08, 0.32, dir.y) * twinkle * star_intensity * mix(1.0, 0.48, blood_w) * (1.0 - moon_occlude_mask);
 		}
 	}
 
@@ -250,7 +303,8 @@ void sky() {
 		}
 
 		sky_col += vec3(0.75, 0.84, 0.95) * star_mask * (1.0 - cloud_alpha_mask);
-		sky_col = mix(sky_col, cloud_col, cloud_alpha_mask);
+		float cloud_mask_eff = cloud_alpha_mask * mix(1.0, mix(0.55, 0.96, rain_w), moon_disc_vis_cloud);
+		sky_col = mix(sky_col, cloud_col, cloud_mask_eff);
 	} else {
 		sky_col += vec3(0.75, 0.84, 0.95) * star_mask;
 	}
@@ -271,5 +325,5 @@ void sky() {
 	// 8. Submerso: evita vazamento do céu claro através da névoa subaquática.
 	sky_col = mix(sky_col, underwater_color.rgb, clamp(underwater_blend, 0.0, 1.0));
 
-	COLOR = clamp(sky_col, vec3(0.0), vec3(1.0));
+	COLOR = clamp(sky_col, vec3(0.0), vec3(6.0));
 }
