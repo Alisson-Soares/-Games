@@ -1,7 +1,7 @@
-[gd_resource type="ShaderMaterial" format=3]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://bqym25sx805ce"]
 
-[ext_resource type="Shader" path="res://weather/sky_procedural.gdshader" id="1_sky_shader"]
-[ext_resource type="Texture2D" path="res://weather/textures/moon_placeholder.png" id="2_moon_tex"]
+[ext_resource type="Shader" uid="uid://4akgxoocvtkd" path="res://weather/sky_procedural.gdshader" id="1_sky_shader"]
+[ext_resource type="Texture2D" uid="uid://dtetg3dwg00dl" path="res://weather/textures/moon_placeholder.png" id="2_moon_tex"]
 
 [resource]
 shader = ExtResource("1_sky_shader")
@@ -22,7 +22,21 @@ shader_parameter/star_intensity = 0.0
 shader_parameter/horizon_haze_height = 0.2
 shader_parameter/underwater_blend = 0.0
 shader_parameter/underwater_color = Color(0.03, 0.08, 0.11, 1)
+shader_parameter/sun_dir = Vector3(0, 0.5, -0.866)
 shader_parameter/moon_dir = Vector3(0, 0.5, 0.866)
+shader_parameter/core_color = Color(0.92, 0.95, 1, 1)
+shader_parameter/horizon_tint = Color(0.32, 0.14, 0.18, 1)
+shader_parameter/upper_lift_color = Color(0.96, 0.88, 0.9, 1)
+shader_parameter/cloud_tint_min = Color(0.45, 0.24, 0.28, 1)
+shader_parameter/cloud_tint_max = Color(0.78, 0.62, 0.66, 1)
+shader_parameter/sunset_weight = 0.0
+shader_parameter/rain_weight = 0.0
+shader_parameter/horizon_energy = 1.0
+shader_parameter/solar_eclipse_weight = 0.0
+shader_parameter/blood_moon_weight = 0.0
+shader_parameter/solar_eclipse_corona_color = Color(0.76, 0.84, 0.94, 1)
+shader_parameter/blood_moon_color = Color(0.58, 0.26, 0.22, 1)
+shader_parameter/blood_moon_halo_color = Color(0.3, 0.13, 0.12, 1)
 shader_parameter/moon_texture = ExtResource("2_moon_tex")
 shader_parameter/moon_disk_radius = 0.062
 shader_parameter/moon_tint_color = Color(0.84, 0.88, 0.94, 1)

@@ -28,10 +28,28 @@ var _refill_btn: Button = null
 var _unlimited_o2_check: CheckButton = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
+var _solar_header: Label = null
+var _time_slider_label: Label = null
+var _time_slider: HSlider = null
+var _time_value_label: Label = null
+var _time_preset_buttons: Dictionary = {}
+var _solar_clock_check: CheckButton = null
+var _time_scale_label: Label = null
+var _time_scale_buttons: Dictionary = {}
+var _penumbra_lbl: Label = null
+var _penumbra_slider: HSlider = null
+var _penumbra_value_label: Label = null
+var _reset_weather_debug_btn: Button = null
 var _rare_events_header: Label = null
 var _rare_events_label: Label = null
 var _rare_event_buttons: Dictionary = {}
 var _clear_rare_event_btn: Button = null
+var _day_advance_buttons: Dictionary = {}
+var _reset_solar_cd_btn: Button = null
+var _reset_blood_cd_btn: Button = null
+var _persist_debug_save_check: CheckButton = null
+var _orbital_telemetry_label: Label = null
+var _dragging_time_slider: bool = false
 var _psy_header: Label = null
 var _psy_buttons: Dictionary = {}
 var _auto_psy_btn: Button = null
@@ -238,6 +256,131 @@ func _build_ui() -> void:
 		weather_row.add_child(btn)
 		_weather_buttons[w_id] = btn
 
+	# --- Ciclo Solar e Penumbra ---
+	_solar_header = Label.new()
+	_solar_header.text = LocalizationManager.t("debug.solar_header")
+	_solar_header.add_theme_font_size_override("font_size", 14)
+	_solar_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_solar_header)
+
+	var time_row := HBoxContainer.new()
+	time_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	time_row.add_theme_constant_override("separation", 10)
+	content.add_child(time_row)
+
+	_time_slider_label = Label.new()
+	_time_slider_label.text = LocalizationManager.t("debug.solar_time_label")
+	_time_slider_label.custom_minimum_size = Vector2(145, 0)
+	_time_slider_label.add_theme_font_size_override("font_size", 13)
+	time_row.add_child(_time_slider_label)
+
+	_time_slider = HSlider.new()
+	_time_slider.name = "SolarTimeSlider"
+	_time_slider.min_value = 0.0
+	_time_slider.max_value = 0.999
+	_time_slider.step = 0.001
+	_time_slider.value = 0.25
+	_time_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_time_slider.focus_mode = Control.FOCUS_NONE
+	_time_slider.drag_started.connect(_on_time_slider_drag_started)
+	_time_slider.drag_ended.connect(_on_time_slider_drag_ended)
+	_time_slider.value_changed.connect(_on_time_slider_changed)
+	time_row.add_child(_time_slider)
+
+	_time_value_label = Label.new()
+	_time_value_label.name = "SolarTimeValueLabel"
+	_time_value_label.text = "06:00"
+	_time_value_label.custom_minimum_size = Vector2(58, 0)
+	_time_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	time_row.add_child(_time_value_label)
+
+	var time_presets_row := HFlowContainer.new()
+	time_presets_row.add_theme_constant_override("h_separation", 8)
+	time_presets_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(time_presets_row)
+
+	var t_defs: Array[Dictionary] = [
+		{"id": &"sunrise", "time": 0.25, "key": "debug.solar_presets.sunrise"},
+		{"id": &"midday", "time": 0.50, "key": "debug.solar_presets.midday"},
+		{"id": &"sunset", "time": 0.75, "key": "debug.solar_presets.sunset"},
+		{"id": &"twilight", "time": 0.79, "key": "debug.solar_presets.twilight"},
+		{"id": &"midnight", "time": 0.00, "key": "debug.solar_presets.midnight"},
+	]
+	for t_def: Dictionary in t_defs:
+		var t_id: StringName = t_def["id"]
+		var t_val: float = float(t_def["time"])
+		var t_btn := Button.new()
+		t_btn.name = "TimePreset_%s" % String(t_id)
+		t_btn.text = LocalizationManager.t(str(t_def["key"]))
+		t_btn.focus_mode = Control.FOCUS_NONE
+		t_btn.pressed.connect(set_solar_time.bind(t_val))
+		time_presets_row.add_child(t_btn)
+		_time_preset_buttons[t_id] = t_btn
+
+	var clock_row := HFlowContainer.new()
+	clock_row.add_theme_constant_override("h_separation", 8)
+	clock_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(clock_row)
+
+	_solar_clock_check = CheckButton.new()
+	_solar_clock_check.name = "SolarClockCheck"
+	_solar_clock_check.text = LocalizationManager.t("debug.solar_clock_check")
+	_solar_clock_check.button_pressed = true
+	_solar_clock_check.focus_mode = Control.FOCUS_NONE
+	_solar_clock_check.toggled.connect(_on_solar_clock_toggled)
+	clock_row.add_child(_solar_clock_check)
+
+	_time_scale_label = Label.new()
+	_time_scale_label.text = LocalizationManager.t("debug.time_scale_label")
+	_time_scale_label.add_theme_font_size_override("font_size", 12)
+	_time_scale_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clock_row.add_child(_time_scale_label)
+
+	for scale_val: float in [1.0, 10.0, 60.0]:
+		var s_btn := Button.new()
+		s_btn.name = "TimeScale_%dx" % int(scale_val)
+		s_btn.text = "%dx" % int(scale_val)
+		s_btn.focus_mode = Control.FOCUS_NONE
+		s_btn.pressed.connect(select_debug_time_scale.bind(scale_val))
+		clock_row.add_child(s_btn)
+		_time_scale_buttons[scale_val] = s_btn
+
+	var penumbra_row := HBoxContainer.new()
+	penumbra_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	penumbra_row.add_theme_constant_override("separation", 10)
+	content.add_child(penumbra_row)
+
+	_penumbra_lbl = Label.new()
+	_penumbra_lbl.text = LocalizationManager.t("debug.penumbra_label")
+	_penumbra_lbl.custom_minimum_size = Vector2(145, 0)
+	_penumbra_lbl.add_theme_font_size_override("font_size", 13)
+	penumbra_row.add_child(_penumbra_lbl)
+
+	_penumbra_slider = HSlider.new()
+	_penumbra_slider.name = "PenumbraDarknessSlider"
+	_penumbra_slider.min_value = 0.25
+	_penumbra_slider.max_value = 2.0
+	_penumbra_slider.step = 0.05
+	_penumbra_slider.value = 1.0
+	_penumbra_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_penumbra_slider.focus_mode = Control.FOCUS_NONE
+	_penumbra_slider.value_changed.connect(_on_penumbra_slider_changed)
+	penumbra_row.add_child(_penumbra_slider)
+
+	_penumbra_value_label = Label.new()
+	_penumbra_value_label.name = "PenumbraDarknessValueLabel"
+	_penumbra_value_label.text = "1.00x"
+	_penumbra_value_label.custom_minimum_size = Vector2(58, 0)
+	_penumbra_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	penumbra_row.add_child(_penumbra_value_label)
+
+	_reset_weather_debug_btn = Button.new()
+	_reset_weather_debug_btn.name = "ResetWeatherDebugButton"
+	_reset_weather_debug_btn.text = LocalizationManager.t("debug.reset_weather_debug_btn")
+	_reset_weather_debug_btn.focus_mode = Control.FOCUS_NONE
+	_reset_weather_debug_btn.pressed.connect(reset_weather_debug_overrides)
+	penumbra_row.add_child(_reset_weather_debug_btn)
+
 	# --- Eventos Raros ---
 	_rare_events_header = Label.new()
 	_rare_events_header.text = LocalizationManager.t("debug.rare_events_header")
@@ -274,6 +417,54 @@ func _build_ui() -> void:
 	_clear_rare_event_btn.focus_mode = Control.FOCUS_NONE
 	_clear_rare_event_btn.pressed.connect(clear_rare_event)
 	rare_row.add_child(_clear_rare_event_btn)
+
+	var days_row := HFlowContainer.new()
+	days_row.add_theme_constant_override("h_separation", 8)
+	days_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(days_row)
+
+	var day_defs: Array[Dictionary] = [
+		{"days": 1, "key": "debug.rare_events_advance_1d"},
+		{"days": 15, "key": "debug.rare_events_advance_15d"},
+		{"days": 45, "key": "debug.rare_events_advance_45d"},
+	]
+	for d_def: Dictionary in day_defs:
+		var d_val: int = int(d_def["days"])
+		var d_btn := Button.new()
+		d_btn.name = "AdvanceDays_%d" % d_val
+		d_btn.text = LocalizationManager.t(str(d_def["key"]))
+		d_btn.focus_mode = Control.FOCUS_NONE
+		d_btn.pressed.connect(advance_debug_days.bind(d_val))
+		days_row.add_child(d_btn)
+		_day_advance_buttons[d_val] = d_btn
+
+	_reset_solar_cd_btn = Button.new()
+	_reset_solar_cd_btn.name = "ResetSolarCooldownButton"
+	_reset_solar_cd_btn.text = LocalizationManager.t("debug.rare_events_reset_solar_cd")
+	_reset_solar_cd_btn.focus_mode = Control.FOCUS_NONE
+	_reset_solar_cd_btn.pressed.connect(reset_solar_eclipse_cooldown)
+	days_row.add_child(_reset_solar_cd_btn)
+
+	_reset_blood_cd_btn = Button.new()
+	_reset_blood_cd_btn.name = "ResetBloodCooldownButton"
+	_reset_blood_cd_btn.text = LocalizationManager.t("debug.rare_events_reset_blood_cd")
+	_reset_blood_cd_btn.focus_mode = Control.FOCUS_NONE
+	_reset_blood_cd_btn.pressed.connect(reset_blood_moon_cooldown)
+	days_row.add_child(_reset_blood_cd_btn)
+
+	_persist_debug_save_check = CheckButton.new()
+	_persist_debug_save_check.name = "PersistDebugSaveCheck"
+	_persist_debug_save_check.text = LocalizationManager.t("debug.rare_events_persist_check")
+	_persist_debug_save_check.button_pressed = false
+	_persist_debug_save_check.focus_mode = Control.FOCUS_NONE
+	days_row.add_child(_persist_debug_save_check)
+
+	_orbital_telemetry_label = Label.new()
+	_orbital_telemetry_label.name = "OrbitalTelemetryLabel"
+	_orbital_telemetry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_orbital_telemetry_label.add_theme_font_size_override("font_size", 11)
+	_orbital_telemetry_label.add_theme_color_override("font_color", Color(0.68, 0.80, 0.86, 0.92))
+	content.add_child(_orbital_telemetry_label)
 
 	# --- Ativar Psicose e Medo ---
 	_psy_header = Label.new()
@@ -396,6 +587,22 @@ func _apply_localized_texts() -> void:
 		var w_btn: Button = _weather_buttons[w_id] as Button
 		if w_btn != null:
 			w_btn.text = LocalizationManager.t("debug.weather.%s" % String(w_id))
+	if _solar_header != null:
+		_solar_header.text = LocalizationManager.t("debug.solar_header")
+	if _time_slider_label != null:
+		_time_slider_label.text = LocalizationManager.t("debug.solar_time_label")
+	for t_id: StringName in _time_preset_buttons.keys():
+		var t_btn: Button = _time_preset_buttons[t_id] as Button
+		if t_btn != null:
+			t_btn.text = LocalizationManager.t("debug.solar_presets.%s" % String(t_id))
+	if _solar_clock_check != null:
+		_solar_clock_check.text = LocalizationManager.t("debug.solar_clock_check")
+	if _time_scale_label != null:
+		_time_scale_label.text = LocalizationManager.t("debug.time_scale_label")
+	if _penumbra_lbl != null:
+		_penumbra_lbl.text = LocalizationManager.t("debug.penumbra_label")
+	if _reset_weather_debug_btn != null:
+		_reset_weather_debug_btn.text = LocalizationManager.t("debug.reset_weather_debug_btn")
 	if _rare_events_header != null:
 		_rare_events_header.text = LocalizationManager.t("debug.rare_events_header")
 	for r_id: StringName in _rare_event_buttons.keys():
@@ -404,6 +611,16 @@ func _apply_localized_texts() -> void:
 			r_btn.text = LocalizationManager.t("debug.rare_events.%s" % String(r_id))
 	if _clear_rare_event_btn != null:
 		_clear_rare_event_btn.text = LocalizationManager.t("debug.rare_events.clear")
+	for d_val: int in _day_advance_buttons.keys():
+		var d_btn: Button = _day_advance_buttons[d_val] as Button
+		if d_btn != null:
+			d_btn.text = LocalizationManager.t("debug.rare_events_advance_%dd" % d_val)
+	if _reset_solar_cd_btn != null:
+		_reset_solar_cd_btn.text = LocalizationManager.t("debug.rare_events_reset_solar_cd")
+	if _reset_blood_cd_btn != null:
+		_reset_blood_cd_btn.text = LocalizationManager.t("debug.rare_events_reset_blood_cd")
+	if _persist_debug_save_check != null:
+		_persist_debug_save_check.text = LocalizationManager.t("debug.rare_events_persist_check")
 	if _psy_header != null:
 		_psy_header.text = LocalizationManager.t("debug.psychosis_header")
 	for lvl: int in _psy_buttons.keys():
@@ -443,8 +660,20 @@ func sync_controls_from_systems() -> void:
 			_oxygen_value_label.text = "%.0f" % max_o2
 		if _unlimited_o2_check != null:
 			_unlimited_o2_check.button_pressed = _player.oxygen_system.unlimited_oxygen
+	if _weather != null:
+		if _time_slider != null and not _dragging_time_slider:
+			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
+		if _time_value_label != null:
+			_time_value_label.text = _format_hour_hhmm(_weather.get_hour_24())
+		if _solar_clock_check != null:
+			_solar_clock_check.button_pressed = _weather.solar_clock_enabled
+		if _penumbra_slider != null:
+			_penumbra_slider.value = clampf(_weather.get_debug_penumbra_darkness(), 0.25, 2.0)
+		if _penumbra_value_label != null:
+			_penumbra_value_label.text = "%.2fx" % _weather.get_debug_penumbra_darkness()
 	_syncing = false
 	_update_weather_button_highlight()
+	_update_time_scale_button_highlight()
 	_update_rare_event_button_highlight()
 
 
@@ -507,20 +736,42 @@ func refresh_readout() -> void:
 		elif active_ev == WeatherSystem.RareEventType.BLOOD_MOON:
 			ev_key = "debug.rare_events.blood_moon"
 			ev_weight_pct = roundi(clampf(_weather.get_blood_moon_weight(), 0.0, 1.0) * 100.0)
-		var hour_val: float = _weather.get_hour_24()
-		var hh: int = int(floor(hour_val)) % 24
-		var mm: int = int(floor((hour_val - floor(hour_val)) * 60.0)) % 60
+		var hhmm: String = _format_hour_hhmm(_weather.get_hour_24())
 		var solar_min: int = _weather.cycle_data.solar_eclipse_min_cooldown_days if _weather.cycle_data != null else 45
 		var blood_min: int = _weather.cycle_data.blood_moon_min_cooldown_days if _weather.cycle_data != null else 45
+		var solar_status: String = LocalizationManager.t("debug.rare_events_eligible" if _weather.is_solar_eclipse_eligible() else "debug.rare_events_cooldown")
+		var blood_status: String = LocalizationManager.t("debug.rare_events_eligible" if _weather.is_blood_moon_eligible() else "debug.rare_events_cooldown")
 		_rare_events_label.text = LocalizationManager.t("debug.rare_events_readout", {
 			"active": LocalizationManager.t(ev_key),
 			"weight": ev_weight_pct,
 			"day": _weather.get_day_count(),
-			"hour": "%02d:%02d" % [hh, mm],
+			"hour": hhmm,
 			"solar_cd": _weather.get_days_since_last_solar_eclipse(),
 			"solar_min": solar_min,
+			"solar_status": solar_status,
 			"blood_cd": _weather.get_days_since_last_blood_moon(),
 			"blood_min": blood_min,
+			"blood_status": blood_status,
+		})
+		if _time_value_label != null:
+			_time_value_label.text = hhmm
+		if _time_slider != null and not _dragging_time_slider and not _syncing:
+			_syncing = true
+			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
+			_syncing = false
+	if _orbital_telemetry_label != null and _weather != null:
+		var sun_dir: Vector3 = _weather.get_sun_direction()
+		var moon_dir: Vector3 = _weather.get_moon_direction()
+		var overlap_str: String = LocalizationManager.t("common.yes" if _weather.are_sun_and_moon_overlapping() else "common.no")
+		_orbital_telemetry_label.text = LocalizationManager.t("debug.orbital_telemetry_readout", {
+			"sun_y": "%+.3f" % sun_dir.y,
+			"moon_y": "%+.3f" % moon_dir.y,
+			"sep": "%.1f" % _weather.get_sun_moon_separation_degrees(),
+			"overlap": overlap_str,
+			"ecl": "%.2f" % _weather.get_solar_eclipse_weight(),
+			"blood": "%.2f" % _weather.get_blood_moon_weight(),
+			"hor_e": "%.2f" % _weather.get_surface_horizon_energy(),
+			"rain": "%.2f" % _weather.get_surface_rain_weight(),
 		})
 
 	if _dredge_label != null:
@@ -680,6 +931,118 @@ func clear_rare_event() -> void:
 	refresh_readout()
 
 
+func set_solar_time(time_normalized: float) -> void:
+	if _weather == null:
+		return
+	var clamped: float = clampf(time_normalized, 0.0, 0.999)
+	_weather.set_time_of_day(clamped)
+	if _time_slider != null and not _dragging_time_slider:
+		_syncing = true
+		_time_slider.value = clamped
+		_syncing = false
+	if _time_value_label != null:
+		_time_value_label.text = _format_hour_hhmm(_weather.get_hour_24())
+	_update_rare_event_button_highlight()
+	refresh_readout()
+
+
+func set_solar_clock_enabled(enabled: bool) -> void:
+	if _weather != null:
+		_weather.solar_clock_enabled = enabled
+	if _solar_clock_check != null and _solar_clock_check.button_pressed != enabled:
+		_syncing = true
+		_solar_clock_check.button_pressed = enabled
+		_syncing = false
+	refresh_readout()
+
+
+func select_debug_time_scale(scale_value: float) -> void:
+	if _weather == null:
+		return
+	_weather.set_debug_time_scale(scale_value)
+	_update_time_scale_button_highlight()
+	refresh_readout()
+
+
+func set_debug_penumbra_darkness(value: float) -> void:
+	var clamped: float = clampf(value, 0.25, 2.0)
+	if _weather != null:
+		_weather.set_debug_penumbra_darkness(clamped)
+	if _penumbra_slider != null:
+		_syncing = true
+		_penumbra_slider.value = clamped
+		_syncing = false
+	if _penumbra_value_label != null:
+		_penumbra_value_label.text = "%.2fx" % clamped
+	refresh_readout()
+
+
+func reset_weather_debug_overrides() -> void:
+	if _weather != null:
+		_weather.reset_debug_overrides()
+	if _penumbra_slider != null:
+		_syncing = true
+		_penumbra_slider.value = 1.0
+		_syncing = false
+	if _penumbra_value_label != null:
+		_penumbra_value_label.text = "1.00x"
+	_update_time_scale_button_highlight()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.status_weather_debug_reset")
+	refresh_readout()
+
+
+func is_debug_save_persistence_enabled() -> bool:
+	return _persist_debug_save_check != null and _persist_debug_save_check.button_pressed
+
+
+func advance_debug_days(days: int) -> void:
+	if _weather == null:
+		return
+	var persist: bool = is_debug_save_persistence_enabled()
+	_weather.advance_days(days, persist)
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.status_days_advanced", {
+			"days": maxi(days, 0),
+			"day": _weather.get_day_count(),
+			"persisted": LocalizationManager.t("common.on" if persist else "common.off"),
+		})
+	_update_rare_event_button_highlight()
+	refresh_readout()
+
+
+func reset_solar_eclipse_cooldown() -> void:
+	if _weather == null:
+		return
+	var persist: bool = is_debug_save_persistence_enabled()
+	_weather.set_days_since_last_solar_eclipse(0, persist)
+	var solar_min: int = _weather.cycle_data.solar_eclipse_min_cooldown_days if _weather.cycle_data != null else 45
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.status_solar_cd_reset", {
+			"min": solar_min,
+			"persisted": LocalizationManager.t("common.on" if persist else "common.off"),
+		})
+	refresh_readout()
+
+
+func reset_blood_moon_cooldown() -> void:
+	if _weather == null:
+		return
+	var persist: bool = is_debug_save_persistence_enabled()
+	_weather.set_days_since_last_blood_moon(0, persist)
+	var blood_min: int = _weather.cycle_data.blood_moon_min_cooldown_days if _weather.cycle_data != null else 45
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.status_blood_cd_reset", {
+			"min": blood_min,
+			"persisted": LocalizationManager.t("common.on" if persist else "common.off"),
+		})
+	refresh_readout()
+
+
+func get_orbital_telemetry_text() -> String:
+	return _orbital_telemetry_label.text if _orbital_telemetry_label != null else ""
+
+
 func trigger_psychosis_level(level: int) -> int:
 	if _psicose == null:
 		return 0
@@ -743,6 +1106,53 @@ func _on_unlimited_o2_toggled(enabled: bool) -> void:
 	if _settings != null:
 		_settings.unlimited_oxygen_enabled = enabled
 	refresh_readout()
+
+
+func _on_time_slider_drag_started() -> void:
+	_dragging_time_slider = true
+
+
+func _on_time_slider_drag_ended(_value_changed: bool) -> void:
+	_dragging_time_slider = false
+	if _time_slider != null and _weather != null:
+		_weather.set_time_of_day(_time_slider.value)
+		refresh_readout()
+
+
+func _on_time_slider_changed(value: float) -> void:
+	if _syncing:
+		return
+	if _weather != null:
+		_weather.set_time_of_day(value)
+	if _time_value_label != null:
+		var h_val: float = _weather.get_hour_24() if _weather != null else value * 24.0
+		_time_value_label.text = _format_hour_hhmm(h_val)
+	refresh_readout()
+
+
+func _on_solar_clock_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	if _weather != null:
+		_weather.solar_clock_enabled = enabled
+	refresh_readout()
+
+
+func _on_penumbra_slider_changed(value: float) -> void:
+	if _syncing:
+		return
+	if _weather != null:
+		_weather.set_debug_penumbra_darkness(value)
+	if _penumbra_value_label != null:
+		_penumbra_value_label.text = "%.2fx" % value
+	refresh_readout()
+
+
+func _format_hour_hhmm(hour_val: float) -> String:
+	var h_clamped: float = fposmod(hour_val, 24.0)
+	var hh: int = int(floor(h_clamped)) % 24
+	var mm: int = int(floor((h_clamped - floor(h_clamped)) * 60.0)) % 60
+	return "%02d:%02d" % [hh, mm]
 
 
 func _on_add_fear_pressed() -> void:
@@ -819,3 +1229,14 @@ func _update_rare_event_button_highlight() -> void:
 		var btn: Button = _rare_event_buttons[r_id] as Button
 		if btn != null:
 			btn.modulate = Color(0.55, 0.90, 0.98, 1.0) if r_id == active_id else Color(1.0, 1.0, 1.0, 0.85)
+
+
+func _update_time_scale_button_highlight() -> void:
+	if _weather == null:
+		return
+	var current_scale: float = _weather.get_debug_time_scale()
+	for scale_val: float in _time_scale_buttons.keys():
+		var btn: Button = _time_scale_buttons[scale_val] as Button
+		if btn != null:
+			var is_active: bool = is_equal_approx(current_scale, scale_val)
+			btn.modulate = Color(0.55, 0.90, 0.98, 1.0) if is_active else Color(1.0, 1.0, 1.0, 0.85)

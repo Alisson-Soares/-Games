@@ -25,12 +25,25 @@ var _wl_entry_radius := PackedVector4Array()
 
 func _ready() -> void:
 	add_to_group(&"ocean")
+	process_priority = 1
 	_wl_pos_range.resize(MAX_WATER_LIGHTS)
 	_wl_dir_type.resize(MAX_WATER_LIGHTS)
 	_wl_refract_depth.resize(MAX_WATER_LIGHTS)
 	_wl_angles_curve.resize(MAX_WATER_LIGHTS)
 	_wl_color_energy.resize(MAX_WATER_LIGHTS)
 	_wl_entry_radius.resize(MAX_WATER_LIGHTS)
+	if ocean_mesh != null:
+		var half_x: float = 144.0
+		var half_z: float = 144.0
+		if ocean_mesh.mesh is PlaneMesh:
+			var plane_cfg: PlaneMesh = ocean_mesh.mesh as PlaneMesh
+			half_x = plane_cfg.size.x * 0.5
+			half_z = plane_cfg.size.y * 0.5
+		var pad: float = 12.0
+		ocean_mesh.custom_aabb = AABB(
+			Vector3(-half_x - pad, -8.0, -half_z - pad),
+			Vector3((half_x + pad) * 2.0, 16.0, (half_z + pad) * 2.0)
+		)
 
 
 func _process(delta: float) -> void:

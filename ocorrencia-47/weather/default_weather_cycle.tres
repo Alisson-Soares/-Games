@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="WeatherCycleData" format=3]
+[gd_resource type="Resource" script_class="WeatherCycleData" format=3 uid="uid://c88rp5myo1yuq"]
 
-[ext_resource type="Script" path="res://weather/weather_cycle_data.gd" id="1_oodqb"]
+[ext_resource type="Script" uid="uid://cd6vuu76p0am8" path="res://weather/weather_cycle_data.gd" id="1_oodqb"]
 
 [sub_resource type="Curve" id="Curve_ewrhb"]
 _data = [Vector2(0, 0.24), 0.0, 0.0, 0, 0, Vector2(0.17, 0.22), 0.0, 0.0, 0, 0, Vector2(0.22, 0.14), 0.0, 0.0, 0, 0, Vector2(0.25, 0.16), 0.0, 0.0, 0, 0, Vector2(0.31, 0.42), 0.0, 0.0, 0, 0, Vector2(0.4, 0.64), 0.0, 0.0, 0, 0, Vector2(0.5, 0.68), 0.0, 0.0, 0, 0, Vector2(0.6, 0.64), 0.0, 0.0, 0, 0, Vector2(0.69, 0.42), 0.0, 0.0, 0, 0, Vector2(0.75, 0.16), 0.0, 0.0, 0, 0, Vector2(0.78, 0.14), 0.0, 0.0, 0, 0, Vector2(0.83, 0.22), 0.0, 0.0, 0, 0, Vector2(1, 0.24), 0.0, 0.0, 0, 0]
@@ -54,9 +54,3 @@ ambient_energy_curve = SubResource("Curve_ewrhb")
 fog_energy_curve = SubResource("Curve_et417")
 sun_energy_curve = SubResource("Curve_8ff3m")
 sky_contribution_curve = SubResource("Curve_2poyb")
-moon_orbit_plane_angle_degrees = 55.0
-moon_orbit_speed_ratio = 0.965
-moon_crossing_time_of_day = -1.0
-moon_min_normal_separation_degrees = 38.0
-moon_eclipse_overlap_start_degrees = 6.5
-moon_eclipse_totality_degrees = 1.6

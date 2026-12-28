@@ -1,25 +1,92 @@
-[gd_scene format=3]
+[gd_scene format=4 uid="uid://dlq824g20qd77"]
 
-[ext_resource type="Script" path="res://map/ocean/ocean.gd" id="1_ocean"]
-[ext_resource type="Shader" path="res://map/ocean/ocean.gdshader" id="2_shader"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_state_machine.gd" id="3_osm"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_waves_node.gd" id="4_waves"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_seabed_node.gd" id="5_seabed"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/ocean_player_interact.gd" id="6_pinteract"]
-[ext_resource type="Script" path="res://map/ocean/ambient/marine_ambient.gd" id="7_ambient"]
-[ext_resource type="Script" path="res://map/ocean/ambient/marine_snow.gd" id="8_snow"]
-[ext_resource type="Script" path="res://map/ocean/ambient/common_schools.gd" id="9_common"]
-[ext_resource type="Script" path="res://map/ocean/ambient/bioluminescent_school.gd" id="10_biolum"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/seabed_chunk_terrain.gd" id="11_seabed_terrain"]
+[ext_resource type="Script" uid="uid://dshpfumq3jleb" path="res://map/ocean/ocean.gd" id="1_ocean"]
+[ext_resource type="Shader" uid="uid://btlappqv2ko4t" path="res://map/ocean/ocean.gdshader" id="2_shader"]
+[ext_resource type="Script" uid="uid://cd1shp53k277k" path="res://map/ocean/ocean_state/ocean_state_machine.gd" id="3_osm"]
+[ext_resource type="Script" uid="uid://c5vo7fb4xyi51" path="res://map/ocean/ocean_state/ocean_waves_node.gd" id="4_waves"]
+[ext_resource type="Script" uid="uid://cipvmf6c3qrn6" path="res://map/ocean/ocean_state/ocean_seabed_node.gd" id="5_seabed"]
+[ext_resource type="Script" uid="uid://cpor4ys1cq1k7" path="res://map/ocean/ocean_state/ocean_player_interact.gd" id="6_pinteract"]
+[ext_resource type="Script" uid="uid://bm7gfkdyxdoc" path="res://map/ocean/ambient/marine_ambient.gd" id="7_ambient"]
+[ext_resource type="Script" uid="uid://iewmob1yvm7k" path="res://map/ocean/ambient/marine_snow.gd" id="8_snow"]
+[ext_resource type="Script" uid="uid://b23nsipgycqnx" path="res://map/ocean/ocean_state/seabed_biome_definition.gd" id="9_7mpu1"]
+[ext_resource type="Script" uid="uid://bpafw71t2dpaw" path="res://map/ocean/ambient/common_schools.gd" id="9_common"]
+[ext_resource type="Script" uid="uid://cx4703nh21j1o" path="res://map/ocean/ambient/bioluminescent_school.gd" id="10_biolum"]
+[ext_resource type="Script" uid="uid://c0nlxcjw638c8" path="res://map/ocean/ocean_state/seabed_chunk_terrain.gd" id="11_seabed_terrain"]
 [ext_resource type="Material" path="res://map/ocean/seabed_material.tres" id="12_seabed_mat"]
-[ext_resource type="Script" path="res://map/ocean/ocean_state/seabed_biomes.gd" id="13_seabed_biomes"]
-
-[sub_resource type="Resource" id="Resource_seabed_biomes"]
-script = ExtResource("13_seabed_biomes")
+[ext_resource type="Script" uid="uid://cg5674t4538ii" path="res://map/ocean/ocean_state/seabed_biomes.gd" id="13_seabed_biomes"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ocean"]
 render_priority = 0
 shader = ExtResource("2_shader")
+shader_parameter/wave_time = 0.0
+shader_parameter/wave_speed_scale = 1.0
+shader_parameter/wave_amplitude_scale = 1.0
+shader_parameter/wave_1 = Vector4(1, 0.35, 0.16, 26)
+shader_parameter/wave_2 = Vector4(0.3, 0.95, 0.13, 17)
+shader_parameter/wave_3 = Vector4(-0.65, 0.75, 0.1, 11)
+shader_parameter/wave_4 = Vector4(0.85, -0.5, 0.08, 6.5)
+shader_parameter/deep_color = Color(0.02, 0.055, 0.085, 1)
+shader_parameter/crest_color = Color(0.07, 0.14, 0.18, 1)
+shader_parameter/foam_color = Color(0.55, 0.64, 0.68, 1)
+shader_parameter/boat_mask_enabled = false
+shader_parameter/boat_inv_transform = Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+shader_parameter/cabin_box_center = Vector3(-1.155, 0.937, 0.033)
+shader_parameter/cabin_box_half_extents = Vector3(1.186, 0.669, 0.78)
+shader_parameter/water_mask_enabled = false
+shader_parameter/water_mask_shape_type = 0
+shader_parameter/water_mask_inv_transform = Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+shader_parameter/water_mask_params = Vector4(2.821, 0.6815, 0.812, 0)
+shader_parameter/water_mask_taper = Vector2(0, 1)
+shader_parameter/water_mask_plane_count = 0
+shader_parameter/water_mask_planes = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/bow_trail_count = 0
+shader_parameter/bow_trail_pos = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/bow_trail_meta = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/bow_trail_bounds = Vector4(0, 0, 0, 0)
+shader_parameter/bow_wake_spread_speed = 2.05
+shader_parameter/bow_wake_amplitude = 0.16
+shader_parameter/calm_zone_count = 0
+shader_parameter/calm_zones = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/coast_min_wave_scale = 0.28
+shader_parameter/boat_calm_enabled = false
+shader_parameter/boat_calm_center = Vector2(0, 0)
+shader_parameter/boat_calm_inner_radius = 4.5
+shader_parameter/boat_calm_outer_radius = 16.0
+shader_parameter/boat_min_wave_scale = 0.58
+shader_parameter/wave_variation_enabled = true
+shader_parameter/wave_variation_scale = 0.018
+shader_parameter/wave_variation_drift = Vector2(0.011, 0.007)
+shader_parameter/wave_variation_min = 0.42
+shader_parameter/wave_variation_max = 1.42
+shader_parameter/boat_max_variation_scale = 1.0
+shader_parameter/wave_variation_seed_offset = Vector4(13.7, -27.4, -41.2, 19.8)
+shader_parameter/water_light_count = 0
+shader_parameter/water_light_pos_range = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_light_dir_type = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_light_refract_depth = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_light_angles_curve = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_light_color_energy = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_light_entry_radius = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/water_level_y = 0.0
+shader_parameter/camera_underwater_blend = 0.0
+shader_parameter/surface_light_tint = Color(0.46, 0.68, 0.78, 1)
+shader_parameter/surface_light_brighten = 1.1
+shader_parameter/underwater_ceiling_color = Color(0.012, 0.032, 0.052, 1)
+shader_parameter/underwater_light_tint = Color(0.75, 0.92, 0.98, 1)
+shader_parameter/underwater_origin_intensity = 1.85
+shader_parameter/underwater_light_wave_warp = 0.42
+shader_parameter/underwater_light_facet_contrast = 0.72
+shader_parameter/underwater_light_noise_strength = 0.55
+shader_parameter/underwater_light_noise_scale = 1.65
+shader_parameter/underwater_light_noise_speed = 0.45
+shader_parameter/solar_dir = Vector3(0, 0.5, -0.866)
+shader_parameter/lunar_dir = Vector3(0, 0.5, 0.866)
+shader_parameter/surface_solar_color = Color(0.89, 0.93, 0.98, 1)
+shader_parameter/surface_solar_horizon_color = Color(0.4, 0.5, 0.59, 1)
+shader_parameter/surface_solar_intensity = 0.85
+shader_parameter/surface_moon_color = Color(0.55, 0.68, 0.88, 1)
+shader_parameter/surface_moon_intensity = 0.0
+shader_parameter/surface_rain_weight = 0.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ocean"]
 material = SubResource("ShaderMaterial_ocean")
@@ -27,27 +94,64 @@ size = Vector2(288, 288)
 subdivide_width = 192
 subdivide_depth = 192
 
-[node name="Ocean" type="Node3D"]
+[sub_resource type="Resource" id="Resource_uppie"]
+script = ExtResource("9_7mpu1")
+biome_id = &"shallow"
+display_name = "Águas Rasas"
+base_color = Color(0.3, 0.32, 0.29, 1)
+deep_color = Color(0.17, 0.23, 0.24, 1)
+slope_color = Color(0.09, 0.11, 0.13, 1)
+light_attenuation = 0.18
+
+[sub_resource type="Resource" id="Resource_2qre5"]
+script = ExtResource("9_7mpu1")
+biome_id = &"oceanic"
+display_name = "Águas Oceânicas"
+min_depth = 15.0
+max_depth = 50.0
+raw_weight_min = 40.0
+raw_weight_max = 80.0
+base_color = Color(0.1, 0.15, 0.2, 1)
+deep_color = Color(0.055, 0.085, 0.13, 1)
+slope_color = Color(0.09, 0.11, 0.13, 1)
+light_attenuation = 0.58
+
+[sub_resource type="Resource" id="Resource_b0dci"]
+script = ExtResource("9_7mpu1")
+biome_id = &"abyssal"
+display_name = "Águas Abissais"
+min_depth = 50.0
+max_depth = 125.0
+raw_weight_min = 5.0
+raw_weight_max = 15.0
+base_color = Color(0.025, 0.038, 0.058, 1)
+deep_color = Color(0.008, 0.012, 0.022, 1)
+slope_color = Color(0.09, 0.11, 0.13, 1)
+light_attenuation = 0.94
+
+[sub_resource type="Resource" id="Resource_seabed_biomes"]
+script = ExtResource("13_seabed_biomes")
+definitions = Array[ExtResource("9_7mpu1")]([SubResource("Resource_uppie"), SubResource("Resource_2qre5"), SubResource("Resource_b0dci")])
+
+[node name="Ocean" type="Node3D" unique_id=1434541544]
 script = ExtResource("1_ocean")
 
-[node name="OceanMesh" type="MeshInstance3D" parent="."]
+[node name="OceanMesh" type="MeshInstance3D" parent="." unique_id=429905053]
 mesh = SubResource("PlaneMesh_ocean")
 
-[node name="OceanStateMachine" type="Node" parent="."]
+[node name="OceanStateMachine" type="Node" parent="." unique_id=1937947149]
 script = ExtResource("3_osm")
 
-[node name="WavesNode" type="Node" parent="OceanStateMachine"]
+[node name="WavesNode" type="Node" parent="OceanStateMachine" unique_id=2040928370]
 script = ExtResource("4_waves")
-ocean_mesh_path = NodePath("../../OceanMesh")
 
-[node name="SeabedNode" type="Node" parent="OceanStateMachine"]
+[node name="SeabedNode" type="Node" parent="OceanStateMachine" unique_id=72158723]
 script = ExtResource("5_seabed")
-seabed_terrain_path = NodePath("../../SeabedTerrain")
 
-[node name="PlayerInteract" type="Node" parent="OceanStateMachine"]
+[node name="PlayerInteract" type="Node" parent="OceanStateMachine" unique_id=749170722]
 script = ExtResource("6_pinteract")
 
-[node name="SeabedTerrain" type="StaticBody3D" parent="."]
+[node name="SeabedTerrain" type="StaticBody3D" parent="." unique_id=1501532448]
 script = ExtResource("11_seabed_terrain")
 surface_material = ExtResource("12_seabed_mat")
 biomes = SubResource("Resource_seabed_biomes")
@@ -57,14 +161,14 @@ haze_enabled = false
 grass_lift_enabled = false
 snow_lift_enabled = false
 
-[node name="Ambient" type="Node3D" parent="."]
+[node name="Ambient" type="Node3D" parent="." unique_id=1941552160]
 script = ExtResource("7_ambient")
 
-[node name="MarineSnow" type="Node3D" parent="Ambient"]
+[node name="MarineSnow" type="Node3D" parent="Ambient" unique_id=1046228880]
 script = ExtResource("8_snow")
 
-[node name="CommonSchools" type="Node3D" parent="Ambient"]
+[node name="CommonSchools" type="Node3D" parent="Ambient" unique_id=936752470]
 script = ExtResource("9_common")
 
-[node name="BioluminescentSchool" type="Node3D" parent="Ambient"]
+[node name="BioluminescentSchool" type="Node3D" parent="Ambient" unique_id=1113935529]
 script = ExtResource("10_biolum")

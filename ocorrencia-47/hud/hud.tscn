@@ -9,19 +9,19 @@ shader_parameter/intensity = 0.0
 shader_parameter/vignette_color = Color(0.01, 0.015, 0.025, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_oxy_bg"]
-bg_color = Color(0.05, 0.08, 0.12, 0.78)
+bg_color = Color(0.045, 0.065, 0.088, 0.72)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.35, 0.48, 0.62, 0.65)
+border_color = Color(0.3, 0.39, 0.46, 0.56)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_oxy_fill"]
-bg_color = Color(0.42, 0.8, 0.96, 1)
+bg_color = Color(0.36, 0.56, 0.64, 0.95)
 corner_radius_top_left = 2
 corner_radius_top_right = 2
 corner_radius_bottom_right = 2

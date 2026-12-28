@@ -43,6 +43,15 @@ const INVALID_NIGHT_ID: int = -999999
 @export var transition_speed: float = 2.8
 @export var rain_height_offset: float = 13.0
 
+@export_group("Rain Layers")
+@export var rain_wind_dir: Vector3 = Vector3(0.24, -1.0, 0.14)
+@export var rain_near_height_offset: float = 10.0
+@export var rain_spray_height_offset: float = 0.55
+@export var rain_near_inner_radius_open: float = 1.45
+@export var rain_near_inner_radius_cabin: float = 3.0
+@export var rain_spray_inner_radius_open: float = 4.5
+@export var rain_spray_inner_radius_cabin: float = 6.2
+
 @export_group("Solar Cycle")
 @export var cycle_data: WeatherCycleData = null
 @export var solar_clock_enabled: bool = true
@@ -51,10 +60,24 @@ const INVALID_NIGHT_ID: int = -999999
 @export var persist_rare_event_timers: bool = true
 @export var rare_event_state_path: String = "user://weather_cycle_state.cfg"
 
+@export_group("Debug Overrides")
+@export_range(0.0, 240.0, 0.5) var debug_time_scale: float = 1.0:
+	set(value):
+		debug_time_scale = clampf(value, 0.0, 240.0)
+@export_range(0.25, 2.0, 0.05) var debug_penumbra_darkness: float = 1.0:
+	set(value):
+		debug_penumbra_darkness = clampf(value, 0.25, 2.0)
+		if is_inside_tree() and not _current_surface.is_empty():
+			_apply_sky_and_light_surface()
+			if water_atmosphere == null:
+				_apply_environment_surface_fallback()
+
 @onready var world_env: WorldEnvironment = $WorldEnvironment as WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $DirectionalLight3D as DirectionalLight3D
 @onready var water_atmosphere: WaterAtmosphere = $WaterAtmosphere as WaterAtmosphere
 @onready var rain_particles: GPUParticles3D = get_node_or_null(NodePath("RainParticles")) as GPUParticles3D
+@onready var rain_near_particles: GPUParticles3D = get_node_or_null(NodePath("RainNearParticles")) as GPUParticles3D
+@onready var rain_spray_particles: GPUParticles3D = get_node_or_null(NodePath("RainSprayParticles")) as GPUParticles3D
 
 var _runtime_env: Environment = null
 var _runtime_sky: Sky = null
@@ -100,6 +123,17 @@ var _blocked_blood_night_id: int = INVALID_NIGHT_ID
 var _consumed_solar_eclipse_day_id: int = -1
 var _solar_eclipse_weight: float = 0.0
 var _blood_moon_weight: float = 0.0
+var _surface_horizon_energy: float = 0.0
+var _suppress_rare_event_autosave: bool = false
+var _rain_far_mat: StandardMaterial3D = null
+var _rain_near_mat: StandardMaterial3D = null
+var _rain_spray_mat: StandardMaterial3D = null
+var _rain_far_proc: ParticleProcessMaterial = null
+var _rain_near_proc: ParticleProcessMaterial = null
+var _rain_spray_proc: ParticleProcessMaterial = null
+var _last_rain_submerged: bool = false
+var _last_rain_in_cabin: bool = false
+var _last_rain_water_y: float = 0.0
 
 
 func _ready() -> void:
@@ -278,6 +312,39 @@ func get_surface_moon_intensity() -> float:
 	return _surface_moon_intensity
 
 
+func get_surface_horizon_energy() -> float:
+	return _surface_horizon_energy
+
+
+func get_surface_rain_weight() -> float:
+	return _surface_rain_weight
+
+
+func set_debug_time_scale(scale: float) -> void:
+	debug_time_scale = scale
+
+
+func get_debug_time_scale() -> float:
+	return debug_time_scale
+
+
+func set_debug_penumbra_darkness(value: float) -> void:
+	debug_penumbra_darkness = value
+
+
+func get_debug_penumbra_darkness() -> float:
+	return debug_penumbra_darkness
+
+
+func reset_debug_overrides() -> void:
+	debug_time_scale = 1.0
+	debug_penumbra_darkness = 1.0
+	if is_inside_tree() and not _current_surface.is_empty():
+		_apply_sky_and_light_surface()
+		if water_atmosphere == null:
+			_apply_environment_surface_fallback()
+
+
 func get_runtime_environment() -> Environment:
 	return _runtime_env
 
@@ -407,20 +474,25 @@ func is_blood_moon_eligible() -> bool:
 	return _days_since_last_blood_moon >= maxi(data.blood_moon_min_cooldown_days, 1)
 
 
-func set_days_since_last_solar_eclipse(days: int) -> void:
+func set_days_since_last_solar_eclipse(days: int, persist_state: bool = true) -> void:
 	_days_since_last_solar_eclipse = maxi(days, 0)
-	_auto_save_rare_event_state()
+	if persist_state:
+		_auto_save_rare_event_state()
 
 
-func set_days_since_last_blood_moon(days: int) -> void:
+func set_days_since_last_blood_moon(days: int, persist_state: bool = true) -> void:
 	_days_since_last_blood_moon = maxi(days, 0)
-	_auto_save_rare_event_state()
+	if persist_state:
+		_auto_save_rare_event_state()
 
 
-func advance_days(days: int) -> void:
+func advance_days(days: int, persist_state: bool = true) -> void:
 	var count: int = maxi(days, 0)
 	if count == 0:
 		return
+	var prev_suppress: bool = _suppress_rare_event_autosave
+	if not persist_state:
+		_suppress_rare_event_autosave = true
 	for _i: int in range(count):
 		_on_day_incremented()
 	_evaluate_rare_event_rolls()
@@ -428,7 +500,9 @@ func advance_days(days: int) -> void:
 	_update_rare_event_weights()
 	if not _current_surface.is_empty():
 		_apply_sky_and_light_surface()
-	_auto_save_rare_event_state()
+	_suppress_rare_event_autosave = prev_suppress
+	if persist_state:
+		_auto_save_rare_event_state()
 	solar_time_updated.emit(_time_of_day, _sun_direction, _day_count)
 
 
@@ -535,14 +609,267 @@ func load_rare_event_state(path: String = "") -> Error:
 	return OK
 
 
-func update_rain_particles(cam_pos: Vector3, underwater_blend: float) -> void:
+func get_rain_layer_nodes() -> Array[GPUParticles3D]:
+	var layers: Array[GPUParticles3D] = []
+	if rain_particles != null:
+		layers.append(rain_particles)
+	if rain_near_particles != null:
+		layers.append(rain_near_particles)
+	if rain_spray_particles != null:
+		layers.append(rain_spray_particles)
+	return layers
+
+
+func update_rain_particles(
+	cam_pos: Vector3,
+	underwater_blend: float,
+	water_level_y: float = 0.0,
+	inside_cabin: bool = false
+) -> void:
+	var resolved_water_y: float = water_level_y
+	if _ocean != null and is_instance_valid(_ocean):
+		resolved_water_y = _ocean.get_wave_height(cam_pos)
+
+	var cam_in_cabin: bool = inside_cabin or (
+		_ocean != null and is_instance_valid(_ocean) and _ocean.is_point_inside_cabin(cam_pos)
+	)
+	var blocked_by_boat: bool = cam_in_cabin or (
+		_ocean != null and is_instance_valid(_ocean) and _ocean.is_point_blocked_by_boat(cam_pos)
+	)
+	var is_submerged: bool = (underwater_blend >= 0.25) or ((not blocked_by_boat) and (cam_pos.y < resolved_water_y - 0.02))
+
+	_last_rain_submerged = is_submerged
+	_last_rain_in_cabin = cam_in_cabin
+	_last_rain_water_y = resolved_water_y
+
+	var wind_n: Vector3 = _get_normalized_rain_wind()
+	var inv_fall: float = maxf(-wind_n.y, 0.25)
+	var drift_per_m := Vector3(wind_n.x / inv_fall, 0.0, wind_n.z / inv_fall)
+
+	if rain_particles != null:
+		rain_particles.global_position = cam_pos + Vector3(0.0, rain_height_offset, 0.0) - drift_per_m * rain_height_offset
+	if rain_near_particles != null:
+		rain_near_particles.global_position = cam_pos + Vector3(0.0, rain_near_height_offset, 0.0) - drift_per_m * rain_near_height_offset
+	if rain_spray_particles != null:
+		rain_spray_particles.global_position = Vector3(cam_pos.x, resolved_water_y + rain_spray_height_offset, cam_pos.z)
+
+	if _rain_near_proc != null:
+		_rain_near_proc.emission_ring_inner_radius = rain_near_inner_radius_cabin if cam_in_cabin else rain_near_inner_radius_open
+	if _rain_spray_proc != null:
+		_rain_spray_proc.emission_ring_inner_radius = rain_spray_inner_radius_cabin if cam_in_cabin else rain_spray_inner_radius_open
+
+	_sync_rain_layers_visuals()
+
+
+func _get_normalized_rain_wind() -> Vector3:
+	var w: Vector3 = rain_wind_dir
+	if w.y > -0.25:
+		w.y = -1.0
+	if w.length_squared() < 0.0001:
+		return Vector3(0.24, -1.0, 0.14).normalized()
+	return w.normalized()
+
+
+func _setup_rain_layers() -> void:
 	if rain_particles == null:
-		return
-	var rain_strength: float = float(_current_surface.get("rain_strength", 0.0))
-	var active_surface: bool = underwater_blend < 0.25
-	rain_particles.global_position = cam_pos + Vector3(0.0, rain_height_offset, 0.0)
-	rain_particles.emitting = rain_strength > 0.25 and active_surface
-	rain_particles.visible = rain_strength > 0.05 and underwater_blend < 0.5
+		rain_particles = GPUParticles3D.new()
+		rain_particles.name = "RainParticles"
+		add_child(rain_particles)
+	if rain_near_particles == null:
+		rain_near_particles = GPUParticles3D.new()
+		rain_near_particles.name = "RainNearParticles"
+		add_child(rain_near_particles)
+	if rain_spray_particles == null:
+		rain_spray_particles = GPUParticles3D.new()
+		rain_spray_particles.name = "RainSprayParticles"
+		add_child(rain_spray_particles)
+
+	var wind_n: Vector3 = _get_normalized_rain_wind()
+	var horiz_wind := Vector3(wind_n.x, 0.12, wind_n.z)
+	if horiz_wind.length_squared() < 0.0001:
+		horiz_wind = Vector3(0.86, 0.12, 0.50)
+	horiz_wind = horiz_wind.normalized()
+
+	# Camada 1 — Cortina distante (fundo fino e fechado)
+	_rain_far_proc = _ensure_rain_process_material(rain_particles)
+	_rain_far_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	_rain_far_proc.emission_ring_axis = Vector3.UP
+	_rain_far_proc.emission_ring_height = 2.0
+	_rain_far_proc.emission_ring_radius = 28.0
+	_rain_far_proc.emission_ring_inner_radius = 6.5
+	_rain_far_proc.direction = wind_n
+	_rain_far_proc.spread = 2.5
+	_rain_far_proc.initial_velocity_min = 19.0
+	_rain_far_proc.initial_velocity_max = 24.0
+	_rain_far_proc.gravity = Vector3(0.0, -4.0, 0.0)
+	_rain_far_mat = _ensure_rain_draw_material(rain_particles, Vector2(0.016, 0.92), false)
+	_rain_far_mat.albedo_color = Color(0.50, 0.58, 0.63, 0.20)
+	rain_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_particles.visibility_aabb = AABB(Vector3(-34.0, -30.0, -34.0), Vector3(68.0, 36.0, 68.0))
+	rain_particles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	rain_particles.amount = 900
+	rain_particles.lifetime = 1.1
+	rain_particles.preprocess = 0.5
+	rain_particles.fixed_fps = 30
+	rain_particles.emitting = false
+	rain_particles.visible = false
+
+	# Camada 2 — Gotas próximas (peso e velocidade, mesma inclinação de vento)
+	_rain_near_proc = _ensure_rain_process_material(rain_near_particles)
+	_rain_near_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	_rain_near_proc.emission_ring_axis = Vector3.UP
+	_rain_near_proc.emission_ring_height = 1.6
+	_rain_near_proc.emission_ring_radius = 9.5
+	_rain_near_proc.emission_ring_inner_radius = rain_near_inner_radius_open
+	_rain_near_proc.direction = wind_n
+	_rain_near_proc.spread = 2.0
+	_rain_near_proc.initial_velocity_min = 27.0
+	_rain_near_proc.initial_velocity_max = 33.0
+	_rain_near_proc.gravity = Vector3(0.0, -9.8, 0.0)
+	_rain_near_mat = _ensure_rain_draw_material(rain_near_particles, Vector2(0.022, 0.46), false)
+	_rain_near_mat.albedo_color = Color(0.56, 0.64, 0.70, 0.34)
+	rain_near_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_near_particles.visibility_aabb = AABB(Vector3(-14.0, -22.0, -14.0), Vector3(28.0, 26.0, 28.0))
+	rain_near_particles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	rain_near_particles.amount = 460
+	rain_near_particles.lifetime = 0.65
+	rain_near_particles.preprocess = 0.35
+	rain_near_particles.fixed_fps = 30
+	rain_near_particles.emitting = false
+	rain_near_particles.visible = false
+
+	# Camada 3 — Spray / névoa baixa rente à água (~0.0–1.5 m)
+	_rain_spray_proc = _ensure_rain_process_material(rain_spray_particles)
+	_rain_spray_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	_rain_spray_proc.emission_ring_axis = Vector3.UP
+	_rain_spray_proc.emission_ring_height = 0.85
+	_rain_spray_proc.emission_ring_radius = 24.0
+	_rain_spray_proc.emission_ring_inner_radius = rain_spray_inner_radius_open
+	_rain_spray_proc.direction = horiz_wind
+	_rain_spray_proc.spread = 28.0
+	_rain_spray_proc.initial_velocity_min = 1.4
+	_rain_spray_proc.initial_velocity_max = 3.2
+	_rain_spray_proc.gravity = Vector3(0.0, -0.35, 0.0)
+	_rain_spray_proc.scale_min = 0.8
+	_rain_spray_proc.scale_max = 1.6
+	_rain_spray_proc.color_ramp = _build_spray_fade_ramp()
+	_rain_spray_mat = _ensure_rain_draw_material(rain_spray_particles, Vector2(2.6, 1.1), true)
+	_rain_spray_mat.albedo_color = Color(0.36, 0.44, 0.49, 0.14)
+	_rain_spray_mat.albedo_texture = _build_soft_spray_texture()
+	rain_spray_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_spray_particles.visibility_aabb = AABB(Vector3(-28.0, -3.0, -28.0), Vector3(56.0, 7.0, 56.0))
+	rain_spray_particles.amount = 180
+	rain_spray_particles.lifetime = 1.6
+	rain_spray_particles.preprocess = 0.6
+	rain_spray_particles.fixed_fps = 24
+	rain_spray_particles.emitting = false
+	rain_spray_particles.visible = false
+
+
+func _ensure_rain_process_material(node: GPUParticles3D) -> ParticleProcessMaterial:
+	var proc: ParticleProcessMaterial = null
+	if node.process_material is ParticleProcessMaterial:
+		proc = (node.process_material as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
+	else:
+		proc = ParticleProcessMaterial.new()
+	node.process_material = proc
+	return proc
+
+
+func _ensure_rain_draw_material(node: GPUParticles3D, quad_size: Vector2, is_spray: bool) -> StandardMaterial3D:
+	var quad: QuadMesh = null
+	if node.draw_pass_1 is QuadMesh:
+		quad = (node.draw_pass_1 as QuadMesh).duplicate() as QuadMesh
+	else:
+		quad = QuadMesh.new()
+	quad.size = quad_size
+	var mat: StandardMaterial3D = null
+	if quad.material is StandardMaterial3D:
+		mat = (quad.material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		mat = StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if is_spray:
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.particles_anim_h_frames = 1
+		mat.particles_anim_v_frames = 1
+		mat.particles_anim_loop = false
+	else:
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	quad.material = mat
+	node.draw_pass_1 = quad
+	return mat
+
+
+func _build_soft_spray_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.85),
+		Color(1.0, 1.0, 1.0, 0.28),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.gradient = grad
+	return tex
+
+
+func _build_spray_fade_ramp() -> GradientTexture1D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.22, 0.72, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.82),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var ramp := GradientTexture1D.new()
+	ramp.width = 32
+	ramp.gradient = grad
+	return ramp
+
+
+func _sync_rain_layers_visuals() -> void:
+	var rain_strength: float = clampf(float(_current_surface.get("rain_strength", 0.0)), 0.0, 1.0)
+	var should_emit: bool = (not _last_rain_submerged) and rain_strength > 0.03
+	var ratio: float = clampf(rain_strength, 0.05, 1.0)
+
+	var night_blend: float = 0.0
+	if night_rain_override or current_weather == WeatherState.NIGHT:
+		night_blend = 1.0
+	else:
+		night_blend = clampf(1.0 - smoothstep(-0.18, 0.06, _sun_direction.y), 0.0, 1.0)
+	night_blend = maxf(night_blend, clampf(_solar_eclipse_weight * 0.85, 0.0, 1.0))
+
+	if _rain_far_mat != null:
+		_rain_far_mat.albedo_color = Color(0.50, 0.58, 0.63, 0.20).lerp(
+			Color(0.24, 0.30, 0.35, 0.14),
+			night_blend
+		)
+	if _rain_near_mat != null:
+		_rain_near_mat.albedo_color = Color(0.56, 0.64, 0.70, 0.34).lerp(
+			Color(0.30, 0.36, 0.42, 0.22),
+			night_blend
+		)
+	if _rain_spray_mat != null:
+		_rain_spray_mat.albedo_color = Color(0.36, 0.44, 0.49, 0.14).lerp(
+			Color(0.14, 0.19, 0.23, 0.09),
+			night_blend
+		)
+
+	for layer: GPUParticles3D in get_rain_layer_nodes():
+		layer.amount_ratio = ratio if should_emit else 0.0
+		layer.emitting = should_emit
+		layer.visible = should_emit
 
 
 func _setup_runtime_resources() -> void:
@@ -580,6 +907,7 @@ func _setup_runtime_resources() -> void:
 		_runtime_sky.sky_material = _runtime_sky_mat
 		_runtime_env.sky = _runtime_sky
 		world_env.environment = _runtime_env
+	_setup_rain_layers()
 
 
 func _apply_target_weather(state: WeatherState, immediate: bool) -> void:
@@ -711,6 +1039,7 @@ func _apply_sky_and_light_surface() -> void:
 		_runtime_sky_mat.set_shader_parameter(&"horizon_haze_height", float(_current_surface["horizon_haze_height"]))
 		_apply_solar_uniforms(solar)
 
+	_sync_rain_layers_visuals()
 	_sync_ocean_celestial_lighting()
 
 
@@ -800,6 +1129,7 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 	var horizon_col: Color = solar["horizon_tint"] as Color
 	var sunset_w: float = float(solar["sunset_weight"])
 	var h_energy: float = clampf(float(solar["horizon_energy"]), 0.0, 1.0)
+	_surface_horizon_energy = float(solar["horizon_energy"])
 	_surface_rain_weight = rain_w
 
 	var surf_sol_col: Color = core_col.lerp(horizon_col, sunset_w * 0.35 * (1.0 - rain_w))
@@ -891,6 +1221,22 @@ func _update_surface_atmosphere_state(solar: Dictionary) -> void:
 			_surface_fog_height_density = lerpf(base_fog_hd, 0.18, penumbra_boost)
 			_surface_fog_density = lerpf(base_fog_dens, 0.0135, clampf(penumbra_boost * 0.75, 0.0, 1.0))
 			_surface_fog_sky_affect = lerpf(base_fog_sky, 0.72, clampf(penumbra_boost * 0.6, 0.0, 1.0))
+
+	# Calibração temporária de penumbra em runtime (painel debug), propagada via get_surface_*.
+	var dbg_pen: float = clampf(debug_penumbra_darkness, 0.25, 2.0)
+	if not is_equal_approx(dbg_pen, 1.0):
+		var penumbra_window: float = clampf(
+			maxf(
+				float(solar["raw_sunset"]) * smoothstep(-0.32, -0.05, y),
+				smoothstep(-0.38, -0.22, y) * (1.0 - smoothstep(0.08, 0.35, y))
+			),
+			0.0,
+			1.0
+		)
+		if penumbra_window > 0.001:
+			var eff_scale: float = lerpf(1.0, 1.0 / dbg_pen, penumbra_window)
+			_surface_ambient_energy = clampf(_surface_ambient_energy * eff_scale, 0.02, 1.5)
+			_surface_sky_contribution = clampf(_surface_sky_contribution * eff_scale, 0.0, 1.0)
 
 	# Etapa 5: Overrides sóbrios de Eclipse Solar Total e Lua de Sangue sobre getters/água.
 	var ew: float = clampf(_solar_eclipse_weight, 0.0, 1.0)
@@ -1123,6 +1469,8 @@ func _clear_blood_moon_only() -> void:
 
 
 func _auto_save_rare_event_state() -> void:
+	if _suppress_rare_event_autosave:
+		return
 	if persist_rare_event_timers and not _is_headless_runtime():
 		save_rare_event_state()
 
@@ -1133,7 +1481,8 @@ func _is_headless_runtime() -> bool:
 
 func _advance_solar_clock(delta: float) -> void:
 	var duration: float = _get_effective_cycle_data().get_effective_duration()
-	var raw_time: float = _time_of_day + (delta / duration)
+	var effective_delta: float = delta * maxf(debug_time_scale, 0.0)
+	var raw_time: float = _time_of_day + (effective_delta / duration)
 	if raw_time >= 1.0:
 		var wrapped_days: int = int(floor(raw_time))
 		_time_of_day = WeatherCycleData.normalize_time(raw_time)

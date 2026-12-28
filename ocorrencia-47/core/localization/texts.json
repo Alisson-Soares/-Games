@@ -275,6 +275,19 @@
 			"rain": "Chuva",
 			"rain_night": "Chuva + Noite"
 		  },
+		  "solar_header": "Ciclo Solar e Penumbra",
+		  "solar_time_label": "Horário Solar",
+		  "solar_presets": {
+			"sunrise": "Nascer (0.25)",
+			"midday": "Sol Alto (0.50)",
+			"sunset": "Pôr (0.75)",
+			"twilight": "Crepúsculo (0.79)",
+			"midnight": "Meia-noite (0.00)"
+		  },
+		  "solar_clock_check": "Relógio Solar Ativo",
+		  "time_scale_label": "Velocidade:",
+		  "penumbra_label": "Força Penumbra",
+		  "reset_weather_debug_btn": "Reset Debug",
 		  "rare_events_header": "Eventos Raros (Eclipse / Lua de Sangue)",
 		  "rare_events": {
 			"none": "Nenhum",
@@ -282,7 +295,16 @@
 			"blood_moon": "Lua de Sangue",
 			"clear": "Encerrar Evento"
 		  },
-		  "rare_events_readout": "Evento ativo: {active} ({weight}%) | Dia {day} ({hour}) | Cooldown Eclipse: {solar_cd}/{solar_min}d | Lua de Sangue: {blood_cd}/{blood_min}d",
+		  "rare_events_advance_1d": "+1d",
+		  "rare_events_advance_15d": "+15d",
+		  "rare_events_advance_45d": "+45d",
+		  "rare_events_reset_solar_cd": "Zerar CD Eclipse",
+		  "rare_events_reset_blood_cd": "Zerar CD Lua",
+		  "rare_events_persist_check": "Gravar debug no save (.cfg)",
+		  "rare_events_eligible": "Elegível",
+		  "rare_events_cooldown": "CD",
+		  "rare_events_readout": "Evento ativo: {active} ({weight}%) | Dia {day} ({hour}) | Eclipse: {solar_cd}/{solar_min}d ({solar_status}) | Lua de Sangue: {blood_cd}/{blood_min}d ({blood_status})",
+		  "orbital_telemetry_readout": "Órbita: sun.y={sun_y} | moon.y={moon_y} | sep={sep}° | overlap={overlap} | ecl={ecl} | blood={blood} | horE={hor_e} | rain={rain}",
 		  "psychosis_header": "Medo e Opções de Psicose (Níveis 1–6)",
 		  "psychosis": {
 			"level_1": "1: Vida Marinha",
@@ -339,7 +361,11 @@
 		  "status_items_restored": "Itens iniciais da hotbar restaurados.",
 		  "status_solar_eclipse_started": "Eclipse Solar iniciado (modo debug).",
 		  "status_blood_moon_started": "Lua de Sangue iniciada (modo debug).",
-		  "status_rare_event_cleared": "Evento raro encerrado."
+		  "status_rare_event_cleared": "Evento raro encerrado.",
+		  "status_weather_debug_reset": "Multiplicador de tempo e força de penumbra restaurados (1.0x).",
+		  "status_days_advanced": "Avançado +{days}d (Dia {day}). Save .cfg: {persisted}.",
+		  "status_solar_cd_reset": "Cooldown do Eclipse Solar zerado (0/{min}d). Save .cfg: {persisted}.",
+		  "status_blood_cd_reset": "Cooldown da Lua de Sangue zerado (0/{min}d). Save .cfg: {persisted}."
 		}
 	  }
 	}

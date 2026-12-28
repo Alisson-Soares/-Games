@@ -51,7 +51,7 @@ func _build_ui() -> void:
 	_effects_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_effects_label.add_theme_font_size_override(&"font_size", 11)
-	_effects_label.add_theme_color_override(&"font_color", Color(0.68, 0.90, 0.96, 0.95))
+	_effects_label.add_theme_color_override(&"font_color", Color(0.64, 0.80, 0.84, 0.90))
 	_effects_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.04, 0.06, 0.90))
 	_effects_label.add_theme_constant_override(&"outline_size", 2)
 	_effects_label.visible = false
@@ -86,7 +86,8 @@ func _build_ui() -> void:
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_size_override(&"font_size", 11)
-		name_lbl.add_theme_color_override(&"font_color", Color(0.84, 0.90, 0.95, 0.92))
+		name_lbl.add_theme_color_override(&"font_color", Color(0.80, 0.85, 0.89, 1.0))
+		name_lbl.modulate = Color(1.0, 1.0, 1.0, 0.66)
 		name_lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.04, 0.06, 0.92))
 		name_lbl.add_theme_constant_override(&"outline_size", 2)
 		name_lbl.text = LocalizationManager.t("hotbar.empty_slot")
@@ -98,11 +99,17 @@ func _build_ui() -> void:
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override(&"font_size", 11)
-	_hint_label.add_theme_color_override(&"font_color", Color(0.72, 0.80, 0.86, 0.85))
+	_hint_label.add_theme_color_override(&"font_color", Color(0.72, 0.78, 0.83, 0.64))
 	_hint_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.04, 0.06, 0.90))
 	_hint_label.add_theme_constant_override(&"outline_size", 2)
 	_hint_label.text = LocalizationManager.t("hotbar.hint_normal")
 	add_child(_hint_label)
+
+
+func get_slot_ui(index: int) -> HotbarSlotUI:
+	if index < 0 or index >= _slots.size():
+		return null
+	return _slots[index]
 
 
 func bind_item_controller(controller: PlayerItemController) -> void:
@@ -182,12 +189,16 @@ func _process(delta: float) -> void:
 		return
 
 	var ctx: ItemUseContext = _controller.get_use_context()
+	var disabled: bool = _controller.is_hotbar_disabled()
 	for i: int in range(_slots.size()):
 		var item: ItemBase = _slots[i].get_item()
 		if item != null:
 			_slots[i].set_requirements_ok(item.can_use(ctx))
 		else:
 			_slots[i].set_requirements_ok(true)
+		if i < _name_labels.size():
+			var lbl_alpha: float = 0.45 if disabled else (0.95 if _slots[i].is_visually_active() else 0.66)
+			_name_labels[i].modulate = Color(1.0, 1.0, 1.0, lbl_alpha)
 
 	_update_effects_label()
 
@@ -230,13 +241,13 @@ func _update_hint_label(disabled: bool, reorder: bool) -> void:
 		return
 	if disabled:
 		_hint_label.text = LocalizationManager.t("hotbar.hint_disabled")
-		_hint_label.add_theme_color_override(&"font_color", Color(0.65, 0.70, 0.76, 0.75))
+		_hint_label.add_theme_color_override(&"font_color", Color(0.62, 0.67, 0.72, 0.54))
 	elif reorder:
 		_hint_label.text = LocalizationManager.t("hotbar.hint_reorder")
-		_hint_label.add_theme_color_override(&"font_color", Color(0.42, 0.94, 0.98, 0.98))
+		_hint_label.add_theme_color_override(&"font_color", Color(0.56, 0.78, 0.84, 0.94))
 	else:
 		_hint_label.text = LocalizationManager.t("hotbar.hint_normal")
-		_hint_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.90, 0.88))
+		_hint_label.add_theme_color_override(&"font_color", Color(0.72, 0.78, 0.83, 0.64))
 
 
 func _on_hotbar_disabled_changed(disabled: bool) -> void:

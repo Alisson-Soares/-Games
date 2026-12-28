@@ -8,8 +8,15 @@ signal slot_press_started(slot_index: int)
 signal slot_press_ended(slot_index: int)
 
 const BUOY_FRAME_PATH: String = "res://hud/hotbar/icone_moldura_boia.png"
+const HUD_DESATURATE_SHADER: Shader = preload("res://hud/shaders/hud_desaturate.gdshader")
 const SLOT_PIXEL_SIZE: float = 96.0
 const HOLE_PIXEL_SIZE: float = 42.0
+const OPACITY_INACTIVE_OCCUPIED: float = 0.70
+const OPACITY_INACTIVE_EMPTY: float = 0.56
+const OPACITY_ACTIVE: float = 0.98
+const OPACITY_DISABLED: float = 0.36
+const OPACITY_DEPLETED: float = 0.48
+const OPACITY_UNMET: float = 0.58
 
 var slot_index: int = 0
 
@@ -78,6 +85,7 @@ func _build_ui() -> void:
 	_item_icon.offset_bottom = half_hole
 	_item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_item_icon.material = _create_desaturate_material(0.34, Color(0.90, 0.92, 0.94, 1.0))
 	_item_icon.visible = false
 	add_child(_item_icon)
 
@@ -137,6 +145,7 @@ func _build_ui() -> void:
 	_buoy_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_buoy_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_buoy_frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_buoy_frame.material = _create_desaturate_material(0.40, Color(0.88, 0.90, 0.92, 1.0))
 	_buoy_frame.texture = _get_buoy_texture()
 	add_child(_buoy_frame)
 
@@ -174,6 +183,14 @@ func _build_ui() -> void:
 	add_child(_charges_badge)
 
 
+static func _create_desaturate_material(amount: float, tint: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = HUD_DESATURATE_SHADER
+	mat.set_shader_parameter(&"desaturate_amount", clampf(amount, 0.0, 1.0))
+	mat.set_shader_parameter(&"tint_color", tint)
+	return mat
+
+
 static func _get_buoy_texture() -> Texture2D:
 	if _cached_buoy_texture == null:
 		_cached_buoy_texture = ItemBase.load_icon_safe(BUOY_FRAME_PATH)
@@ -205,22 +222,32 @@ func set_hotbar_disabled(disabled: bool) -> void:
 	refresh_visuals()
 
 
+func is_visually_active() -> bool:
+	return (
+		(_item != null and _item.is_active)
+		or _hold_progress > 0.005
+		or _is_swap_source
+		or _error_flash_timer > 0.0
+		or _reorder_mode
+	)
+
+
 func set_reorder_mode(enabled: bool) -> void:
 	_reorder_mode = enabled
 	_sync_mouse_filter()
-	queue_redraw()
+	refresh_visuals()
 
 
 func set_swap_source(is_source: bool) -> void:
 	_is_swap_source = is_source
-	queue_redraw()
+	refresh_visuals()
 
 
 func set_hold_progress(progress: float) -> void:
 	var clamped: float = clampf(progress, 0.0, 1.0)
 	if not is_equal_approx(_hold_progress, clamped):
 		_hold_progress = clamped
-		queue_redraw()
+		refresh_visuals()
 
 
 func set_requirements_ok(ok: bool) -> void:
@@ -231,13 +258,16 @@ func set_requirements_ok(ok: bool) -> void:
 
 func trigger_error_flash() -> void:
 	_error_flash_timer = 0.42
-	queue_redraw()
+	refresh_visuals()
 
 
 func _process(delta: float) -> void:
 	if _error_flash_timer > 0.0:
 		_error_flash_timer = maxf(_error_flash_timer - delta, 0.0)
-		queue_redraw()
+		if _error_flash_timer <= 0.0:
+			refresh_visuals()
+		else:
+			queue_redraw()
 
 
 func _sync_mouse_filter() -> void:
@@ -257,8 +287,13 @@ func refresh_visuals() -> void:
 		_placeholder_label.visible = false
 		_cooldown_overlay.visible = false
 		_charges_badge.visible = false
-		_hole_backdrop.modulate = Color(1.0, 1.0, 1.0, 0.45)
-		modulate = Color(0.65, 0.68, 0.72, 0.42) if _hotbar_disabled else Color(1.0, 1.0, 1.0, 0.85)
+		_hole_backdrop.modulate = Color(1.0, 1.0, 1.0, 0.40)
+		if _hotbar_disabled:
+			modulate = Color(0.58, 0.62, 0.66, OPACITY_DISABLED)
+		elif is_visually_active():
+			modulate = Color(0.96, 0.97, 0.98, OPACITY_ACTIVE)
+		else:
+			modulate = Color(0.82, 0.86, 0.90, OPACITY_INACTIVE_EMPTY)
 		queue_redraw()
 		return
 
@@ -273,7 +308,15 @@ func refresh_visuals() -> void:
 		_placeholder_label.visible = true
 		var ph: String = _item.get_placeholder_text()
 		_placeholder_label.text = ph if ph != "" else _item.get_short_label().left(4).to_upper()
-		_placeholder_label.add_theme_color_override(&"font_color", _item.placeholder_color)
+		var raw_col: Color = _item.placeholder_color
+		var ph_luma: float = raw_col.r * 0.2126 + raw_col.g * 0.7152 + raw_col.b * 0.0722
+		var muted_ph := Color(
+			lerpf(raw_col.r, ph_luma, 0.32),
+			lerpf(raw_col.g, ph_luma, 0.32),
+			lerpf(raw_col.b, ph_luma, 0.32),
+			raw_col.a
+		)
+		_placeholder_label.add_theme_color_override(&"font_color", muted_ph)
 
 	var on_cd: bool = _item.is_on_cooldown()
 	_cooldown_overlay.visible = on_cd
@@ -297,13 +340,15 @@ func refresh_visuals() -> void:
 		_charges_badge.visible = false
 
 	if _hotbar_disabled:
-		modulate = Color(0.60, 0.62, 0.66, 0.38)
+		modulate = Color(0.58, 0.62, 0.66, OPACITY_DISABLED)
+	elif is_visually_active():
+		modulate = Color(0.96, 0.97, 0.98, OPACITY_ACTIVE)
 	elif _item.is_depleted():
-		modulate = Color(0.55, 0.55, 0.58, 0.52)
-	elif not _requirements_ok and not _item.is_active:
-		modulate = Color(0.82, 0.84, 0.88, 0.74)
+		modulate = Color(0.55, 0.57, 0.60, OPACITY_DEPLETED)
+	elif not _requirements_ok:
+		modulate = Color(0.76, 0.80, 0.84, OPACITY_UNMET)
 	else:
-		modulate = Color(1.0, 1.0, 1.0, 1.0)
+		modulate = Color(0.86, 0.89, 0.92, OPACITY_INACTIVE_OCCUPIED)
 
 	queue_redraw()
 
@@ -313,18 +358,18 @@ func _draw() -> void:
 	var radius: float = (HOLE_PIXEL_SIZE * 0.5) + 4.0
 
 	if _item != null and _item.is_active:
-		draw_arc(center, radius, 0.0, TAU, 36, Color(1.0, 0.88, 0.40, 0.92), 3.0, true)
+		draw_arc(center, radius, 0.0, TAU, 36, Color(0.86, 0.78, 0.48, 0.92), 3.0, true)
 
 	if _hold_progress > 0.005:
 		var end_angle: float = -PI * 0.5 + TAU * _hold_progress
-		draw_arc(center, radius + 3.0, -PI * 0.5, end_angle, 36, Color(0.45, 0.92, 0.98, 0.96), 3.5, true)
+		draw_arc(center, radius + 3.0, -PI * 0.5, end_angle, 36, Color(0.52, 0.76, 0.82, 0.94), 3.5, true)
 
 	if _is_swap_source:
-		draw_arc(center, (size.x * 0.5) - 3.0, 0.0, TAU, 40, Color(0.38, 0.92, 1.0, 0.95), 3.0, true)
+		draw_arc(center, (size.x * 0.5) - 3.0, 0.0, TAU, 40, Color(0.52, 0.76, 0.82, 0.94), 3.0, true)
 
 	if _error_flash_timer > 0.0:
 		var alpha: float = clampf(_error_flash_timer / 0.42, 0.0, 1.0)
-		draw_arc(center, radius + 2.0, 0.0, TAU, 36, Color(0.98, 0.28, 0.24, alpha), 3.5, true)
+		draw_arc(center, radius + 2.0, 0.0, TAU, 36, Color(0.86, 0.34, 0.30, alpha), 3.5, true)
 
 
 func _gui_input(event: InputEvent) -> void:

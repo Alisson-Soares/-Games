@@ -2,13 +2,19 @@ class_name HUDController
 extends CanvasLayer
 ## Atualização de status de movimentação, oxigênio, agonia, game over e prompts [E].
 
-const OXYGEN_COLOR_NORMAL: Color = Color(0.42, 0.80, 0.96, 1.0)
-const OXYGEN_COLOR_AGONY: Color = Color(0.92, 0.28, 0.22, 1.0)
+const OXYGEN_COLOR_NORMAL: Color = Color(0.36, 0.56, 0.64, 0.95)
+const OXYGEN_COLOR_AGONY: Color = Color(0.84, 0.30, 0.25, 1.0)
+const OXYGEN_LABEL_NORMAL: Color = Color(0.76, 0.82, 0.86, 0.92)
+const OXYGEN_LABEL_AGONY: Color = Color(0.95, 0.72, 0.68, 1.0)
+const OXYGEN_OPACITY_FULL: float = 0.68
+const OXYGEN_OPACITY_DRAINING: float = 0.88
+const OXYGEN_OPACITY_AGONY: float = 1.0
 const DEFAULT_AGONY_THRESHOLD: float = 0.10
 const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
 
 @onready var overlay_root: Control = $OverlayRoot as Control
 @onready var agony_vignette: ColorRect = $OverlayRoot/AgonyVignette as ColorRect
+@onready var oxygen_bar_container: VBoxContainer = $OverlayRoot/OxygenBarContainer as VBoxContainer
 @onready var oxygen_bar: ProgressBar = $OverlayRoot/OxygenBarContainer/OxygenBar as ProgressBar
 @onready var oxygen_label: Label = $OverlayRoot/OxygenBarContainer/OxygenLabel as Label
 @onready var status_label: Label = $OverlayRoot/StatusLabel as Label
@@ -37,6 +43,12 @@ func _ready() -> void:
 	_setup_pilot_crosshair()
 	_setup_hotbar_ui()
 	_setup_piloting_instruments_ui()
+	if status_label != null:
+		status_label.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.86, 1.0))
+		status_label.modulate = Color(1.0, 1.0, 1.0, 0.76)
+	if prompt_label != null:
+		prompt_label.add_theme_color_override(&"font_color", Color(0.84, 0.88, 0.91, 1.0))
+		prompt_label.modulate = Color(1.0, 1.0, 1.0, 0.86)
 	if overlay_root != null:
 		_enforce_mouse_filter_ignore(overlay_root)
 	if game_over_overlay != null:
@@ -65,7 +77,7 @@ func _setup_pilot_crosshair() -> void:
 	_pilot_crosshair = ColorRect.new()
 	_pilot_crosshair.name = "PilotCrosshair"
 	_pilot_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pilot_crosshair.color = Color(0.86, 0.92, 0.96, 0.72)
+	_pilot_crosshair.color = Color(0.74, 0.80, 0.84, 0.56)
 	_pilot_crosshair.anchor_left = 0.5
 	_pilot_crosshair.anchor_top = 0.5
 	_pilot_crosshair.anchor_right = 0.5
@@ -178,6 +190,10 @@ func get_piloting_instruments_overlay() -> Control:
 	return _piloting_instruments_overlay
 
 
+func get_hotbar_ui() -> HotbarUI:
+	return _hotbar_ui
+
+
 func _setup_oxygen_bar_style() -> void:
 	if oxygen_bar == null:
 		return
@@ -188,6 +204,10 @@ func _setup_oxygen_bar_style() -> void:
 		_oxygen_fill_style = StyleBoxFlat.new()
 	_oxygen_fill_style.bg_color = OXYGEN_COLOR_NORMAL
 	oxygen_bar.add_theme_stylebox_override(&"fill", _oxygen_fill_style)
+	if oxygen_label != null:
+		oxygen_label.add_theme_color_override(&"font_color", OXYGEN_LABEL_NORMAL)
+	if oxygen_bar_container != null:
+		oxygen_bar_container.modulate = Color(1.0, 1.0, 1.0, OXYGEN_OPACITY_FULL)
 
 
 func _enforce_mouse_filter_ignore(root: Control) -> void:
@@ -329,9 +349,9 @@ func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
 	var aimed_btn: StringName = _boat.get_aimed_panel_button(_player.camera_rig.camera)
 	if _pilot_crosshair != null:
 		_pilot_crosshair.color = (
-			Color(1.0, 0.94, 0.65, 0.95)
+			Color(0.86, 0.82, 0.66, 0.92)
 			if aimed_btn != &""
-			else Color(0.86, 0.92, 0.96, 0.68)
+			else Color(0.74, 0.80, 0.84, 0.56)
 		)
 	return aimed_btn
 
@@ -349,6 +369,11 @@ func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:
 	var in_agony: bool = ratio < threshold
 	if _oxygen_fill_style != null:
 		_oxygen_fill_style.bg_color = OXYGEN_COLOR_AGONY if in_agony else OXYGEN_COLOR_NORMAL
+	if oxygen_label != null:
+		oxygen_label.add_theme_color_override(&"font_color", OXYGEN_LABEL_AGONY if in_agony else OXYGEN_LABEL_NORMAL)
+	if oxygen_bar_container != null:
+		var target_alpha: float = OXYGEN_OPACITY_AGONY if in_agony else (OXYGEN_OPACITY_DRAINING if ratio < 0.995 else OXYGEN_OPACITY_FULL)
+		oxygen_bar_container.modulate = Color(1.0, 1.0, 1.0, target_alpha)
 
 
 func _on_agony_changed(intensity: float) -> void:

@@ -28,23 +28,81 @@ adjustment_contrast = 1.06
 adjustment_saturation = 0.88
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
-emission_shape = 3
-emission_box_extents = Vector3(18, 0.8, 18)
-direction = Vector3(0.06, -1, 0.03)
-spread = 3.0
-initial_velocity_min = 22.0
-initial_velocity_max = 26.0
-gravity = Vector3(0, 0, 0)
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 2.0
+emission_ring_radius = 28.0
+emission_ring_inner_radius = 6.5
+direction = Vector3(0.24, -1, 0.14)
+spread = 2.5
+initial_velocity_min = 19.0
+initial_velocity_max = 24.0
+gravity = Vector3(0, -4, 0)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain"]
 transparency = 1
+cull_mode = 2
+depth_draw_mode = 2
 shading_mode = 0
-albedo_color = Color(0.68, 0.78, 0.86, 0.4)
-billboard_mode = 2
+albedo_color = Color(0.5, 0.58, 0.63, 0.2)
+billboard_mode = 0
 
 [sub_resource type="QuadMesh" id="QuadMesh_rain"]
 material = SubResource("StandardMaterial3D_rain")
-size = Vector2(0.025, 0.55)
+size = Vector2(0.016, 0.92)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain_near"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 1.6
+emission_ring_radius = 9.5
+emission_ring_inner_radius = 1.45
+direction = Vector3(0.24, -1, 0.14)
+spread = 2.0
+initial_velocity_min = 27.0
+initial_velocity_max = 33.0
+gravity = Vector3(0, -9.8, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain_near"]
+transparency = 1
+cull_mode = 2
+depth_draw_mode = 2
+shading_mode = 0
+albedo_color = Color(0.56, 0.64, 0.7, 0.34)
+billboard_mode = 0
+
+[sub_resource type="QuadMesh" id="QuadMesh_rain_near"]
+material = SubResource("StandardMaterial3D_rain_near")
+size = Vector2(0.022, 0.46)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain_spray"]
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.85
+emission_ring_radius = 24.0
+emission_ring_inner_radius = 4.5
+direction = Vector3(0.86, 0.12, 0.5)
+spread = 28.0
+initial_velocity_min = 1.4
+initial_velocity_max = 3.2
+gravity = Vector3(0, -0.35, 0)
+scale_min = 0.8
+scale_max = 1.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain_spray"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.36, 0.44, 0.49, 0.14)
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_rain_spray"]
+material = SubResource("StandardMaterial3D_rain_spray")
+size = Vector2(2.6, 1.1)
 
 [node name="Weather" type="Node3D"]
 script = ExtResource("1_weather")
@@ -63,10 +121,38 @@ script = ExtResource("2_water_atmo")
 
 [node name="RainParticles" type="GPUParticles3D" parent="."]
 visible = false
+cast_shadow = 0
 emitting = false
-amount = 420
-lifetime = 0.85
+amount = 900
+lifetime = 1.1
+preprocess = 0.5
 fixed_fps = 30
-visibility_aabb = AABB(-22, -26, -22, 44, 30, 44)
+visibility_aabb = AABB(-34, -30, -34, 68, 36, 68)
+transform_align = 3
 process_material = SubResource("ParticleProcessMaterial_rain")
 draw_pass_1 = SubResource("QuadMesh_rain")
+
+[node name="RainNearParticles" type="GPUParticles3D" parent="."]
+visible = false
+cast_shadow = 0
+emitting = false
+amount = 460
+lifetime = 0.65
+preprocess = 0.35
+fixed_fps = 30
+visibility_aabb = AABB(-14, -22, -14, 28, 26, 28)
+transform_align = 3
+process_material = SubResource("ParticleProcessMaterial_rain_near")
+draw_pass_1 = SubResource("QuadMesh_rain_near")
+
+[node name="RainSprayParticles" type="GPUParticles3D" parent="."]
+visible = false
+cast_shadow = 0
+emitting = false
+amount = 180
+lifetime = 1.6
+preprocess = 0.6
+fixed_fps = 24
+visibility_aabb = AABB(-28, -3, -28, 56, 7, 56)
+process_material = SubResource("ParticleProcessMaterial_rain_spray")
+draw_pass_1 = SubResource("QuadMesh_rain_spray")

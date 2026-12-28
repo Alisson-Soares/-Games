@@ -18,6 +18,7 @@ enum CameraProfile {
 @export var pilot_tp_distance: float = 16.5
 @export var pilot_tp_height: float = 8.5
 @export var min_height_above_water: float = 0.85
+@export var swim_surface_min_clearance: float = 0.14
 
 @export_group("Neck Camera Anchor")
 @export var use_neck_camera_anchor: bool = true
@@ -126,6 +127,25 @@ func _apply_first_person(
 		position = position.lerp(target_pos, alpha)
 
 	global_basis = Basis(Vector3.UP, _look_yaw) * Basis(Vector3.RIGHT, _look_pitch)
+	if is_swimming and _player != null and _player.ocean != null:
+		var water_at_player: float = _player.ocean.get_wave_height(_player.global_position)
+		var surface_float_y: float = _player.ocean.get_player_surface_y(_player.global_position)
+		var diving_down: bool = _player.is_action_held(&"swim_down") or _player.velocity.y < -0.65
+		var in_surface_band: bool = (
+			not diving_down
+			and _player.global_position.y >= surface_float_y - 0.14
+			and _player.global_position.y <= water_at_player + 0.35
+		)
+		if in_surface_band:
+			var cam_world: Vector3 = global_position
+			var fwd_xz := Vector3(-global_basis.z.x, 0.0, -global_basis.z.z)
+			if fwd_xz.length_squared() > 0.0001:
+				fwd_xz = fwd_xz.normalized()
+			var wave_here: float = _player.ocean.get_wave_height(cam_world)
+			var wave_ahead: float = _player.ocean.get_wave_height(cam_world + fwd_xz * 0.22)
+			var min_cam_y: float = maxf(wave_here, wave_ahead) + swim_surface_min_clearance
+			if cam_world.y < min_cam_y:
+				position.y += (min_cam_y - cam_world.y)
 	camera.position = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
 
@@ -151,7 +171,11 @@ func _apply_pilot_boat_tp(delta: float) -> void:
 		desired_pos.y = min_y
 
 	var smooth_alpha: float = 1.0 - exp(-10.0 * delta)
-	camera.global_position = camera.global_position.lerp(desired_pos, smooth_alpha)
+	var lerped_pos: Vector3 = camera.global_position.lerp(desired_pos, smooth_alpha)
+	var post_min_y: float = _get_ocean_height_at(lerped_pos) + min_height_above_water
+	if lerped_pos.y < post_min_y:
+		lerped_pos.y = post_min_y
+	camera.global_position = lerped_pos
 	camera.look_at(focus, Vector3.UP)
 
 

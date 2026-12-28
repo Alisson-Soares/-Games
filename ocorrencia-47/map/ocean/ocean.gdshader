@@ -395,7 +395,19 @@ void fragment() {
 		discard;
 	}
 
-	vec3 flat_normal = safe_normalize(cross(dFdx(VERTEX), dFdy(VERTEX)), vec3(0.0, 1.0, 0.0));
+	vec3 view_up_fallback = safe_normalize(NORMAL, vec3(0.0, 1.0, 0.0));
+	vec3 d_pos_x = dFdx(VERTEX);
+	vec3 d_pos_y = dFdy(VERTEX);
+	float dx_len_sq = dot(d_pos_x, d_pos_x);
+	float dy_len_sq = dot(d_pos_y, d_pos_y);
+	vec3 flat_normal = view_up_fallback;
+	if (dx_len_sq > 1e-20 && dy_len_sq > 1e-20) {
+		vec3 raw_normal = cross(d_pos_x * inversesqrt(dx_len_sq), d_pos_y * inversesqrt(dy_len_sq));
+		float rn_len_sq = dot(raw_normal, raw_normal);
+		if (rn_len_sq > 1e-8) {
+			flat_normal = raw_normal * inversesqrt(rn_len_sq);
+		}
+	}
 	if (dot(flat_normal, VIEW) < 0.0) {
 		flat_normal = -flat_normal;
 	}
