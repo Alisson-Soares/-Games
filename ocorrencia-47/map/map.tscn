@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://map/map.gd" id="1_map"]
 [ext_resource type="PackedScene" path="res://map/ocean/ocean.tscn" id="2_ocean"]
 [ext_resource type="PackedScene" path="res://map/dock/dock_hub.tscn" id="3_dock_hub"]
+[ext_resource type="Script" path="res://map/landmarks/map_landmark_registry.gd" id="4_landmarks"]
+[ext_resource type="Script" path="res://map/wrecks/wreck_spawner.gd" id="5_wrecks"]
 
 [node name="Map" type="Node3D"]
 script = ExtResource("1_map")
@@ -13,3 +15,9 @@ script = ExtResource("1_map")
 
 [node name="DockHub" parent="." instance=ExtResource("3_dock_hub")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -14)
+
+[node name="LandmarkRegistry" type="Node3D" parent="."]
+script = ExtResource("4_landmarks")
+
+[node name="WreckSpawner" type="Node3D" parent="."]
+script = ExtResource("5_wrecks")

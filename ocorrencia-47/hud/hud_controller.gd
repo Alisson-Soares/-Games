@@ -481,6 +481,11 @@ func _process(_delta: float) -> void:
 					"rescued": _objectives.get_rescued_count(),
 					"total": _objectives.get_total_target_count(),
 				}))
+			var cable_cut: bool = _winch_crank != null and is_instance_valid(_winch_crank) and _winch_crank.is_cable_cut()
+			if not cable_cut and _objectives != null and _objectives.active_mission != null and not _objectives.active_area_hint.is_empty():
+				parts.append(LocalizationManager.t("hud.piloting_mission_hint", {
+					"hint": _objectives.active_area_hint,
+				}))
 			var combined: String = " | ".join(parts)
 			status_label.text = combined
 			status_label.visible = not combined.is_empty()

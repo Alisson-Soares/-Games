@@ -229,9 +229,10 @@ func refresh_ui() -> void:
 		desc_lbl.add_theme_color_override(&"font_color", Color(0.68, 0.75, 0.80, 0.92))
 		info.add_child(desc_lbl)
 
+		var area_hint: String = _objectives.get_mission_area_hint_for_board(mission)
 		var meta_lbl := Label.new()
 		meta_lbl.text = LocalizationManager.t("missions.board.meta_line", {
-			"area": mission.get_area_hint(),
+			"area": area_hint,
 			"min": mission.reward_minimum,
 			"max": mission.reward_bonus,
 		})

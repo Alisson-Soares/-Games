@@ -5,6 +5,8 @@ extends Node3D
 signal world_generated(seed_value: int, summary: Dictionary)
 
 const SEED_RANDOMIZER := preload("res://map/world_seed_randomizer.gd")
+const LANDMARK_REGISTRY_SCRIPT := preload("res://map/landmarks/map_landmark_registry.gd")
+const WRECK_SPAWNER_SCRIPT := preload("res://map/wrecks/wreck_spawner.gd")
 
 @export var world_seed: int = 47
 @export var randomize_seed_on_start: bool = true
@@ -14,6 +16,8 @@ const SEED_RANDOMIZER := preload("res://map/world_seed_randomizer.gd")
 @onready var ocean: Ocean = $Ocean as Ocean
 @onready var islands_root: Node3D = $Islands as Node3D
 @onready var dock_hub: DockHub = get_node_or_null(NodePath("DockHub")) as DockHub
+@onready var landmark_registry: MapLandmarkRegistry = get_node_or_null(NodePath("LandmarkRegistry")) as MapLandmarkRegistry
+@onready var wreck_spawner: WreckSpawner = get_node_or_null(NodePath("WreckSpawner")) as WreckSpawner
 
 var _last_summary: Dictionary = {}
 
@@ -29,6 +33,10 @@ func _ready() -> void:
 func _on_seabed_ready() -> void:
 	if dock_hub != null and ocean != null:
 		dock_hub.sync_pilings_to_seabed(ocean)
+	if landmark_registry != null and ocean != null:
+		landmark_registry.sync_heights_to_seabed(ocean)
+	if wreck_spawner != null and ocean != null:
+		wreck_spawner.sync_heights_to_seabed()
 
 
 func generate_world(seed_value: int = -1) -> Dictionary:
@@ -39,9 +47,48 @@ func generate_world(seed_value: int = -1) -> Dictionary:
 
 	_last_summary = ocean.generate_seabed(world_seed, operational_radius, Vector3.ZERO)
 	_sync_island_nodes()
+	_ensure_module3_nodes()
+	var island_nodes: Array[Island] = get_island_nodes()
+	if landmark_registry != null:
+		landmark_registry.rebuild_from_map(world_seed, ocean, dock_hub, island_nodes, operational_radius)
+	if wreck_spawner != null:
+		wreck_spawner.generate_wrecks(
+			world_seed,
+			ocean,
+			dock_hub,
+			island_nodes,
+			landmark_registry,
+			operational_radius,
+			_resolve_tether_max_length()
+		)
 	_log_generation_summary()
 	world_generated.emit(world_seed, _last_summary)
 	return _last_summary
+
+
+func _ensure_module3_nodes() -> void:
+	if landmark_registry == null or not is_instance_valid(landmark_registry):
+		landmark_registry = get_node_or_null(NodePath("LandmarkRegistry")) as MapLandmarkRegistry
+		if landmark_registry == null:
+			landmark_registry = LANDMARK_REGISTRY_SCRIPT.new() as MapLandmarkRegistry
+			landmark_registry.name = "LandmarkRegistry"
+			add_child(landmark_registry)
+	if wreck_spawner == null or not is_instance_valid(wreck_spawner):
+		wreck_spawner = get_node_or_null(NodePath("WreckSpawner")) as WreckSpawner
+		if wreck_spawner == null:
+			wreck_spawner = WRECK_SPAWNER_SCRIPT.new() as WreckSpawner
+			wreck_spawner.name = "WreckSpawner"
+			add_child(wreck_spawner)
+
+
+func _resolve_tether_max_length() -> float:
+	if is_inside_tree():
+		var boat_node: Boat = get_tree().get_first_node_in_group(&"boat") as Boat
+		if boat_node != null and boat_node.has_method(&"get_tether_reel"):
+			var reel: TetherReel = boat_node.get_tether_reel()
+			if reel != null:
+				return reel.max_length
+	return 25.0
 
 
 func _sync_island_nodes() -> void:
@@ -128,6 +175,24 @@ func get_island_nodes() -> Array[Island]:
 
 func get_dock_hub() -> DockHub:
 	return dock_hub
+
+
+func get_landmark_registry() -> MapLandmarkRegistry:
+	_ensure_module3_nodes()
+	return landmark_registry
+
+
+func get_wreck_spawner() -> WreckSpawner:
+	_ensure_module3_nodes()
+	return wreck_spawner
+
+
+func regenerate_wrecks() -> int:
+	_ensure_module3_nodes()
+	if wreck_spawner == null:
+		return 0
+	var list: Array[WreckData] = wreck_spawner.regenerate_wrecks(true)
+	return list.size()
 
 
 func is_player_at_dock(target_player: Player = null) -> bool:

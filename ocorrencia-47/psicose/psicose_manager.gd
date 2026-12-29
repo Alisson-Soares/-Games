@@ -62,6 +62,7 @@ var _oxygen_timer: float = 0.0
 var _audio_player: AudioStreamPlayer3D = null
 var _fallback_audio_stream: AudioStreamWAV = null
 var simulation_paused: bool = false
+var _mission_allows_predator_and_cut: bool = true
 
 
 func _ready() -> void:
@@ -239,7 +240,8 @@ func force_trigger_psychosis(forced_type: PsychosisType = PsychosisType.NONE) ->
 
 
 func _pick_next_psychosis(allow_cut: bool) -> PsychosisType:
-	if allow_cut and can_trigger_cable_cut():
+	var predator_allowed: bool = is_predator_and_cut_allowed()
+	if allow_cut and predator_allowed and can_trigger_cable_cut():
 		return PsychosisType.CABLE_CUT
 
 	var unoccurred: Array[PsychosisType] = []
@@ -250,6 +252,8 @@ func _pick_next_psychosis(allow_cut: bool) -> PsychosisType:
 		PsychosisType.WATER_SILHOUETTES,
 		PsychosisType.OXYGEN_DRAIN_SURGE,
 	]:
+		if not predator_allowed and lvl == PsychosisType.WATER_SILHOUETTES:
+			continue
 		if not _occurred_prereq_levels.has(lvl):
 			unoccurred.append(lvl as PsychosisType)
 
@@ -272,8 +276,12 @@ func _pick_next_psychosis(allow_cut: bool) -> PsychosisType:
 	]
 	var candidates: Array[PsychosisType] = []
 	for t: PsychosisType in all_non_cut:
+		if not predator_allowed and t == PsychosisType.WATER_SILHOUETTES:
+			continue
 		if t != _last_triggered_type:
 			candidates.append(t)
+	if candidates.is_empty():
+		return PsychosisType.AUDIO_HALLUCINATION
 	return candidates[_rng.randi_range(0, candidates.size() - 1)]
 
 
@@ -324,6 +332,8 @@ func _execute_psychosis(ptype: PsychosisType) -> void:
 
 
 func _spawn_water_silhouette(duration: float) -> void:
+	if not is_predator_and_cut_allowed():
+		return
 	if predator_traces == null:
 		return
 	var p_pos: Vector3 = _player.global_position if _player != null else Vector3.ZERO
@@ -419,7 +429,21 @@ func get_occurred_prereq_count() -> int:
 	return _occurred_prereq_levels.size()
 
 
+func set_mission_predator_and_cut_allowed(allowed: bool) -> void:
+	_mission_allows_predator_and_cut = allowed
+
+
+func is_predator_and_cut_allowed() -> bool:
+	if not _mission_allows_predator_and_cut:
+		return false
+	if _objectives != null and _objectives.is_mission_active() and _objectives.active_mission != null:
+		return _objectives.active_mission.allow_predator_and_cut
+	return true
+
+
 func can_trigger_cable_cut() -> bool:
+	if not is_predator_and_cut_allowed():
+		return false
 	if not have_all_prereq_levels_occurred():
 		return false
 	if cable_cut_manager == null:

@@ -22,6 +22,13 @@ enum MissionCategory {
 @export var availability_tag: String = ""
 @export var max_depth_hint: float = 0.0
 
+@export_group("Search & Risk")
+@export var search_radius_min: float = 28.0
+@export var search_radius_max: float = 52.0
+@export var is_surface_only: bool = false
+@export var allow_predator_and_cut: bool = true
+@export var required_min_depth: float = 0.0
+
 @export_group("Economy")
 @export var reward_bonus: int = 180
 @export var reward_normal: int = 130

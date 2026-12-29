@@ -5,6 +5,7 @@ extends Node3D
 const MPS_TO_KMH: float = 3.6
 const PANEL_BUTTON_COLLISION_LAYER: int = 1 << 7
 const PANEL_INSTRUMENTS_SCRIPT := preload("res://boat/boat_panel_instruments.gd")
+const RADAR_CONTROLLER_SCRIPT := preload("res://boat/boat_radar_controller.gd")
 
 @export var ocean: Ocean = null
 @export var waterline_offset: float = 0.18
@@ -90,6 +91,7 @@ var _panel_buttons_root: Node3D = null
 var _farol_button_area: Area3D = null
 var _sirene_button_area: Area3D = null
 var _panel_instruments: BoatPanelInstruments = null
+var _radar_controller: BoatRadarController = null
 var _is_player_piloting: bool = false
 var _visual_pivot_rest_transform: Transform3D = Transform3D.IDENTITY
 var _tether_reel_rest_transform: Transform3D = Transform3D.IDENTITY
@@ -913,10 +915,25 @@ func _ensure_panel_instruments(force_rebind: bool = false) -> void:
 	if created or force_rebind:
 		_panel_instruments.bind_boat(self)
 
+	var radar_created: bool = false
+	if _radar_controller == null or not is_instance_valid(_radar_controller):
+		_radar_controller = get_node_or_null(NodePath("RadarController")) as BoatRadarController
+	if _radar_controller == null:
+		_radar_controller = RADAR_CONTROLLER_SCRIPT.new() as BoatRadarController
+		_radar_controller.name = "RadarController"
+		add_child(_radar_controller)
+		_sync_panel_instruments_power()
+		radar_created = true
+	if radar_created or force_rebind:
+		_radar_controller.bind_boat(self)
+
 
 func _sync_panel_instruments_power() -> void:
+	var power_on: bool = _is_player_piloting or autopilot_enabled
 	if _panel_instruments != null and is_instance_valid(_panel_instruments):
-		_panel_instruments.set_active(_is_player_piloting or autopilot_enabled)
+		_panel_instruments.set_active(power_on)
+	if _radar_controller != null and is_instance_valid(_radar_controller):
+		_radar_controller.set_active(power_on)
 
 
 func set_piloting_instruments_active(active: bool) -> void:
@@ -928,6 +945,11 @@ func set_piloting_instruments_active(active: bool) -> void:
 func get_panel_instruments() -> BoatPanelInstruments:
 	_ensure_panel_instruments(false)
 	return _panel_instruments
+
+
+func get_radar_controller() -> BoatRadarController:
+	_ensure_panel_instruments(false)
+	return _radar_controller
 
 
 func _sync_lights_from_visual(cabin_aabb: AABB) -> void:

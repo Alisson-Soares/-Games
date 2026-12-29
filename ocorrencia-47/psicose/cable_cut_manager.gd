@@ -21,6 +21,8 @@ func can_trigger_cut(
 		return false
 
 	if objectives != null and objectives.is_mission_active():
+		if objectives.active_mission != null and not objectives.active_mission.allow_predator_and_cut:
+			return false
 		return objectives.get_mission_progress_ratio() > min_mission_progress_ratio
 	return fear > free_play_fear_threshold
 

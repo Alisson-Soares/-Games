@@ -120,6 +120,7 @@
 		  "status_rescues": " | Resgates: {rescued}/{total}",
 		  "piloting_autopilot": "Piloto Auto: {autopilot}",
 		  "piloting_rescues": "Resgates: {rescued}/{total}",
+		  "piloting_mission_hint": "Área: {hint}",
 		  "states": {
 			"Walking": "Andando",
 			"Piloting": "Pilotando",
@@ -271,9 +272,42 @@
 		"objectives": {
 		  "targets": {
 			"heavy_black_box": "Caixa Preta Pesada",
+			"adrift_fisherman": "Pescador à Deriva",
+			"missing_crew": "Tripulante Desaparecido",
+			"seasonal_salvage": "Registro da Lua de Sangue",
 			"default_object": "Objeto",
 			"default_heavy_object": "Objeto Pesado"
 		  }
+		},
+		"landmarks": {
+		  "names": {
+			"dock": "Cais",
+			"lighthouse": "Farol Velho",
+			"rock_0": "Rochedo da Aguja",
+			"rock_1": "Ilhota Cinza",
+			"rock_2": "Pedra do Canal",
+			"rock_3": "Costão Norte",
+			"rock_4": "Escarpas Baixas",
+			"buoy_alpha": "Boia de Setor Alfa",
+			"buoy_bravo": "Boia de Setor Bravo"
+		  },
+		  "directions": {
+			"n": "Norte",
+			"ne": "Nordeste",
+			"e": "Leste",
+			"se": "Sudeste",
+			"s": "Sul",
+			"sw": "Sudoeste",
+			"w": "Oeste",
+			"nw": "Noroeste"
+		  },
+		  "distance": {
+			"near": "perto de",
+			"medium": "a média distância de",
+			"far": "além de"
+		  },
+		  "hint_template": "{biome}, a {direction}, {distance} {landmark}",
+		  "hint_fallback": "{biome} em setor não mapeado"
 		},
 		"economy": {
 		  "insufficient_funds": "Saldo insuficiente."
@@ -513,7 +547,18 @@
 		  "hub_status_teleported": "Barco atracado e jogador movido para o cais.",
 		  "hub_status_no_mission": "Nenhuma missão ativa para concluir.",
 		  "hub_status_mission_completed": "Missão concluída (normal). Pagamento líquido: {payout} cr.",
-		  "hub_status_seasonal_toggled": "Exibir missões sazonais: {state}."
+		  "hub_status_seasonal_toggled": "Exibir missões sazonais: {state}.",
+		  "nav_header": "Marcos / Destroços / Radar",
+		  "nav_regen_wrecks_btn": "Regenerar Destroços",
+		  "nav_goto_mission_area_btn": "Ir p/ Área da Missão",
+		  "nav_radar_static_check": "Estática no Radar",
+		  "nav_target_gizmo_check": "Gizmo Alvo Real (Debug)",
+		  "nav_telemetry_readout": "Nav: Marcos={landmarks} | Destroços={loaded}/{total} | Raio={radius} | DistAlvo={dist} | ProfAlvo={depth} | Radar={radar} | Dica={hint}",
+		  "nav_status_wrecks_regen": "Destroços regenerados ({count} registros).",
+		  "nav_status_no_mission": "Nenhuma missão ativa para localizar área.",
+		  "nav_status_teleported_area": "Barco movido para a borda do círculo de incerteza.",
+		  "nav_status_radar_static": "Estática forçada no radar: {state}.",
+		  "nav_status_gizmo": "Gizmo do alvo real: {state}."
 		}
 	  }
 	}

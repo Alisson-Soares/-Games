@@ -42,6 +42,12 @@ func _ready() -> void:
 	if objectives != null:
 		objectives.bind_systems(boat, ocean_node, player)
 		objectives.bind_economy(economy)
+		objectives.bind_world_references(map, psicose)
+
+	if map != null:
+		var spawner: WreckSpawner = map.get_wreck_spawner()
+		if spawner != null:
+			spawner.bind_tracking_targets(boat, player)
 
 	if map != null and objectives != null:
 		if not map.world_generated.is_connected(_on_world_generated):
@@ -52,6 +58,11 @@ func _ready() -> void:
 
 	if psicose != null:
 		psicose.bind_systems(player, boat, ocean_node, weather, map, objectives)
+
+	if boat != null and boat.has_method(&"get_radar_controller"):
+		var radar: BoatRadarController = boat.get_radar_controller()
+		if radar != null:
+			radar.bind_world_systems(map, objectives, psicose, player)
 
 	if game_settings != null:
 		game_settings.apply_all(weather)
@@ -64,3 +75,4 @@ func _ready() -> void:
 func _on_world_generated(_seed_value: int, _summary: Dictionary) -> void:
 	if objectives != null:
 		objectives.resnap_idle_targets()
+		objectives.on_world_regenerated()

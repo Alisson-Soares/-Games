@@ -24,6 +24,8 @@ enum TargetState {
 @export var settle_sink_speed: float = 4.0
 @export var stow_on_boat_deck: bool = true
 @export var build_default_geometry_if_empty: bool = true
+@export var is_surface_floating: bool = false
+@export var surface_float_offset_y: float = -0.10
 
 var state: TargetState = TargetState.IDLE_SUBMERGED
 var visual_root: Node3D = null
@@ -53,6 +55,12 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_surface_floating and (state == TargetState.IDLE_SUBMERGED or state == TargetState.TETHERED):
+		if _ocean != null and is_instance_valid(_ocean):
+			var wave_target_y: float = _ocean.get_wave_height(global_position) + surface_float_offset_y
+			global_position.y = lerpf(global_position.y, wave_target_y, clampf(delta * 8.0, 0.0, 1.0))
+		return
+
 	if not _is_settling_to_seabed or state != TargetState.IDLE_SUBMERGED:
 		return
 
@@ -64,6 +72,43 @@ func _physics_process(delta: float) -> void:
 	if absf(global_position.y - target_y) <= 0.005:
 		global_position.y = target_y
 		_is_settling_to_seabed = false
+
+
+func configure_surface_mode(target_ocean: Ocean, surface_floating: bool) -> void:
+	_ocean = target_ocean
+	is_surface_floating = surface_floating
+	snap_to_seabed_on_ready = not surface_floating
+	if surface_floating and _ocean != null and is_instance_valid(_ocean):
+		_is_settling_to_seabed = false
+		var wave_y: float = _ocean.get_wave_height(global_position) + surface_float_offset_y
+		global_position.y = wave_y
+		_initial_global_position = global_position
+		_ensure_surface_float_ring()
+
+
+func set_collision_enabled_safe(enabled: bool) -> void:
+	_set_collision_enabled(enabled)
+
+
+func _ensure_surface_float_ring() -> void:
+	if visual_root == null or not is_instance_valid(visual_root):
+		return
+	if visual_root.get_node_or_null(NodePath("SurfaceFloatRing")) != null:
+		return
+	var ring_mesh := MeshInstance3D.new()
+	ring_mesh.name = "SurfaceFloatRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.44
+	torus.outer_radius = 0.64
+	torus.rings = 10
+	torus.ring_segments = 6
+	ring_mesh.mesh = torus
+	ring_mesh.position = Vector3(0.0, 0.14, 0.0)
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.86, 0.36, 0.14, 1.0)
+	ring_mat.roughness = 0.68
+	ring_mesh.material_override = ring_mat
+	visual_root.add_child(ring_mesh)
 
 
 func can_attach_tether() -> bool:
@@ -105,6 +150,12 @@ func get_tether_attach_global_position() -> Vector3:
 func snap_to_seabed(target_ocean: Ocean, boat_ref: Boat = null, max_reach_distance: float = 0.0) -> void:
 	_ocean = target_ocean
 	if state != TargetState.IDLE_SUBMERGED or _ocean == null or not is_instance_valid(_ocean):
+		return
+
+	if is_surface_floating:
+		global_position.y = _ocean.get_wave_height(global_position) + surface_float_offset_y
+		_initial_global_position = global_position
+		_is_settling_to_seabed = false
 		return
 
 	var target_pos: Vector3 = global_position
@@ -167,10 +218,13 @@ func on_tether_released(reason: StringName) -> void:
 	if interaction_area != null and is_instance_valid(interaction_area):
 		interaction_area.monitorable = true
 
-	var rest_y: float = _initial_global_position.y
-	if _ocean != null and is_instance_valid(_ocean):
-		rest_y = _ocean.get_seabed_height(global_position) + seabed_rest_offset_y
-	_is_settling_to_seabed = global_position.y > rest_y + 0.05
+	if is_surface_floating:
+		_is_settling_to_seabed = false
+	else:
+		var rest_y: float = _initial_global_position.y
+		if _ocean != null and is_instance_valid(_ocean):
+			rest_y = _ocean.get_seabed_height(global_position) + seabed_rest_offset_y
+		_is_settling_to_seabed = global_position.y > rest_y + 0.05
 
 	tether_released.emit(self, reason)
 

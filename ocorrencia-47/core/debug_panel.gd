@@ -17,6 +17,7 @@ var _stats_label: Label = null
 var _dredge_label: Label = null
 var _winch_telemetry_label: Label = null
 var _hub_telemetry_label: Label = null
+var _nav_telemetry_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
@@ -42,6 +43,11 @@ var _zero_balance_btn: Button = null
 var _goto_dock_btn: Button = null
 var _complete_mission_btn: Button = null
 var _show_seasonal_check: CheckButton = null
+var _nav_header: Label = null
+var _regen_wrecks_btn: Button = null
+var _goto_mission_area_btn: Button = null
+var _radar_static_check: CheckButton = null
+var _target_gizmo_check: CheckButton = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
 var _solar_header: Label = null
@@ -175,6 +181,13 @@ func _build_ui() -> void:
 	_hub_telemetry_label.add_theme_font_size_override("font_size", 12)
 	_hub_telemetry_label.add_theme_color_override("font_color", Color(0.86, 0.84, 0.66, 1.0))
 	content.add_child(_hub_telemetry_label)
+
+	_nav_telemetry_label = Label.new()
+	_nav_telemetry_label.name = "NavTelemetryLabel"
+	_nav_telemetry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_nav_telemetry_label.add_theme_font_size_override("font_size", 12)
+	_nav_telemetry_label.add_theme_color_override("font_color", Color(0.62, 0.84, 0.74, 1.0))
+	content.add_child(_nav_telemetry_label)
 
 	_fear_label = Label.new()
 	_fear_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -351,6 +364,46 @@ func _build_ui() -> void:
 	_show_seasonal_check.focus_mode = Control.FOCUS_NONE
 	_show_seasonal_check.toggled.connect(_on_show_seasonal_toggled)
 	hub_row.add_child(_show_seasonal_check)
+
+	# --- Marcos / Destroços / Radar ---
+	_nav_header = Label.new()
+	_nav_header.text = LocalizationManager.t("debug.nav_header")
+	_nav_header.add_theme_font_size_override("font_size", 14)
+	_nav_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_nav_header)
+
+	var nav_row := HFlowContainer.new()
+	nav_row.add_theme_constant_override("h_separation", 8)
+	nav_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(nav_row)
+
+	_regen_wrecks_btn = Button.new()
+	_regen_wrecks_btn.name = "RegenerateWrecksButton"
+	_regen_wrecks_btn.text = LocalizationManager.t("debug.nav_regen_wrecks_btn")
+	_regen_wrecks_btn.focus_mode = Control.FOCUS_NONE
+	_regen_wrecks_btn.pressed.connect(debug_regenerate_wrecks)
+	nav_row.add_child(_regen_wrecks_btn)
+
+	_goto_mission_area_btn = Button.new()
+	_goto_mission_area_btn.name = "GotoMissionAreaButton"
+	_goto_mission_area_btn.text = LocalizationManager.t("debug.nav_goto_mission_area_btn")
+	_goto_mission_area_btn.focus_mode = Control.FOCUS_NONE
+	_goto_mission_area_btn.pressed.connect(debug_teleport_to_mission_area)
+	nav_row.add_child(_goto_mission_area_btn)
+
+	_radar_static_check = CheckButton.new()
+	_radar_static_check.name = "RadarStaticCheck"
+	_radar_static_check.text = LocalizationManager.t("debug.nav_radar_static_check")
+	_radar_static_check.focus_mode = Control.FOCUS_NONE
+	_radar_static_check.toggled.connect(_on_radar_static_toggled)
+	nav_row.add_child(_radar_static_check)
+
+	_target_gizmo_check = CheckButton.new()
+	_target_gizmo_check.name = "TargetGizmoCheck"
+	_target_gizmo_check.text = LocalizationManager.t("debug.nav_target_gizmo_check")
+	_target_gizmo_check.focus_mode = Control.FOCUS_NONE
+	_target_gizmo_check.toggled.connect(_on_target_gizmo_toggled)
+	nav_row.add_child(_target_gizmo_check)
 
 	# --- Trocar Clima ---
 	_weather_header = Label.new()
@@ -726,6 +779,16 @@ func _apply_localized_texts() -> void:
 		_complete_mission_btn.text = LocalizationManager.t("debug.hub_complete_mission_btn")
 	if _show_seasonal_check != null:
 		_show_seasonal_check.text = LocalizationManager.t("debug.hub_show_seasonal_check")
+	if _nav_header != null:
+		_nav_header.text = LocalizationManager.t("debug.nav_header")
+	if _regen_wrecks_btn != null:
+		_regen_wrecks_btn.text = LocalizationManager.t("debug.nav_regen_wrecks_btn")
+	if _goto_mission_area_btn != null:
+		_goto_mission_area_btn.text = LocalizationManager.t("debug.nav_goto_mission_area_btn")
+	if _radar_static_check != null:
+		_radar_static_check.text = LocalizationManager.t("debug.nav_radar_static_check")
+	if _target_gizmo_check != null:
+		_target_gizmo_check.text = LocalizationManager.t("debug.nav_target_gizmo_check")
 	if _weather_header != null:
 		_weather_header.text = LocalizationManager.t("debug.weather_header")
 	for w_id: StringName in _weather_buttons.keys():
@@ -810,6 +873,11 @@ func sync_controls_from_systems() -> void:
 		_simplified_crank_check.button_pressed = crank.simplified_hold_mode
 	if _objectives != null and _show_seasonal_check != null:
 		_show_seasonal_check.button_pressed = _objectives.show_seasonal_debug
+	var radar_ref: BoatRadarController = _resolve_radar_controller()
+	if radar_ref != null and _radar_static_check != null:
+		_radar_static_check.button_pressed = radar_ref.is_debug_static_forced()
+	if _objectives != null and _target_gizmo_check != null:
+		_target_gizmo_check.button_pressed = _objectives.is_debug_target_gizmo_enabled()
 	if _weather != null:
 		if _time_slider != null and not _dragging_time_slider:
 			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
@@ -980,6 +1048,43 @@ func refresh_readout() -> void:
 			"done": comp_cnt,
 			"motor": LocalizationManager.t("debug.winch_motor_broken" if motor_b else "debug.winch_motor_ok"),
 			"modal": modal_name,
+		})
+
+	if _nav_telemetry_label != null:
+		var lm_cnt: int = 0
+		var w_total: int = 0
+		var w_loaded: int = 0
+		if _map != null and is_instance_valid(_map):
+			var lm_reg: MapLandmarkRegistry = _map.get_landmark_registry()
+			if lm_reg != null:
+				lm_cnt = lm_reg.get_landmark_count()
+			var ws: WreckSpawner = _map.get_wreck_spawner()
+			if ws != null:
+				w_total = ws.get_total_wreck_count()
+				w_loaded = ws.get_loaded_wreck_count()
+		var sr_txt: String = "-"
+		var dist_txt: String = "-"
+		var t_depth_txt: String = "-"
+		var hint_txt: String = LocalizationManager.t("common.none")
+		if _objectives != null and _objectives.active_mission != null:
+			sr_txt = "%.0fm" % _objectives.active_search_radius
+			var ref_pos: Vector3 = _player.boat.global_position if (_player != null and _player.boat != null) else (_player.global_position if _player != null else Vector3.ZERO)
+			var d_val: float = _objectives.get_distance_to_active_target(ref_pos)
+			dist_txt = "%.1fm" % d_val if d_val >= 0.0 else "-"
+			t_depth_txt = "%.1fm" % _objectives.get_active_target_depth()
+			if not _objectives.active_area_hint.is_empty():
+				hint_txt = _objectives.active_area_hint
+		var radar_ref: BoatRadarController = _resolve_radar_controller()
+		var radar_st: String = radar_ref.get_radar_state_name() if radar_ref != null else "-"
+		_nav_telemetry_label.text = LocalizationManager.t("debug.nav_telemetry_readout", {
+			"landmarks": lm_cnt,
+			"loaded": w_loaded,
+			"total": w_total,
+			"radius": sr_txt,
+			"dist": dist_txt,
+			"depth": t_depth_txt,
+			"radar": radar_st,
+			"hint": hint_txt,
 		})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
@@ -1499,6 +1604,93 @@ func _on_show_seasonal_toggled(enabled: bool) -> void:
 		_objectives.set_show_seasonal_debug(enabled)
 		if _status_label != null:
 			_status_label.text = LocalizationManager.t("debug.hub_status_seasonal_toggled", {
+				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
+			})
+	refresh_readout()
+
+
+func _resolve_radar_controller() -> BoatRadarController:
+	if _player != null and _player.boat != null and _player.boat.has_method(&"get_radar_controller"):
+		return _player.boat.get_radar_controller()
+	return null
+
+
+func debug_regenerate_wrecks() -> int:
+	if _map == null:
+		return 0
+	var count: int = _map.regenerate_wrecks()
+	if _objectives != null:
+		_objectives.on_world_regenerated()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.nav_status_wrecks_regen", {"count": count})
+	refresh_readout()
+	return count
+
+
+func debug_teleport_to_mission_area() -> bool:
+	if _objectives == null or _objectives.active_mission == null or _player == null or _player.boat == null:
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.nav_status_no_mission")
+		refresh_readout()
+		return false
+	var boat_ref: Boat = _player.boat
+	var center: Vector3 = _objectives.active_search_center
+	var radius: float = maxf(_objectives.active_search_radius, 12.0)
+	var target_pos: Vector3 = _objectives.active_target_position
+	var away_dir := Vector2(center.x - target_pos.x, center.z - target_pos.z)
+	if away_dir.length_squared() <= 0.0001:
+		away_dir = Vector2(1.0, 0.0)
+	else:
+		away_dir = away_dir.normalized()
+
+	var chosen_xz := Vector2(center.x + away_dir.x * radius * 0.72, center.z + away_dir.y * radius * 0.72)
+	if _map != null and _map.ocean != null:
+		var ocean_ref: Ocean = _map.ocean
+		for attempt_deg: float in [0.0, 28.0, -28.0, 56.0, -56.0, 90.0, -90.0]:
+			var dir_rot: Vector2 = away_dir.rotated(deg_to_rad(attempt_deg))
+			var cand := Vector2(center.x + dir_rot.x * radius * 0.72, center.z + dir_rot.y * radius * 0.72)
+			if ocean_ref.get_depth_at(cand.x, cand.y) >= 2.5:
+				chosen_xz = cand
+				break
+
+	boat_ref.stop_autopilot()
+	boat_ref.current_forward_speed = 0.0
+	boat_ref.global_position = Vector3(chosen_xz.x, boat_ref.global_position.y, chosen_xz.y)
+	boat_ref.snap_to_ocean_surface()
+	_player.global_position = boat_ref.get_deck_spawn_global_position()
+	_player.velocity = Vector3.ZERO
+	if _player.state_machine != null:
+		_player.state_machine.transition_to(&"Walking")
+	if _map != null:
+		var ws: WreckSpawner = _map.get_wreck_spawner()
+		if ws != null:
+			ws.force_update_streaming()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.nav_status_teleported_area")
+	refresh_readout()
+	return true
+
+
+func _on_radar_static_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	var radar_ref: BoatRadarController = _resolve_radar_controller()
+	if radar_ref != null:
+		radar_ref.set_debug_static_forced(enabled)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.nav_status_radar_static", {
+				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
+			})
+	refresh_readout()
+
+
+func _on_target_gizmo_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	if _objectives != null:
+		_objectives.set_debug_target_gizmo_enabled(enabled)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.nav_status_gizmo", {
 				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
 			})
 	refresh_readout()
