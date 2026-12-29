@@ -1,6 +1,6 @@
 class_name WinchCrankController
 extends Node3D
-## Manivela manual ao lado do carretel: malha procedural fallback, trava de catraca e minigame estilo Dredge.
+## Manivela manual ao lado do carretel: usa a malha 3D real (`manivela_dragagem`), trava de catraca e minigame estilo Dredge.
 
 signal crank_session_started(target_name: String)
 signal crank_session_ended(reason: StringName)
@@ -21,13 +21,13 @@ const MIN_BLOCK_GAP_RAD: float = 0.50
 @export var pointer_base_speed_rad: float = 2.45
 @export var pointer_max_speed_rad: float = 3.65
 @export var max_interaction_distance: float = 2.65
+@export var crank_mesh_name: String = "manivela_dragagem"
 
 var _reel: TetherReel = null
 var _boat: Boat = null
 var _player: Player = null
 var _psicose: PsicoseManager = null
 
-var _crank_pivot: Node3D = null
 var _crank_visual_mesh: MeshInstance3D = null
 var _crank_rest_transform: Transform3D = Transform3D.IDENTITY
 var _using_model_part: bool = false
@@ -46,6 +46,7 @@ var _momentum: float = 0.0
 var _initial_haul_distance: float = 1.0
 var _target_name: String = ""
 var _last_spool_rad: float = 0.0
+var _crank_visual_angle_rad: float = 0.0
 var _ratchet_accum_rad: float = 0.0
 var _free_spin_timer: float = 0.0
 var _free_spin_rad: float = 0.0
@@ -101,8 +102,6 @@ func is_player_in_area(target_player: Node3D = null) -> bool:
 
 
 func get_crank_world_position() -> Vector3:
-	if _crank_pivot != null and is_instance_valid(_crank_pivot) and _crank_pivot.is_inside_tree():
-		return _crank_pivot.global_position
 	if _crank_visual_mesh != null and is_instance_valid(_crank_visual_mesh) and _crank_visual_mesh.is_inside_tree():
 		return _crank_visual_mesh.global_position
 	return global_position + Vector3(-0.42, 0.0, 0.0)
@@ -227,6 +226,7 @@ func cancel_crank(reason: StringName = &"cancelled") -> void:
 			_reel.set_manual_crank_active(false)
 
 	if was_active:
+		_apply_crank_rotation()
 		if reason != &"completed" and reason != &"cable_cut":
 			_play_sound(_ratchet_stream, 0.85, -7.0)
 			if reason == &"escape":
@@ -249,7 +249,13 @@ func set_simplified_hold_mode(enabled: bool) -> void:
 
 
 func sync_visual_from_spool(spool_rotation_rad: float) -> void:
+	if not _active:
+		# Manivela permanece 100% estática fora do minigame.
+		_last_spool_rad = spool_rotation_rad
+		return
+	var delta_spool: float = spool_rotation_rad - _last_spool_rad
 	_last_spool_rad = spool_rotation_rad
+	_crank_visual_angle_rad += delta_spool * crank_gear_ratio
 	_apply_crank_rotation()
 
 
@@ -310,6 +316,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not _active:
+		return
+
 	if _free_spin_timer > 0.0:
 		_free_spin_timer = maxf(_free_spin_timer - delta, 0.0)
 		_free_spin_rad = wrapf(_free_spin_rad + delta * 14.0 * (_free_spin_timer / 0.55), 0.0, TAU)
@@ -317,9 +326,6 @@ func _physics_process(delta: float) -> void:
 	elif not is_zero_approx(_free_spin_rad):
 		_free_spin_rad = move_toward(_free_spin_rad, 0.0, delta * 3.0)
 		_apply_crank_rotation()
-
-	if not _active:
-		return
 
 	if is_cable_cut(_psicose):
 		notify_cable_cut()
@@ -464,99 +470,54 @@ func _compute_stress_factor() -> float:
 	return clampf(fear_norm * 0.45 + wave_norm * 0.30 + depth_norm * 0.25, 0.0, 1.0)
 
 
+func rebind_visual_part() -> void:
+	_visual_resolved = false
+	_using_model_part = false
+	_crank_visual_mesh = null
+	_ensure_crank_visual()
+	_apply_crank_rotation()
+
+
 func _ensure_crank_visual() -> void:
-	if _visual_resolved:
+	if _visual_resolved and is_instance_valid(_crank_visual_mesh):
 		return
 	if _boat == null:
 		_boat = _resolve_boat()
 
-	var model_part: MeshInstance3D = _boat.find_visual_part("manivela_dragagem") if _boat != null else null
+	var model_part: MeshInstance3D = _boat.find_visual_part(crank_mesh_name, true) if _boat != null else null
 	if model_part != null and is_instance_valid(model_part):
 		_crank_visual_mesh = model_part
 		_crank_rest_transform = model_part.transform
 		_using_model_part = true
 		_visual_resolved = true
-		if _crank_pivot != null:
-			_crank_pivot.visible = false
+		_sync_crank_area_to_mesh()
 		return
 
 	_using_model_part = false
-	if _crank_pivot == null:
-		_crank_pivot = Node3D.new()
-		_crank_pivot.name = "manivela_dragagem"
-		_crank_pivot.position = Vector3(-0.42, 0.0, 0.0)
-		add_child(_crank_pivot)
+	_crank_visual_mesh = null
+	_visual_resolved = false
 
-		var steel_mat := StandardMaterial3D.new()
-		steel_mat.albedo_color = Color(0.28, 0.31, 0.34, 1.0)
-		steel_mat.metallic = 0.65
-		steel_mat.roughness = 0.52
 
-		var grip_mat := StandardMaterial3D.new()
-		grip_mat.albedo_color = Color(0.46, 0.31, 0.19, 1.0)
-		grip_mat.roughness = 0.78
-
-		var gear := MeshInstance3D.new()
-		gear.name = "RatchetGear"
-		var gear_cyl := CylinderMesh.new()
-		gear_cyl.top_radius = 0.085
-		gear_cyl.bottom_radius = 0.085
-		gear_cyl.height = 0.03
-		gear_cyl.radial_segments = 10
-		gear.mesh = gear_cyl
-		gear.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		gear.position = Vector3(0.04, 0.0, 0.0)
-		gear.material_override = steel_mat
-		_crank_pivot.add_child(gear)
-
-		var collar := MeshInstance3D.new()
-		collar.name = "CrankCollar"
-		var collar_cyl := CylinderMesh.new()
-		collar_cyl.top_radius = 0.032
-		collar_cyl.bottom_radius = 0.032
-		collar_cyl.height = 0.09
-		collar_cyl.radial_segments = 8
-		collar.mesh = collar_cyl
-		collar.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		collar.material_override = steel_mat
-		_crank_pivot.add_child(collar)
-
-		var arm := MeshInstance3D.new()
-		arm.name = "CrankArm"
-		var arm_box := BoxMesh.new()
-		arm_box.size = Vector3(0.028, 0.27, 0.042)
-		arm.mesh = arm_box
-		arm.position = Vector3(-0.02, 0.12, 0.0)
-		arm.material_override = steel_mat
-		_crank_pivot.add_child(arm)
-
-		var handle := MeshInstance3D.new()
-		handle.name = "CrankHandle"
-		var handle_cyl := CylinderMesh.new()
-		handle_cyl.top_radius = 0.022
-		handle_cyl.bottom_radius = 0.022
-		handle_cyl.height = 0.11
-		handle_cyl.radial_segments = 8
-		handle.mesh = handle_cyl
-		handle.rotation = Vector3(0.0, 0.0, PI * 0.5)
-		handle.position = Vector3(-0.08, 0.24, 0.0)
-		handle.material_override = grip_mat
-		_crank_pivot.add_child(handle)
-
-		_crank_rest_transform = _crank_pivot.transform
-	else:
-		_crank_pivot.visible = true
-	_visual_resolved = true
+func _sync_crank_area_to_mesh() -> void:
+	if _crank_area == null or not is_instance_valid(_crank_area):
+		return
+	if _crank_visual_mesh == null or not is_instance_valid(_crank_visual_mesh):
+		return
+	if not _crank_visual_mesh.is_inside_tree() or not _crank_area.is_inside_tree():
+		return
+	var col: CollisionShape3D = _crank_area.get_node_or_null(NodePath("CollisionShape3D")) as CollisionShape3D
+	if col != null:
+		var local_pos: Vector3 = _crank_area.to_local(_crank_visual_mesh.global_position)
+		col.position = Vector3(local_pos.x, local_pos.y - 0.15, local_pos.z + 0.10)
 
 
 func _apply_crank_rotation() -> void:
 	_ensure_crank_visual()
-	var total_angle: float = _last_spool_rad * crank_gear_ratio + _jam_recoil_rad + _free_spin_rad
+	if not _using_model_part or _crank_visual_mesh == null or not is_instance_valid(_crank_visual_mesh):
+		return
+	var total_angle: float = _crank_visual_angle_rad + _jam_recoil_rad
 	var rot_xform := Transform3D(Basis(Vector3.RIGHT, total_angle), Vector3.ZERO)
-	if _using_model_part and _crank_visual_mesh != null and is_instance_valid(_crank_visual_mesh):
-		_crank_visual_mesh.transform = _crank_rest_transform * rot_xform
-	elif _crank_pivot != null and is_instance_valid(_crank_pivot):
-		_crank_pivot.transform = _crank_rest_transform * rot_xform
+	_crank_visual_mesh.transform = _crank_rest_transform * rot_xform
 
 
 func _setup_crank_area() -> void:

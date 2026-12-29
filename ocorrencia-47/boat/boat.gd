@@ -115,6 +115,8 @@ func _ready() -> void:
 	if tether_reel != null:
 		_tether_reel_rest_transform = tether_reel.transform
 	_sync_boat_structure_from_visual(true)
+	if motion_animator != null and motion_animator.has_method(&"rebind_visual_rig"):
+		motion_animator.rebind_visual_rig()
 	if ocean == null:
 		ocean = get_tree().get_first_node_in_group(&"ocean") as Ocean
 	snap_to_ocean_surface()
@@ -819,6 +821,10 @@ func swap_visual_scene(
 	_sync_boat_structure_from_visual(refit_buoyancy)
 	if tether_reel != null and tether_reel.has_method(&"invalidate_visual_cache"):
 		tether_reel.invalidate_visual_cache()
+		if tether_reel.has_method(&"get_crank_controller"):
+			var crank_ctrl: WinchCrankController = tether_reel.get_crank_controller()
+			if crank_ctrl != null and crank_ctrl.has_method(&"rebind_visual_part"):
+				crank_ctrl.rebind_visual_part()
 	if motion_animator != null and motion_animator.has_method(&"rebind_visual_rig"):
 		motion_animator.rebind_visual_rig()
 

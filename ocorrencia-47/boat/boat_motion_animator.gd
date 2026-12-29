@@ -35,6 +35,20 @@ const REVERSE_SPEED_THRESHOLD_MPS: float = -0.1
 @export var boat_move_blend_time: float = 0.30
 @export var prop_decel_smoothing: float = 4.5
 
+@export_group("Throttle Lever (Manete)")
+@export var throttle_mesh_name: String = "manete"
+@export var throttle_max_angle_degrees: float = 90.0
+@export var throttle_rotation_axis: Vector3 = Vector3.BACK
+@export var throttle_direction_sign: float = -1.0
+@export var throttle_smoothing: float = 6.0
+@export var allow_reverse_tilt: bool = false
+
+@export_group("Compass Needle (Bússola 3D)")
+@export var compass_needle_mesh_name: String = "Modulo_Compass_Needle"
+@export var compass_north_offset_deg: float = 0.0
+@export var compass_invert_direction: bool = false
+@export var compass_smoothing: float = 8.0
+
 @onready var _move_anim_player: AnimationPlayer = get_node_or_null(NodePath("BoatMoveAnimationPlayer")) as AnimationPlayer
 
 var _boat: Boat = null
@@ -48,6 +62,15 @@ var _current_move_anim: StringName = &""
 var _prop_speed_scale: float = 0.0
 var _prop_paused: bool = true
 var _is_reversing: bool = false
+
+var _throttle_mesh: MeshInstance3D = null
+var _throttle_rest_basis: Basis = Basis.IDENTITY
+var _throttle_current_angle_rad: float = 0.0
+
+var _compass_needle_mesh: MeshInstance3D = null
+var _compass_needle_rest_basis: Basis = Basis.IDENTITY
+var _compass_current_angle_rad: float = 0.0
+var _compass_initialized: bool = false
 
 
 func _ready() -> void:
@@ -74,6 +97,8 @@ func _process(delta: float) -> void:
 
 	_update_propeller_animation(next_tier, speed_kmh, reversing, delta)
 	_update_boat_move_animation(next_tier, reversing)
+	_update_throttle_lever(signed_speed_mps, delta)
+	_update_compass_needle(delta)
 
 	if _boat.has_method(&"sync_visual_attachments_to_pivot"):
 		_boat.sync_visual_attachments_to_pivot()
@@ -92,6 +117,110 @@ func rebind_visual_rig() -> void:
 	_current_prop_anim = &""
 	_prop_paused = true
 	_prop_speed_scale = 0.0
+
+	_bind_throttle_mesh(true)
+	_bind_compass_needle_mesh(true)
+
+
+func _resolve_visual_mesh(part_name: String) -> MeshInstance3D:
+	if part_name.is_empty():
+		return null
+	if _boat != null:
+		var exact: MeshInstance3D = _boat.find_visual_part(part_name, false)
+		if exact != null and is_instance_valid(exact):
+			return exact
+		var sub: MeshInstance3D = _boat.find_visual_part(part_name, true)
+		if sub != null and is_instance_valid(sub):
+			return sub
+	# Fallback direto em VisualRoot caso Boat._ready() ainda não tenha populado _model_parts_cache.
+	var search_root: Node = _visual_root
+	if search_root == null and _boat != null:
+		search_root = _boat.get_node_or_null(NodePath("VisualRoot"))
+	if search_root == null:
+		return null
+	var target_lower: String = part_name.strip_edges().to_lower()
+	var sub_hit: MeshInstance3D = null
+	var stack: Array[Node] = [search_root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is MeshInstance3D:
+			var n_lower: String = node.name.to_lower()
+			if n_lower == target_lower:
+				return node as MeshInstance3D
+			if sub_hit == null and n_lower.contains(target_lower):
+				sub_hit = node as MeshInstance3D
+		for child: Node in node.get_children():
+			stack.append(child)
+	return sub_hit
+
+
+func _bind_throttle_mesh(reset_angle: bool = false) -> void:
+	var prev: MeshInstance3D = _throttle_mesh
+	var found: MeshInstance3D = _resolve_visual_mesh(throttle_mesh_name)
+	if found != null:
+		if found != prev or _throttle_rest_basis == Basis.IDENTITY:
+			_throttle_mesh = found
+			_throttle_rest_basis = found.transform.basis
+		if reset_angle:
+			_throttle_current_angle_rad = 0.0
+	else:
+		_throttle_mesh = null
+		if reset_angle:
+			_throttle_current_angle_rad = 0.0
+
+
+func _bind_compass_needle_mesh(reset_init: bool = false) -> void:
+	var prev: MeshInstance3D = _compass_needle_mesh
+	var found: MeshInstance3D = _resolve_visual_mesh(compass_needle_mesh_name)
+	if found != null:
+		if found != prev or _compass_needle_rest_basis == Basis.IDENTITY:
+			_compass_needle_mesh = found
+			_compass_needle_rest_basis = found.transform.basis
+		if reset_init:
+			_compass_initialized = false
+	else:
+		_compass_needle_mesh = null
+		if reset_init:
+			_compass_initialized = false
+
+
+func _update_throttle_lever(signed_speed_mps: float, delta: float) -> void:
+	if _throttle_mesh == null or not is_instance_valid(_throttle_mesh):
+		_bind_throttle_mesh(false)
+		if _throttle_mesh == null:
+			return
+	var max_spd: float = maxf(_boat.max_forward_speed, 0.01)
+	var min_norm: float = -1.0 if allow_reverse_tilt else 0.0
+	var norm: float = clampf(signed_speed_mps / max_spd, min_norm, 1.0)
+	var target_rad: float = deg_to_rad(throttle_max_angle_degrees) * norm * throttle_direction_sign
+	var alpha: float = clampf(throttle_smoothing * delta, 0.0, 1.0)
+	_throttle_current_angle_rad = lerpf(_throttle_current_angle_rad, target_rad, alpha)
+	var axis: Vector3 = throttle_rotation_axis.normalized() if throttle_rotation_axis.length_squared() > 0.0001 else Vector3.BACK
+	_throttle_mesh.transform.basis = _throttle_rest_basis * Basis(axis, _throttle_current_angle_rad)
+
+
+func _update_compass_needle(delta: float) -> void:
+	if _compass_needle_mesh == null or not is_instance_valid(_compass_needle_mesh):
+		_bind_compass_needle_mesh(false)
+		if _compass_needle_mesh == null:
+			return
+	# Mesma convenção do radar (radar_screen_canvas.gd): Norte global = -Z, proa = -basis.x.
+	var fwd3: Vector3 = -_boat.global_transform.basis.x
+	var fwd_xz := Vector2(fwd3.x, fwd3.z)
+	if fwd_xz.length_squared() <= 0.0001:
+		return
+	fwd_xz = fwd_xz.normalized()
+	var heading_rad: float = atan2(fwd_xz.x, -fwd_xz.y)
+	# Mostra o rumo atual diretamente no mostrador fixo (N topo, E direita, S base, W esquerda).
+	var dir_sign: float = 1.0 if compass_invert_direction else -1.0
+	var target_rad: float = dir_sign * heading_rad + deg_to_rad(compass_north_offset_deg)
+	if not _compass_initialized:
+		_compass_current_angle_rad = target_rad
+		_compass_initialized = true
+	else:
+		var alpha: float = clampf(compass_smoothing * delta, 0.0, 1.0)
+		_compass_current_angle_rad = lerp_angle(_compass_current_angle_rad, target_rad, alpha)
+	_compass_needle_mesh.transform.basis = _compass_needle_rest_basis * Basis(Vector3.BACK, _compass_current_angle_rad)
 
 
 func _apply_idle_state_immediate() -> void:
