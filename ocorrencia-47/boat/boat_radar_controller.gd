@@ -101,7 +101,9 @@ func rebind_visual_screen() -> void:
 	if _boat == null or not is_instance_valid(_boat) or _viewport == null:
 		return
 
-	var existing_mesh: MeshInstance3D = _boat.find_visual_part("monitor_radar", true)
+	var existing_mesh: MeshInstance3D = _boat.find_visual_part("modulo_radar_screen", true)
+	if existing_mesh == null:
+		existing_mesh = _boat.find_visual_part("monitor_radar", true)
 	if existing_mesh == null:
 		existing_mesh = _boat.find_visual_part("sensor_radar", true)
 
