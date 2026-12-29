@@ -18,6 +18,7 @@ var _dredge_label: Label = null
 var _winch_telemetry_label: Label = null
 var _hub_telemetry_label: Label = null
 var _nav_telemetry_label: Label = null
+var _ambient_telemetry_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
@@ -48,6 +49,16 @@ var _regen_wrecks_btn: Button = null
 var _goto_mission_area_btn: Button = null
 var _radar_static_check: CheckButton = null
 var _target_gizmo_check: CheckButton = null
+var _amb_header: Label = null
+var _flee_schools_btn: Button = null
+var _suppress_marine_check: CheckButton = null
+var _silence_btn: Button = null
+var _seasonal_tag_btn: Button = null
+var _finale_start_btn: Button = null
+var _finale_all_btn: Button = null
+var _finale_partial_btn: Button = null
+var _finale_none_btn: Button = null
+var _finale_reset_btn: Button = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
 var _solar_header: Label = null
@@ -188,6 +199,13 @@ func _build_ui() -> void:
 	_nav_telemetry_label.add_theme_font_size_override("font_size", 12)
 	_nav_telemetry_label.add_theme_color_override("font_color", Color(0.62, 0.84, 0.74, 1.0))
 	content.add_child(_nav_telemetry_label)
+
+	_ambient_telemetry_label = Label.new()
+	_ambient_telemetry_label.name = "AmbientTelemetryLabel"
+	_ambient_telemetry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ambient_telemetry_label.add_theme_font_size_override("font_size", 12)
+	_ambient_telemetry_label.add_theme_color_override("font_color", Color(0.64, 0.82, 0.90, 1.0))
+	content.add_child(_ambient_telemetry_label)
 
 	_fear_label = Label.new()
 	_fear_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -404,6 +422,86 @@ func _build_ui() -> void:
 	_target_gizmo_check.focus_mode = Control.FOCUS_NONE
 	_target_gizmo_check.toggled.connect(_on_target_gizmo_toggled)
 	nav_row.add_child(_target_gizmo_check)
+
+	# --- Ambiência / Terror / Sazonal / Finale ---
+	_amb_header = Label.new()
+	_amb_header.text = LocalizationManager.t("debug.amb_header")
+	_amb_header.add_theme_font_size_override("font_size", 14)
+	_amb_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_amb_header)
+
+	var amb_row := HFlowContainer.new()
+	amb_row.add_theme_constant_override("h_separation", 8)
+	amb_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(amb_row)
+
+	_flee_schools_btn = Button.new()
+	_flee_schools_btn.name = "FleeSchoolsButton"
+	_flee_schools_btn.text = LocalizationManager.t("debug.amb_flee_schools_btn")
+	_flee_schools_btn.focus_mode = Control.FOCUS_NONE
+	_flee_schools_btn.pressed.connect(debug_trigger_school_flee)
+	amb_row.add_child(_flee_schools_btn)
+
+	_suppress_marine_check = CheckButton.new()
+	_suppress_marine_check.name = "SuppressMarineCheck"
+	_suppress_marine_check.text = LocalizationManager.t("debug.amb_suppress_marine_check")
+	_suppress_marine_check.focus_mode = Control.FOCUS_NONE
+	_suppress_marine_check.toggled.connect(_on_suppress_marine_toggled)
+	amb_row.add_child(_suppress_marine_check)
+
+	_silence_btn = Button.new()
+	_silence_btn.name = "SuddenSilenceButton"
+	_silence_btn.text = LocalizationManager.t("debug.amb_silence_btn")
+	_silence_btn.focus_mode = Control.FOCUS_NONE
+	_silence_btn.pressed.connect(debug_trigger_sudden_silence.bind(5.0))
+	amb_row.add_child(_silence_btn)
+
+	_seasonal_tag_btn = Button.new()
+	_seasonal_tag_btn.name = "SeasonalTagToggleButton"
+	_seasonal_tag_btn.text = LocalizationManager.t("debug.amb_seasonal_tag_btn")
+	_seasonal_tag_btn.focus_mode = Control.FOCUS_NONE
+	_seasonal_tag_btn.pressed.connect(debug_toggle_seasonal_blood_moon)
+	amb_row.add_child(_seasonal_tag_btn)
+
+	var finale_row := HFlowContainer.new()
+	finale_row.add_theme_constant_override("h_separation", 8)
+	finale_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(finale_row)
+
+	_finale_start_btn = Button.new()
+	_finale_start_btn.name = "FinaleStartButton"
+	_finale_start_btn.text = LocalizationManager.t("debug.amb_finale_start_btn")
+	_finale_start_btn.focus_mode = Control.FOCUS_NONE
+	_finale_start_btn.pressed.connect(debug_finale_start_phase1)
+	finale_row.add_child(_finale_start_btn)
+
+	_finale_all_btn = Button.new()
+	_finale_all_btn.name = "FinaleAllSavedButton"
+	_finale_all_btn.text = LocalizationManager.t("debug.amb_finale_all_btn")
+	_finale_all_btn.focus_mode = Control.FOCUS_NONE
+	_finale_all_btn.pressed.connect(debug_finale_simulate_outcome.bind(3))
+	finale_row.add_child(_finale_all_btn)
+
+	_finale_partial_btn = Button.new()
+	_finale_partial_btn.name = "FinalePartialSavedButton"
+	_finale_partial_btn.text = LocalizationManager.t("debug.amb_finale_partial_btn")
+	_finale_partial_btn.focus_mode = Control.FOCUS_NONE
+	_finale_partial_btn.pressed.connect(debug_finale_simulate_outcome.bind(1))
+	finale_row.add_child(_finale_partial_btn)
+
+	_finale_none_btn = Button.new()
+	_finale_none_btn.name = "FinaleNoneSavedButton"
+	_finale_none_btn.text = LocalizationManager.t("debug.amb_finale_none_btn")
+	_finale_none_btn.focus_mode = Control.FOCUS_NONE
+	_finale_none_btn.pressed.connect(debug_finale_simulate_outcome.bind(0))
+	finale_row.add_child(_finale_none_btn)
+
+	_finale_reset_btn = Button.new()
+	_finale_reset_btn.name = "FinaleResetButton"
+	_finale_reset_btn.text = LocalizationManager.t("debug.amb_finale_reset_btn")
+	_finale_reset_btn.focus_mode = Control.FOCUS_NONE
+	_finale_reset_btn.pressed.connect(debug_finale_reset)
+	finale_row.add_child(_finale_reset_btn)
 
 	# --- Trocar Clima ---
 	_weather_header = Label.new()
@@ -789,6 +887,26 @@ func _apply_localized_texts() -> void:
 		_radar_static_check.text = LocalizationManager.t("debug.nav_radar_static_check")
 	if _target_gizmo_check != null:
 		_target_gizmo_check.text = LocalizationManager.t("debug.nav_target_gizmo_check")
+	if _amb_header != null:
+		_amb_header.text = LocalizationManager.t("debug.amb_header")
+	if _flee_schools_btn != null:
+		_flee_schools_btn.text = LocalizationManager.t("debug.amb_flee_schools_btn")
+	if _suppress_marine_check != null:
+		_suppress_marine_check.text = LocalizationManager.t("debug.amb_suppress_marine_check")
+	if _silence_btn != null:
+		_silence_btn.text = LocalizationManager.t("debug.amb_silence_btn")
+	if _seasonal_tag_btn != null:
+		_seasonal_tag_btn.text = LocalizationManager.t("debug.amb_seasonal_tag_btn")
+	if _finale_start_btn != null:
+		_finale_start_btn.text = LocalizationManager.t("debug.amb_finale_start_btn")
+	if _finale_all_btn != null:
+		_finale_all_btn.text = LocalizationManager.t("debug.amb_finale_all_btn")
+	if _finale_partial_btn != null:
+		_finale_partial_btn.text = LocalizationManager.t("debug.amb_finale_partial_btn")
+	if _finale_none_btn != null:
+		_finale_none_btn.text = LocalizationManager.t("debug.amb_finale_none_btn")
+	if _finale_reset_btn != null:
+		_finale_reset_btn.text = LocalizationManager.t("debug.amb_finale_reset_btn")
 	if _weather_header != null:
 		_weather_header.text = LocalizationManager.t("debug.weather_header")
 	for w_id: StringName in _weather_buttons.keys():
@@ -878,6 +996,9 @@ func sync_controls_from_systems() -> void:
 		_radar_static_check.button_pressed = radar_ref.is_debug_static_forced()
 	if _objectives != null and _target_gizmo_check != null:
 		_target_gizmo_check.button_pressed = _objectives.is_debug_target_gizmo_enabled()
+	var amb_ref: MarineAmbient = _resolve_marine_ambient()
+	if amb_ref != null and _suppress_marine_check != null:
+		_suppress_marine_check.button_pressed = amb_ref.is_marine_life_suppressed()
 	if _weather != null:
 		if _time_slider != null and not _dragging_time_slider:
 			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
@@ -1085,6 +1206,30 @@ func refresh_readout() -> void:
 			"depth": t_depth_txt,
 			"radar": radar_st,
 			"hint": hint_txt,
+		})
+
+	if _ambient_telemetry_label != null:
+		var amb_ref: MarineAmbient = _resolve_marine_ambient()
+		var sch_act: bool = amb_ref != null and amb_ref.is_any_school_active()
+		var sch_sup: bool = amb_ref != null and amb_ref.is_marine_life_suppressed()
+		var bio_role_txt: String = amb_ref.get_bioluminescent_role_name() if amb_ref != null else "-"
+		var ta_ref: TensionAudioController = _psicose.get_tension_audio_controller() if _psicose != null else null
+		var sil_act: bool = ta_ref != null and ta_ref.is_silence_active()
+		var eh_ref: EnvironmentalHorror = _psicose.get_environmental_horror() if _psicose != null else null
+		var eh_bonus: float = eh_ref.get_last_env_horror_bonus() if eh_ref != null else 0.0
+		var seasonal_cnt: int = _objectives.get_matched_seasonal_count() if _objectives != null else 0
+		var fc_ref: FinaleController = _objectives.get_finale_controller() if _objectives != null else null
+		var fin_state: String = fc_ref.get_state_name() if fc_ref != null else "-"
+		var fin_out: String = fc_ref.get_outcome_name() if fc_ref != null else "-"
+		_ambient_telemetry_label.text = LocalizationManager.t("debug.amb_telemetry_readout", {
+			"active": LocalizationManager.t("common.yes" if sch_act else "common.no"),
+			"suppressed": LocalizationManager.t("common.yes" if sch_sup else "common.no"),
+			"bio_role": bio_role_txt,
+			"silence": LocalizationManager.t("common.yes" if sil_act else "common.no"),
+			"env_bonus": "%.2f" % eh_bonus,
+			"seasonal": seasonal_cnt,
+			"fin_state": fin_state,
+			"fin_outcome": fin_out,
 		})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
@@ -1693,6 +1838,91 @@ func _on_target_gizmo_toggled(enabled: bool) -> void:
 			_status_label.text = LocalizationManager.t("debug.nav_status_gizmo", {
 				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
 			})
+	refresh_readout()
+
+
+func _resolve_marine_ambient() -> MarineAmbient:
+	if _map != null and _map.ocean != null:
+		return _map.ocean.get_node_or_null(NodePath("Ambient")) as MarineAmbient
+	if _psicose != null:
+		return _psicose.get_marine_ambient()
+	return null
+
+
+func debug_trigger_school_flee() -> void:
+	var amb_ref: MarineAmbient = _resolve_marine_ambient()
+	if amb_ref == null:
+		return
+	var origin: Vector3 = _player.global_position if _player != null else Vector3.ZERO
+	amb_ref.trigger_school_flee(origin, true)
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_flee_triggered")
+	refresh_readout()
+
+
+func _on_suppress_marine_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	var amb_ref: MarineAmbient = _resolve_marine_ambient()
+	if amb_ref != null:
+		amb_ref.set_marine_life_suppressed(enabled, 0.0)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.amb_status_suppressed", {
+				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
+			})
+	refresh_readout()
+
+
+func debug_trigger_sudden_silence(duration_sec: float = 5.0) -> void:
+	if _psicose == null or _psicose.get_tension_audio_controller() == null:
+		return
+	_psicose.get_tension_audio_controller().trigger_sudden_silence(duration_sec, true)
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_silence", {"sec": "%.0f" % duration_sec})
+	refresh_readout()
+
+
+func debug_toggle_seasonal_blood_moon() -> void:
+	if _objectives == null:
+		return
+	var cur: String = _objectives.debug_seasonal_tag_override
+	var next_tag: String = "" if cur == "blood_moon" else "blood_moon"
+	_objectives.set_debug_seasonal_tag_override(next_tag)
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_seasonal_tag", {
+			"tag": next_tag if not next_tag.is_empty() else LocalizationManager.t("common.none"),
+		})
+	refresh_readout()
+
+
+func debug_finale_start_phase1() -> void:
+	if _objectives == null or _objectives.get_finale_controller() == null:
+		return
+	_objectives.get_finale_controller().start_finale_phase1()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_finale_phase1")
+	refresh_readout()
+
+
+func debug_finale_simulate_outcome(saved_target: int) -> void:
+	if _objectives == null or _objectives.get_finale_controller() == null:
+		return
+	var fc: FinaleController = _objectives.get_finale_controller()
+	fc.simulate_phase1_resolution(saved_target)
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_finale_resolved", {
+			"outcome": fc.get_outcome_name(),
+			"state": fc.get_state_name(),
+		})
+	refresh_readout()
+
+
+func debug_finale_reset() -> void:
+	if _objectives == null or _objectives.get_finale_controller() == null:
+		return
+	_objectives.get_finale_controller().reset_finale()
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.amb_status_finale_reset")
 	refresh_readout()
 
 

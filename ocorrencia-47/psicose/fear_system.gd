@@ -15,6 +15,7 @@ const MAX_FEAR: float = 100.0
 @export_group("Morale Hook")
 @export var morale_fear_gain_multiplier: float = 1.0
 @export var morale_fear_relief_multiplier: float = 1.0
+@export var max_environmental_horror_rate_per_sec: float = 0.65
 
 @export_group("Relief (% per second)")
 @export var boat_deck_relief_per_sec: float = 1.6
@@ -26,6 +27,7 @@ const MAX_FEAR: float = 100.0
 var current_fear: float = 0.0
 var last_climate_rate_per_sec: float = 0.0
 var last_depth_rate_per_sec: float = 0.0
+var last_env_horror_rate_per_sec: float = 0.0
 var last_relief_rate_per_sec: float = 0.0
 var last_net_rate_per_sec: float = 0.0
 var last_climate_profile: StringName = &"cloudy"
@@ -95,7 +97,8 @@ func step_fear(delta: float, context: Dictionary) -> float:
 
 	var climate_rate: float = compute_climate_rate_per_sec(profile)
 	var depth_rate: float = compute_depth_rate_per_sec(depth_m, is_in_water)
-	var raw_gain: float = (climate_rate + depth_rate) * gain_mult
+	var env_bonus: float = clampf(float(context.get("env_horror_rate_bonus", 0.0)), 0.0, max_environmental_horror_rate_per_sec)
+	var raw_gain: float = (climate_rate + depth_rate + env_bonus) * gain_mult
 
 	var relief_rate: float = 0.0
 	var reasons := PackedStringArray()
@@ -123,6 +126,7 @@ func step_fear(delta: float, context: Dictionary) -> float:
 	last_submerged_depth = depth_m if is_in_water else 0.0
 	last_climate_rate_per_sec = climate_rate * gain_mult
 	last_depth_rate_per_sec = depth_rate * gain_mult
+	last_env_horror_rate_per_sec = env_bonus * gain_mult
 	last_relief_rate_per_sec = relief_rate
 	last_net_rate_per_sec = net_rate
 	last_relief_reasons = reasons
@@ -156,6 +160,7 @@ func add_fear(amount: float) -> void:
 func reset_fear() -> void:
 	last_climate_rate_per_sec = 0.0
 	last_depth_rate_per_sec = 0.0
+	last_env_horror_rate_per_sec = 0.0
 	last_relief_rate_per_sec = 0.0
 	last_net_rate_per_sec = 0.0
 	last_relief_reasons = PackedStringArray()
@@ -169,6 +174,7 @@ func get_debug_snapshot() -> Dictionary:
 		"submerged_depth": last_submerged_depth,
 		"climate_rate": last_climate_rate_per_sec,
 		"depth_rate": last_depth_rate_per_sec,
+		"env_horror_rate": last_env_horror_rate_per_sec,
 		"relief_rate": last_relief_rate_per_sec,
 		"net_rate": last_net_rate_per_sec,
 		"relief_reasons": last_relief_reasons,

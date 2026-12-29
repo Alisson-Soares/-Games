@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://psicose/cable_cut_manager.gd" id="3_cut"]
 [ext_resource type="Script" path="res://psicose/environmental_horror.gd" id="4_horror"]
 [ext_resource type="Script" path="res://psicose/fear_system.gd" id="5_fear"]
+[ext_resource type="Script" path="res://psicose/tension_audio_controller.gd" id="6_tension_audio"]
 
 [node name="Psicose" type="Node3D"]
 script = ExtResource("1_psicose")
@@ -20,3 +21,6 @@ script = ExtResource("3_cut")
 
 [node name="EnvironmentalHorror" type="Node3D" parent="."]
 script = ExtResource("4_horror")
+
+[node name="TensionAudioController" type="Node3D" parent="."]
+script = ExtResource("6_tension_audio")

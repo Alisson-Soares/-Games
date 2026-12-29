@@ -12,6 +12,7 @@ signal search_area_updated(center: Vector3, radius: float, hint: String)
 signal mission_cleared()
 
 const RESCUE_TARGET_SCRIPT := preload("res://objectives/rescue_target.gd")
+const FINALE_CONTROLLER_SCRIPT := preload("res://objectives/finale_controller.gd")
 
 const DEFAULT_MISSION_PATHS: Array[String] = [
 	"res://objectives/missions/mission_01_pescador.tres",
@@ -42,14 +43,32 @@ var _player: Player = null
 var _economy: EconomyManager = null
 var _map: MapController = null
 var _psicose: PsicoseManager = null
+var _weather: WeatherSystem = null
+var _finale_controller: FinaleController = null
 var _active_mission_target: RescueTarget = null
 var _debug_gizmo_enabled: bool = false
 var _debug_gizmo_node: Node3D = null
 var _preview_hint_cache: Dictionary = {}
+var debug_seasonal_tag_override: String = ""
 
 
 func _ready() -> void:
 	_ensure_default_missions()
+	_ensure_finale_controller()
+
+
+func _ensure_finale_controller() -> FinaleController:
+	if _finale_controller == null or not is_instance_valid(_finale_controller):
+		_finale_controller = get_node_or_null(NodePath("FinaleController")) as FinaleController
+		if _finale_controller == null:
+			_finale_controller = FINALE_CONTROLLER_SCRIPT.new() as FinaleController
+			_finale_controller.name = "FinaleController"
+			add_child(_finale_controller)
+	return _finale_controller
+
+
+func get_finale_controller() -> FinaleController:
+	return _ensure_finale_controller()
 
 
 func _ensure_default_missions() -> void:
@@ -66,16 +85,84 @@ func bind_economy(target_economy: EconomyManager) -> void:
 	_economy = target_economy
 
 
-func bind_world_references(target_map: MapController, target_psicose: PsicoseManager = null) -> void:
+func bind_world_references(
+	target_map: MapController,
+	target_psicose: PsicoseManager = null,
+	target_weather: WeatherSystem = null
+) -> void:
+	_disconnect_weather_signals()
 	_map = target_map
 	_psicose = target_psicose
+	_weather = target_weather
 	_preview_hint_cache.clear()
+	if _weather != null and is_instance_valid(_weather):
+		if not _weather.rare_event_started.is_connected(_on_weather_rare_event_changed):
+			_weather.rare_event_started.connect(_on_weather_rare_event_changed)
+		if not _weather.rare_event_ended.is_connected(_on_weather_rare_event_changed):
+			_weather.rare_event_ended.connect(_on_weather_rare_event_changed)
 	if _psicose != null:
 		var allow_pred: bool = true if active_mission == null else active_mission.allow_predator_and_cut
 		_psicose.set_mission_predator_and_cut_allowed(allow_pred)
 	if active_mission != null and active_wreck == null:
 		_bind_active_mission_to_world()
 	mission_board_updated.emit()
+
+
+func _disconnect_weather_signals() -> void:
+	if _weather != null and is_instance_valid(_weather):
+		if _weather.rare_event_started.is_connected(_on_weather_rare_event_changed):
+			_weather.rare_event_started.disconnect(_on_weather_rare_event_changed)
+		if _weather.rare_event_ended.is_connected(_on_weather_rare_event_changed):
+			_weather.rare_event_ended.disconnect(_on_weather_rare_event_changed)
+
+
+func _on_weather_rare_event_changed(_event_type: int, _day_count: int) -> void:
+	# Não cancela active_mission se o jogador já aceitou uma missão sazonal.
+	_preview_hint_cache.clear()
+	mission_board_updated.emit()
+
+
+func set_debug_seasonal_tag_override(tag: String) -> void:
+	var clean: String = tag.strip_edges().to_lower()
+	if debug_seasonal_tag_override == clean:
+		return
+	debug_seasonal_tag_override = clean
+	mission_board_updated.emit()
+
+
+func get_active_seasonal_tag() -> String:
+	if not debug_seasonal_tag_override.is_empty():
+		return debug_seasonal_tag_override
+	if _weather != null and is_instance_valid(_weather):
+		var ev: int = _weather.get_active_rare_event()
+		if ev == WeatherSystem.RareEventType.SOLAR_ECLIPSE:
+			return "solar_eclipse"
+		if ev == WeatherSystem.RareEventType.BLOOD_MOON:
+			return "blood_moon"
+	return ""
+
+
+func is_seasonal_mission_available(mission: MissionData) -> bool:
+	if mission == null:
+		return false
+	if mission.category != MissionData.MissionCategory.SEASONAL:
+		return true
+	if show_seasonal_debug:
+		return true
+	if active_mission != null and active_mission.mission_id == mission.mission_id:
+		return true
+	var active_tag: String = get_active_seasonal_tag()
+	if active_tag.is_empty():
+		return false
+	return mission.availability_tag.strip_edges().to_lower() == active_tag
+
+
+func get_matched_seasonal_count() -> int:
+	var count: int = 0
+	for mission: MissionData in available_missions:
+		if mission != null and mission.category == MissionData.MissionCategory.SEASONAL and is_seasonal_mission_available(mission):
+			count += 1
+	return count
 
 
 func bind_systems(target_boat: Boat, target_ocean: Ocean, target_player: Player = null) -> void:
@@ -216,7 +303,7 @@ func get_visible_board_missions() -> Array[MissionData]:
 				if is_mission_completed(mission.mission_id) or is_story_mission_unlocked(mission):
 					story_list.append(mission)
 			MissionData.MissionCategory.SEASONAL:
-				if show_seasonal_debug:
+				if is_seasonal_mission_available(mission):
 					seasonal_list.append(mission)
 			MissionData.MissionCategory.SIDE:
 				story_list.append(mission)
@@ -237,7 +324,7 @@ func accept_mission(mission: MissionData) -> bool:
 		return false
 	if mission.category == MissionData.MissionCategory.STORY and not is_story_mission_unlocked(mission):
 		return false
-	if mission.category == MissionData.MissionCategory.SEASONAL and not show_seasonal_debug:
+	if mission.category == MissionData.MissionCategory.SEASONAL and not is_seasonal_mission_available(mission):
 		return false
 	if active_mission != null:
 		_clear_active_mission_binding(true)

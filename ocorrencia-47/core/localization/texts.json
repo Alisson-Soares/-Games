@@ -86,6 +86,13 @@
 		  "header": "SOM — CANAIS DE ÁUDIO",
 		  "hint": "Ajuste os canais mantendo vozes/rádio e efeitos de profundidade legíveis sobre o ambiente.",
 		  "muted": "Mudo",
+		  "cues": {
+			"bio_school_fled_silence": "[O brilho cessa — silêncio súbito]",
+			"sudden_silence": "[Silêncio absoluto na água]",
+			"unknown_resonance": "[Ressonância grave distante]",
+			"mysterious_school_flee": "[O cardume dispara para longe]",
+			"finale_transition_silence": "[Os chamados cessam]"
+		  },
 		  "buses": {
 			"Master": "Volume Geral",
 			"Ambient": "Ambiente Marítimo",
@@ -558,7 +565,25 @@
 		  "nav_status_no_mission": "Nenhuma missão ativa para localizar área.",
 		  "nav_status_teleported_area": "Barco movido para a borda do círculo de incerteza.",
 		  "nav_status_radar_static": "Estática forçada no radar: {state}.",
-		  "nav_status_gizmo": "Gizmo do alvo real: {state}."
+		  "nav_status_gizmo": "Gizmo do alvo real: {state}.",
+		  "amb_header": "Ambiência / Terror / Sazonal / Finale",
+		  "amb_flee_schools_btn": "Fugir Cardumes (Som Corta)",
+		  "amb_suppress_marine_check": "Suprimir Vida Marinha",
+		  "amb_silence_btn": "Silêncio Súbito (5s)",
+		  "amb_seasonal_tag_btn": "Tag Sazonal: blood_moon",
+		  "amb_finale_start_btn": "Finale: Fase 1",
+		  "amb_finale_all_btn": "Salvar Todos",
+		  "amb_finale_partial_btn": "Salvar Alguns",
+		  "amb_finale_none_btn": "Salvar Nenhum",
+		  "amb_finale_reset_btn": "Resetar Finale",
+		  "amb_telemetry_readout": "Amb: Cardumes={active} | Supr={suppressed} | Bio={bio_role} | Silêncio={silence} | Terror+={env_bonus} | Saz={seasonal} | Finale={fin_state} ({fin_outcome})",
+		  "amb_status_flee_triggered": "Fuga disparada nos cardumes (áudio cortado).",
+		  "amb_status_suppressed": "Supressão da vida marinha: {state}.",
+		  "amb_status_silence": "Silêncio súbito ativado ({sec}s).",
+		  "amb_status_seasonal_tag": "Tag sazonal simulada: {tag}.",
+		  "amb_status_finale_phase1": "Finale iniciado na Fase 1 (Tempestade).",
+		  "amb_status_finale_resolved": "Finale: {outcome} -> {state}.",
+		  "amb_status_finale_reset": "Finale resetado."
 		}
 	  }
 	}

@@ -19,6 +19,7 @@ enum PsychosisType {
 }
 
 const FEAR_SYSTEM_SCRIPT := preload("res://psicose/fear_system.gd")
+const TENSION_AUDIO_SCRIPT := preload("res://psicose/tension_audio_controller.gd")
 
 @export var fear_threshold: float = 55.0
 @export var min_occurrence_interval: float = 15.0
@@ -39,6 +40,7 @@ const FEAR_SYSTEM_SCRIPT := preload("res://psicose/fear_system.gd")
 @onready var predator_traces: PredatorTraces = $PredatorTraces as PredatorTraces
 @onready var cable_cut_manager: CableCutManager = $CableCutManager as CableCutManager
 @onready var environmental_horror: EnvironmentalHorror = $EnvironmentalHorror as EnvironmentalHorror
+@onready var tension_audio: TensionAudioController = get_node_or_null(NodePath("TensionAudioController")) as TensionAudioController
 
 var _player: Player = null
 var _boat: Boat = null
@@ -75,6 +77,11 @@ func _ready() -> void:
 	if fear_system.has_signal(&"fear_changed") and not fear_system.is_connected(&"fear_changed", _on_fear_changed):
 		fear_system.connect(&"fear_changed", _on_fear_changed)
 
+	if tension_audio == null:
+		tension_audio = TENSION_AUDIO_SCRIPT.new() as TensionAudioController
+		tension_audio.name = "TensionAudioController"
+		add_child(tension_audio)
+
 	_setup_audio_player()
 	call_deferred(&"_auto_bind_scene_systems")
 
@@ -106,6 +113,10 @@ func bind_systems(
 	_objectives = target_objectives
 	if _ocean != null:
 		_marine_ambient = _ocean.get_node_or_null(NodePath("Ambient")) as MarineAmbient
+	if tension_audio != null:
+		tension_audio.bind_systems(_player, _marine_ambient)
+	if environmental_horror != null:
+		environmental_horror.bind_systems(_player, _boat, _ocean, _weather, _map, _objectives, _marine_ambient, tension_audio)
 
 
 func set_simulation_paused(paused: bool) -> void:
@@ -125,6 +136,8 @@ func _process(delta: float) -> void:
 	_cooldown_timer = maxf(_cooldown_timer - delta, 0.0)
 
 	var fear: float = get_fear()
+	if environmental_horror != null:
+		environmental_horror.step_ambient_horror(delta, fear, context)
 	if fear <= fear_threshold or _cooldown_timer > 0.0:
 		_check_timer = 0.0
 		return
@@ -186,7 +199,7 @@ func _build_fear_context() -> Dictionary:
 				near_light = true
 				break
 
-	return {
+	var base_ctx: Dictionary = {
 		"climate_profile": climate_profile,
 		"is_in_water": is_in_water,
 		"submerged_depth": submerged_depth,
@@ -195,6 +208,11 @@ func _build_fear_context() -> Dictionary:
 		"on_inhabited_island": on_inhabited_island,
 		"near_light": near_light,
 	}
+	var env_bonus: float = 0.0
+	if environmental_horror != null:
+		env_bonus = environmental_horror.compute_fear_rate_bonus(base_ctx)
+	base_ctx["env_horror_rate_bonus"] = env_bonus
+	return base_ctx
 
 
 func _tick_active_effects(delta: float) -> void:
@@ -292,7 +310,7 @@ func _execute_psychosis(ptype: PsychosisType) -> void:
 			duration = marine_vanish_duration
 			_occurred_prereq_levels[int(ptype)] = true
 			if _marine_ambient != null:
-				_marine_ambient.set_psychosis_vanish(true, duration)
+				_marine_ambient.set_marine_life_suppressed(true, duration)
 			marine_life_vanish_triggered.emit(duration)
 
 		PsychosisType.VISIBILITY_DROP:
@@ -481,11 +499,27 @@ func reset_fear_and_psychosis() -> void:
 	_clear_visibility_drop()
 	_clear_oxygen_surge()
 	if _marine_ambient != null:
-		_marine_ambient.set_psychosis_vanish(false, 0.0)
+		_marine_ambient.reset_ambient()
+	if environmental_horror != null:
+		environmental_horror.reset_state()
+	if tension_audio != null:
+		tension_audio.reset_audio()
 	if predator_traces != null:
 		predator_traces.clear_silhouettes()
 	if cable_cut_manager != null:
 		cable_cut_manager.reset_session()
+
+
+func get_tension_audio_controller() -> TensionAudioController:
+	return tension_audio
+
+
+func get_environmental_horror() -> EnvironmentalHorror:
+	return environmental_horror
+
+
+func get_marine_ambient() -> MarineAmbient:
+	return _marine_ambient
 
 
 func get_debug_snapshot() -> Dictionary:

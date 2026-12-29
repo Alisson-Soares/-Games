@@ -104,6 +104,7 @@ var _dredge_target_yaw_rate: float = 0.0
 var _dredge_roll: float = 0.0
 var _dredge_pitch: float = 0.0
 var _dredge_heave: float = 0.0
+var _external_weight_speed_multiplier: float = 1.0
 
 
 func _ready() -> void:
@@ -153,16 +154,18 @@ func snap_to_ocean_surface() -> void:
 
 
 func _update_propulsion(delta: float) -> void:
+	var eff_fwd_max: float = max_forward_speed * _external_weight_speed_multiplier
+	var eff_rev_max: float = max_reverse_speed * _external_weight_speed_multiplier
 	var target_speed: float = 0.0
 	if autopilot_enabled:
-		target_speed = autopilot_target_speed
+		target_speed = minf(autopilot_target_speed, eff_fwd_max)
 		if not is_zero_approx(_pilot_throttle):
-			target_speed = _pilot_throttle * (max_forward_speed if _pilot_throttle > 0.0 else max_reverse_speed)
+			target_speed = _pilot_throttle * (eff_fwd_max if _pilot_throttle > 0.0 else eff_rev_max)
 	else:
 		if _pilot_throttle >= 0.0:
-			target_speed = _pilot_throttle * max_forward_speed
+			target_speed = _pilot_throttle * eff_fwd_max
 		else:
-			target_speed = _pilot_throttle * max_reverse_speed
+			target_speed = _pilot_throttle * eff_rev_max
 
 	current_forward_speed = move_toward(current_forward_speed, target_speed, acceleration * delta)
 
@@ -317,6 +320,14 @@ func clear_dredge_load_reaction() -> void:
 	_dredge_target_pitch = 0.0
 	_dredge_target_heave = 0.0
 	_dredge_target_yaw_rate = 0.0
+
+
+func set_external_weight_speed_multiplier(mult: float) -> void:
+	_external_weight_speed_multiplier = clampf(mult, 0.45, 1.0)
+
+
+func get_external_weight_speed_multiplier() -> float:
+	return _external_weight_speed_multiplier
 
 
 func _sample_buoyancy_target() -> Dictionary:

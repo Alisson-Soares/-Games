@@ -31,6 +31,8 @@ var _boat: Boat = null
 var _objectives: ObjectivesManager = null
 var _economy: EconomyManager = null
 var _map: MapController = null
+var _psicose: PsicoseManager = null
+var _tension_audio: TensionAudioController = null
 var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
@@ -38,6 +40,8 @@ var _hotbar_ui: HotbarUI = null
 var _dredge_minigame_ui: DredgeMinigameUI = null
 var _shop_ui: ShopUI = null
 var _mission_board_ui: MissionBoardUI = null
+var _audio_cue_label: Label = null
+var _audio_cue_timer: float = 0.0
 var _winch_motor: WinchMotorController = null
 var _winch_crank: WinchCrankController = null
 var _piloting_instruments_overlay: HBoxContainer = null
@@ -55,6 +59,7 @@ func _ready() -> void:
 	_setup_dredge_minigame_ui()
 	_setup_hub_modals()
 	_setup_piloting_instruments_ui()
+	_setup_audio_cue_label()
 	if status_label != null:
 		status_label.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.86, 1.0))
 		status_label.modulate = Color(1.0, 1.0, 1.0, 0.76)
@@ -303,22 +308,68 @@ func _enforce_mouse_filter_ignore(root: Control) -> void:
 			_enforce_mouse_filter_ignore(child as Control)
 
 
+func _setup_audio_cue_label() -> void:
+	if overlay_root == null:
+		return
+	_audio_cue_label = Label.new()
+	_audio_cue_label.name = "AudioCueLabel"
+	_audio_cue_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_audio_cue_label.anchor_left = 0.5
+	_audio_cue_label.anchor_top = 1.0
+	_audio_cue_label.anchor_right = 0.5
+	_audio_cue_label.anchor_bottom = 1.0
+	_audio_cue_label.offset_left = -280.0
+	_audio_cue_label.offset_top = -232.0
+	_audio_cue_label.offset_right = 280.0
+	_audio_cue_label.offset_bottom = -202.0
+	_audio_cue_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_audio_cue_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_audio_cue_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_audio_cue_label.add_theme_font_size_override(&"font_size", 14)
+	_audio_cue_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.88, 0.90))
+	_audio_cue_label.visible = false
+	overlay_root.add_child(_audio_cue_label)
+	if game_over_overlay != null:
+		overlay_root.move_child(_audio_cue_label, game_over_overlay.get_index())
+
+
+func show_audio_cue(cue_key: String, duration_sec: float = 3.6) -> void:
+	if _audio_cue_label == null:
+		return
+	var text_val: String = LocalizationManager.t(cue_key, {}, cue_key)
+	_audio_cue_label.text = text_val
+	_audio_cue_label.modulate = Color(1.0, 1.0, 1.0, 0.88)
+	_audio_cue_label.visible = not text_val.is_empty()
+	_audio_cue_timer = maxf(duration_sec, 0.8)
+
+
+func get_audio_cue_label() -> Label:
+	return _audio_cue_label
+
+
 func bind_systems(
 	target_player: Player,
 	target_boat: Boat,
 	target_objectives: ObjectivesManager = null,
 	target_economy: EconomyManager = null,
-	target_map: MapController = null
+	target_map: MapController = null,
+	target_psicose: PsicoseManager = null
 ) -> void:
 	_disconnect_oxygen_signals()
 	_disconnect_item_signals()
 	_disconnect_winch_signals()
 	_disconnect_player_modal_signals()
+	_disconnect_audio_cue_signals()
 	_player = target_player
 	_boat = target_boat
 	_objectives = target_objectives
 	_economy = target_economy
 	_map = target_map
+	_psicose = target_psicose
+	if _psicose != null and _psicose.has_method(&"get_tension_audio_controller"):
+		_tension_audio = _psicose.get_tension_audio_controller()
+		if _tension_audio != null and not _tension_audio.critical_audio_cue.is_connected(_on_critical_audio_cue):
+			_tension_audio.critical_audio_cue.connect(_on_critical_audio_cue)
 	_oxygen_system = _player.oxygen_system if _player != null else null
 	_item_controller = _player.item_controller if _player != null else null
 	if _player != null:
@@ -450,7 +501,16 @@ func _sync_oxygen_ui() -> void:
 		game_over_overlay.visible = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _audio_cue_timer > 0.0:
+		_audio_cue_timer = maxf(_audio_cue_timer - delta, 0.0)
+		if _audio_cue_label != null:
+			if _audio_cue_timer <= 0.0:
+				_audio_cue_label.visible = false
+				_audio_cue_label.text = ""
+			elif _audio_cue_timer < 0.75:
+				_audio_cue_label.modulate = Color(1.0, 1.0, 1.0, clampf(_audio_cue_timer / 0.75, 0.0, 1.0) * 0.88)
+
 	var dead: bool = _oxygen_system != null and _oxygen_system.is_dead
 	if dead:
 		if game_over_overlay != null:
@@ -524,6 +584,17 @@ func _update_pilot_crosshair(sm: PlayerStateMachine) -> StringName:
 			else Color(0.74, 0.80, 0.84, 0.56)
 		)
 	return aimed_btn
+
+
+func _disconnect_audio_cue_signals() -> void:
+	if _tension_audio != null and is_instance_valid(_tension_audio):
+		if _tension_audio.critical_audio_cue.is_connected(_on_critical_audio_cue):
+			_tension_audio.critical_audio_cue.disconnect(_on_critical_audio_cue)
+	_tension_audio = null
+
+
+func _on_critical_audio_cue(cue_key: String, _world_pos: Vector3, _is_positional: bool) -> void:
+	show_audio_cue(cue_key, 3.6)
 
 
 func _on_oxygen_changed(current: float, max_value: float, ratio: float) -> void:
