@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" format=3]
+
+[ext_resource type="Script" path="res://objectives/mission_data.gd" id="1_mission"]
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"seasonal_blood_moon_01"
+mission_type = &"seasonal_recovery"
+biome = &"oceanic"
+weather_preset = &"night"
+title_key = "missions.seasonal_01.title"
+description_key = "missions.seasonal_01.desc"
+area_hint_key = "missions.seasonal_01.area_hint"
+category = 2
+order_index = 99
+availability_tag = "blood_moon"
+max_depth_hint = 35.0
+reward_bonus = 400
+reward_normal = 300
+reward_reduced = 180
+reward_minimum = 110
+cable_fee = 35

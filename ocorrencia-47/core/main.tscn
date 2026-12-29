@@ -11,6 +11,7 @@
 [ext_resource type="Script" uid="uid://b8xk5hl8rw4ii" path="res://core/game_settings.gd" id="9_settings"]
 [ext_resource type="Script" uid="uid://ch1wltnt3gpvw" path="res://hud/menus/menu_manager.gd" id="10_menus"]
 [ext_resource type="Script" path="res://objectives/rescue_target.gd" id="11_rescue_target"]
+[ext_resource type="Script" path="res://core/economy/economy_manager.gd" id="12_economy"]
 
 [node name="Main" type="Node3D" unique_id=91314483]
 script = ExtResource("1_main")
@@ -30,6 +31,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.3, 0.023)
 
 [node name="Objectives" type="Node" parent="." unique_id=639279810]
 script = ExtResource("8_objectives")
+
+[node name="Economy" type="Node" parent="."]
+script = ExtResource("12_economy")
 
 [node name="HeavyRescueTarget" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, -6, 4.5)

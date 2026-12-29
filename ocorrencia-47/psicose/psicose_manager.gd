@@ -159,7 +159,10 @@ func _build_fear_context() -> Dictionary:
 		if is_in_water and _ocean != null:
 			submerged_depth = maxf(_ocean.get_wave_height(p_pos) - p_pos.y, 0.0)
 
-		if _map != null and _map.has_method(&"get_island_nodes"):
+		if _map != null and _map.has_method(&"is_player_at_dock") and _map.is_player_at_dock(_player):
+			on_inhabited_island = true
+
+		if not on_inhabited_island and _map != null and _map.has_method(&"get_island_nodes"):
 			for isl: Island in _map.get_island_nodes():
 				if isl != null and isl.is_inhabited:
 					var dist_xz: float = Vector2(p_pos.x - isl.global_position.x, p_pos.z - isl.global_position.z).length()

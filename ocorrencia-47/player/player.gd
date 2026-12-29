@@ -2,6 +2,9 @@ class_name Player
 extends CharacterBody3D
 ## Controlador raiz do jogador; delega entrada e física ao estado ativo da FSM.
 
+signal vendor_interact_requested()
+signal mission_board_interact_requested()
+
 const STAND_COLLISION_RADIUS: float = 0.28
 const STAND_COLLISION_HEIGHT: float = 1.78
 const STAND_COLLISION_Y: float = 0.89
@@ -261,13 +264,57 @@ func get_nearby_heavy_rescue_target(include_tethered: bool = false) -> RescueTar
 	return best_target
 
 
+func get_dock_hub() -> DockHub:
+	if is_inside_tree():
+		return get_tree().get_first_node_in_group(&"dock_hub") as DockHub
+	return null
+
+
+func try_dock_transfer() -> bool:
+	var dock: DockHub = get_dock_hub()
+	if dock == null or boat == null:
+		return false
+	if not dock.is_boat_docked(boat):
+		return false
+
+	if is_on_boat():
+		boat.stop_autopilot()
+		if tether_cable != null:
+			var crank: WinchCrankController = tether_cable.get_crank_controller()
+			if crank != null and crank.is_active():
+				crank.cancel_crank(&"dock_disembark")
+		global_position = dock.get_disembark_global_position()
+		velocity = Vector3.ZERO
+		if state_machine != null:
+			state_machine.transition_to(&"Walking")
+		return true
+
+	if tether_cable != null:
+		var crank_b: WinchCrankController = tether_cable.get_crank_controller()
+		if crank_b != null and crank_b.is_active():
+			crank_b.cancel_crank(&"dock_board")
+	global_position = boat.get_deck_spawn_global_position()
+	velocity = Vector3.ZERO
+	if state_machine != null:
+		state_machine.transition_to(&"Walking")
+	return true
+
+
 func get_nearby_interaction_group() -> StringName:
 	var overlapping: Array[Area3D] = []
+	var walking: bool = state_machine != null and state_machine.get_main_state() == PlayerStateMachine.MainState.WALKING
 	if interaction_detector != null:
 		overlapping = interaction_detector.get_overlapping_areas()
 		for area: Area3D in overlapping:
 			if area.is_in_group(&"boat_control_panel"):
 				return &"boat_control_panel"
+		if walking and not is_on_boat():
+			for area: Area3D in overlapping:
+				if area.is_in_group(&"dock_vendor"):
+					return &"dock_vendor"
+			for area: Area3D in overlapping:
+				if area.is_in_group(&"dock_mission_board"):
+					return &"dock_mission_board"
 
 	if boat != null and boat.has_method(&"get_tether_reel"):
 		var reel: TetherReel = boat.get_tether_reel()
@@ -276,7 +323,6 @@ func get_nearby_interaction_group() -> StringName:
 			var motor: WinchMotorController = reel.get_motor_controller()
 			var in_crank: bool = crank != null and crank.is_player_in_area(self)
 			var in_winch: bool = reel.is_player_in_activation_shape(self)
-			var walking: bool = state_machine != null and state_machine.get_main_state() == PlayerStateMachine.MainState.WALKING
 			var motor_is_broken: bool = motor != null and motor.motor_broken
 			if walking and (in_crank or in_winch):
 				if crank != null and crank.is_active():
@@ -293,6 +339,15 @@ func get_nearby_interaction_group() -> StringName:
 	for area: Area3D in overlapping:
 		if area.is_in_group(&"boat_ladder"):
 			return &"boat_ladder"
+
+	if walking:
+		var dock: DockHub = get_dock_hub()
+		if dock != null and boat != null and dock.is_boat_docked(boat):
+			for area: Area3D in overlapping:
+				if area.is_in_group(&"dock_berth"):
+					return &"dock_berth"
+			if is_on_boat() and global_position.distance_to(dock.get_disembark_global_position()) <= 9.5:
+				return &"dock_berth"
 
 	if get_nearby_heavy_rescue_target(true) != null:
 		return &"heavy_rescue_target"

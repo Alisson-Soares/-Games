@@ -99,7 +99,9 @@ func bind_systems(
 	target_weather: WeatherSystem,
 	target_map: MapController,
 	target_psicose: PsicoseManager,
-	target_hud: HUDController
+	target_hud: HUDController,
+	target_economy: EconomyManager = null,
+	target_objectives: ObjectivesManager = null
 ) -> void:
 	_settings = target_settings
 	_player = target_player
@@ -117,7 +119,7 @@ func bind_systems(
 	if _metrics_menu != null:
 		_metrics_menu.call(&"bind_settings", _settings)
 	if _debug_panel != null:
-		_debug_panel.call(&"bind_systems", _weather, _player, _map, _psicose, _settings)
+		_debug_panel.call(&"bind_systems", _weather, _player, _map, _psicose, _settings, target_economy, target_objectives, _hud)
 	_refresh_language_selector()
 	_apply_localized_texts()
 
@@ -648,6 +650,8 @@ func _set_screen(new_screen: Screen) -> void:
 	if _weather != null and _weather.has_method(&"set_simulation_paused"):
 		_weather.set_simulation_paused(in_menu)
 	if _hud != null:
+		if in_menu and _hud.has_method(&"close_active_modals"):
+			_hud.call(&"close_active_modals", &"menu", false)
 		if in_menu and _hud.has_method(&"cancel_active_minigame"):
 			_hud.call(&"cancel_active_minigame", &"menu")
 		if _hud.visible != (not in_menu):

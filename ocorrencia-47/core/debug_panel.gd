@@ -7,12 +7,16 @@ var _player: Player = null
 var _map: MapController = null
 var _psicose: PsicoseManager = null
 var _settings: GameSettings = null
+var _economy: EconomyManager = null
+var _objectives: ObjectivesManager = null
+var _hud: HUDController = null
 
 var _header_label: Label = null
 var _stats_header: Label = null
 var _stats_label: Label = null
 var _dredge_label: Label = null
 var _winch_telemetry_label: Label = null
+var _hub_telemetry_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
@@ -32,6 +36,12 @@ var _break_motor_btn: Button = null
 var _repair_motor_btn: Button = null
 var _emergency_pull_btn: Button = null
 var _simplified_crank_check: CheckButton = null
+var _hub_header: Label = null
+var _add_credits_btn: Button = null
+var _zero_balance_btn: Button = null
+var _goto_dock_btn: Button = null
+var _complete_mission_btn: Button = null
+var _show_seasonal_check: CheckButton = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
 var _solar_header: Label = null
@@ -86,13 +96,19 @@ func bind_systems(
 	target_player: Player = null,
 	target_map: MapController = null,
 	target_psicose: PsicoseManager = null,
-	target_settings: GameSettings = null
+	target_settings: GameSettings = null,
+	target_economy: EconomyManager = null,
+	target_objectives: ObjectivesManager = null,
+	target_hud: HUDController = null
 ) -> void:
 	_weather = target_weather
 	_player = target_player
 	_map = target_map
 	_psicose = target_psicose
 	_settings = target_settings
+	_economy = target_economy
+	_objectives = target_objectives
+	_hud = target_hud
 	if _weather != null and not _weather.weather_changed.is_connected(_on_weather_changed):
 		_weather.weather_changed.connect(_on_weather_changed)
 	if _weather != null and not _weather.rare_event_started.is_connected(_on_rare_event_changed):
@@ -152,6 +168,13 @@ func _build_ui() -> void:
 	_winch_telemetry_label.add_theme_font_size_override("font_size", 12)
 	_winch_telemetry_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.90, 1.0))
 	content.add_child(_winch_telemetry_label)
+
+	_hub_telemetry_label = Label.new()
+	_hub_telemetry_label.name = "HubTelemetryLabel"
+	_hub_telemetry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hub_telemetry_label.add_theme_font_size_override("font_size", 12)
+	_hub_telemetry_label.add_theme_color_override("font_color", Color(0.86, 0.84, 0.66, 1.0))
+	content.add_child(_hub_telemetry_label)
 
 	_fear_label = Label.new()
 	_fear_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -281,6 +304,53 @@ func _build_ui() -> void:
 	_simplified_crank_check.focus_mode = Control.FOCUS_NONE
 	_simplified_crank_check.toggled.connect(_on_simplified_crank_toggled)
 	winch_row.add_child(_simplified_crank_check)
+
+	# --- Cais / Economia / Missões ---
+	_hub_header = Label.new()
+	_hub_header.text = LocalizationManager.t("debug.hub_header")
+	_hub_header.add_theme_font_size_override("font_size", 14)
+	_hub_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_hub_header)
+
+	var hub_row := HFlowContainer.new()
+	hub_row.add_theme_constant_override("h_separation", 8)
+	hub_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(hub_row)
+
+	_add_credits_btn = Button.new()
+	_add_credits_btn.name = "HubAddCreditsButton"
+	_add_credits_btn.text = LocalizationManager.t("debug.hub_add_credits_btn")
+	_add_credits_btn.focus_mode = Control.FOCUS_NONE
+	_add_credits_btn.pressed.connect(debug_add_credits.bind(100))
+	hub_row.add_child(_add_credits_btn)
+
+	_zero_balance_btn = Button.new()
+	_zero_balance_btn.name = "HubZeroBalanceButton"
+	_zero_balance_btn.text = LocalizationManager.t("debug.hub_zero_balance_btn")
+	_zero_balance_btn.focus_mode = Control.FOCUS_NONE
+	_zero_balance_btn.pressed.connect(debug_zero_balance)
+	hub_row.add_child(_zero_balance_btn)
+
+	_goto_dock_btn = Button.new()
+	_goto_dock_btn.name = "HubGotoDockButton"
+	_goto_dock_btn.text = LocalizationManager.t("debug.hub_goto_dock_btn")
+	_goto_dock_btn.focus_mode = Control.FOCUS_NONE
+	_goto_dock_btn.pressed.connect(debug_teleport_to_dock)
+	hub_row.add_child(_goto_dock_btn)
+
+	_complete_mission_btn = Button.new()
+	_complete_mission_btn.name = "HubCompleteMissionButton"
+	_complete_mission_btn.text = LocalizationManager.t("debug.hub_complete_mission_btn")
+	_complete_mission_btn.focus_mode = Control.FOCUS_NONE
+	_complete_mission_btn.pressed.connect(debug_complete_active_mission)
+	hub_row.add_child(_complete_mission_btn)
+
+	_show_seasonal_check = CheckButton.new()
+	_show_seasonal_check.name = "HubShowSeasonalCheck"
+	_show_seasonal_check.text = LocalizationManager.t("debug.hub_show_seasonal_check")
+	_show_seasonal_check.focus_mode = Control.FOCUS_NONE
+	_show_seasonal_check.toggled.connect(_on_show_seasonal_toggled)
+	hub_row.add_child(_show_seasonal_check)
 
 	# --- Trocar Clima ---
 	_weather_header = Label.new()
@@ -644,6 +714,18 @@ func _apply_localized_texts() -> void:
 		_emergency_pull_btn.text = LocalizationManager.t("debug.winch_emergency_pull_btn")
 	if _simplified_crank_check != null:
 		_simplified_crank_check.text = LocalizationManager.t("debug.winch_simplified_crank_check")
+	if _hub_header != null:
+		_hub_header.text = LocalizationManager.t("debug.hub_header")
+	if _add_credits_btn != null:
+		_add_credits_btn.text = LocalizationManager.t("debug.hub_add_credits_btn")
+	if _zero_balance_btn != null:
+		_zero_balance_btn.text = LocalizationManager.t("debug.hub_zero_balance_btn")
+	if _goto_dock_btn != null:
+		_goto_dock_btn.text = LocalizationManager.t("debug.hub_goto_dock_btn")
+	if _complete_mission_btn != null:
+		_complete_mission_btn.text = LocalizationManager.t("debug.hub_complete_mission_btn")
+	if _show_seasonal_check != null:
+		_show_seasonal_check.text = LocalizationManager.t("debug.hub_show_seasonal_check")
 	if _weather_header != null:
 		_weather_header.text = LocalizationManager.t("debug.weather_header")
 	for w_id: StringName in _weather_buttons.keys():
@@ -726,6 +808,8 @@ func sync_controls_from_systems() -> void:
 	var crank: WinchCrankController = _resolve_crank_controller()
 	if crank != null and _simplified_crank_check != null:
 		_simplified_crank_check.button_pressed = crank.simplified_hold_mode
+	if _objectives != null and _show_seasonal_check != null:
+		_show_seasonal_check.button_pressed = _objectives.show_seasonal_debug
 	if _weather != null:
 		if _time_slider != null and not _dragging_time_slider:
 			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
@@ -878,6 +962,25 @@ func refresh_readout() -> void:
 				"rope": "%.1f" % float(d_snap.get("current_length", 0.0)),
 				"crank": LocalizationManager.t("common.yes" if crank_act else "common.no"),
 			})
+
+	if _hub_telemetry_label != null:
+		var bal_val: int = _economy.balance if _economy != null else 0
+		var rep_val: float = _economy.reputation if _economy != null else 0.0
+		var at_dock: bool = _map != null and _map.is_player_at_dock(_player)
+		var active_m: String = _objectives.active_mission.get_title() if (_objectives != null and _objectives.active_mission != null) else LocalizationManager.t("common.none")
+		var comp_cnt: int = _objectives.completed_mission_ids.size() if _objectives != null else 0
+		var motor_ref: WinchMotorController = _resolve_motor_controller()
+		var motor_b: bool = motor_ref != null and motor_ref.motor_broken
+		var modal_name: String = _hud.get_active_modal_name() if _hud != null else "none"
+		_hub_telemetry_label.text = LocalizationManager.t("debug.hub_telemetry_readout", {
+			"balance": bal_val,
+			"rep": "%.0f" % rep_val,
+			"dock": LocalizationManager.t("common.yes" if at_dock else "common.no"),
+			"mission": active_m,
+			"done": comp_cnt,
+			"motor": LocalizationManager.t("debug.winch_motor_broken" if motor_b else "debug.winch_motor_ok"),
+			"modal": modal_name,
+		})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
 		var snap: Dictionary = _psicose.get_debug_snapshot()
@@ -1332,6 +1435,70 @@ func _on_simplified_crank_toggled(enabled: bool) -> void:
 		crank.set_simplified_hold_mode(enabled)
 		if _status_label != null:
 			_status_label.text = LocalizationManager.t("debug.winch_status_simplified_crank", {
+				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
+			})
+	refresh_readout()
+
+
+func debug_add_credits(amount: int = 100) -> void:
+	if _economy != null:
+		_economy.earn(amount, "debug_grant")
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.hub_status_credits_added", {"amount": amount})
+	refresh_readout()
+
+
+func debug_zero_balance() -> void:
+	if _economy != null:
+		_economy.set_balance_debug(0)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.hub_status_balance_zero")
+	refresh_readout()
+
+
+func debug_teleport_to_dock() -> void:
+	if _map == null or _player == null:
+		return
+	var dock: DockHub = _map.get_dock_hub()
+	if dock == null:
+		return
+	var boat_ref: Boat = _player.boat
+	if boat_ref != null:
+		boat_ref.stop_autopilot()
+		boat_ref.current_forward_speed = 0.0
+		var berth_xf: Transform3D = dock.get_berth_global_transform()
+		boat_ref.global_position = Vector3(berth_xf.origin.x, boat_ref.global_position.y, berth_xf.origin.z)
+		boat_ref.rotation.y = 0.0
+		boat_ref.snap_to_ocean_surface()
+	_player.global_position = dock.get_disembark_global_position()
+	_player.velocity = Vector3.ZERO
+	if _player.state_machine != null:
+		_player.state_machine.transition_to(&"Walking")
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.hub_status_teleported")
+	refresh_readout()
+
+
+func debug_complete_active_mission() -> int:
+	if _objectives == null or _objectives.active_mission == null:
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.hub_status_no_mission")
+		refresh_readout()
+		return 0
+	var payout: int = _objectives.complete_active_mission(&"normal")
+	if _status_label != null:
+		_status_label.text = LocalizationManager.t("debug.hub_status_mission_completed", {"payout": payout})
+	refresh_readout()
+	return payout
+
+
+func _on_show_seasonal_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	if _objectives != null:
+		_objectives.set_show_seasonal_debug(enabled)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.hub_status_seasonal_toggled", {
 				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
 			})
 	refresh_readout()

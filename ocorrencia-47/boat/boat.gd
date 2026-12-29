@@ -94,6 +94,7 @@ var _is_player_piloting: bool = false
 var _visual_pivot_rest_transform: Transform3D = Transform3D.IDENTITY
 var _tether_reel_rest_transform: Transform3D = Transform3D.IDENTITY
 
+var _installed_light_upgrades: Dictionary = {}
 var _dredge_target_roll: float = 0.0
 var _dredge_target_pitch: float = 0.0
 var _dredge_target_heave: float = 0.0
@@ -479,6 +480,45 @@ func toggle_siren() -> bool:
 
 func is_siren_enabled() -> bool:
 	return siren_enabled
+
+
+func has_light_upgrade(upgrade_id: StringName) -> bool:
+	return _installed_light_upgrades.has(upgrade_id)
+
+
+func apply_light_upgrade(upgrade: BoatLightUpgradeData) -> bool:
+	if upgrade == null or not upgrade.is_valid():
+		return false
+	if has_light_upgrade(upgrade.upgrade_id):
+		return false
+
+	if upgrade.target_slot == BoatLightUpgradeData.LightSlot.FAROL:
+		if farol_light != null:
+			farol_light.light_energy = upgrade.light_energy
+			farol_light.spot_range = upgrade.light_range
+			farol_light.spot_angle = upgrade.spot_angle_degrees
+			farol_light.light_color = upgrade.light_color
+			farol_light.light_volumetric_fog_energy = upgrade.volumetric_fog_energy
+		if farol_water_influence != null:
+			farol_water_influence.penetration_depth = upgrade.light_range
+			farol_water_influence.custom_range_override = upgrade.light_range
+			farol_water_influence.custom_angle_degrees_override = upgrade.spot_angle_degrees
+	else:
+		siren_rotation_speed = upgrade.siren_rotation_speed_rad
+		if sirene_light != null:
+			sirene_light.rotation_speed_rad = upgrade.siren_rotation_speed_rad
+			sirene_light.omni_max_energy = maxf(upgrade.light_energy, 0.9)
+		if sirene_beacon_spot != null:
+			sirene_beacon_spot.light_energy = maxf(upgrade.light_energy * 2.5, 4.0)
+			sirene_beacon_spot.spot_range = upgrade.light_range
+			sirene_beacon_spot.spot_angle = upgrade.spot_angle_degrees
+			sirene_beacon_spot.light_color = upgrade.light_color
+		if sirene_omni != null:
+			sirene_omni.light_color = upgrade.light_color
+
+	_installed_light_upgrades[upgrade.upgrade_id] = true
+	_apply_light_states()
+	return true
 
 
 func get_last_frame_delta_position() -> Vector3:

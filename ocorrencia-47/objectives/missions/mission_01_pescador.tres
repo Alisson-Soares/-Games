@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" format=3]
+
+[ext_resource type="Script" path="res://objectives/mission_data.gd" id="1_mission"]
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"story_01_pescador"
+mission_type = &"surface_rescue"
+biome = &"shallow"
+weather_preset = &"day"
+title_key = "missions.story_01.title"
+description_key = "missions.story_01.desc"
+area_hint_key = "missions.story_01.area_hint"
+category = 0
+order_index = 1
+availability_tag = ""
+max_depth_hint = 0.0
+reward_bonus = 180
+reward_normal = 130
+reward_reduced = 85
+reward_minimum = 60
+cable_fee = 20

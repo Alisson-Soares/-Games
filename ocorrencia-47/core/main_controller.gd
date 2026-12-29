@@ -9,6 +9,7 @@ extends Node3D
 @onready var psicose: PsicoseManager = $Psicose as PsicoseManager
 @onready var hud: HUDController = $HUD as HUDController
 @onready var objectives: ObjectivesManager = $Objectives as ObjectivesManager
+@onready var economy: EconomyManager = get_node_or_null(NodePath("Economy")) as EconomyManager
 @onready var game_settings: GameSettings = $GameSettings as GameSettings
 @onready var menu_manager: CanvasLayer = $MenuManager as CanvasLayer
 
@@ -33,15 +34,21 @@ func _ready() -> void:
 	if weather != null and ocean_node != null:
 		weather.set_ocean(ocean_node)
 
+	if economy == null:
+		economy = EconomyManager.new()
+		economy.name = "Economy"
+		add_child(economy)
+
 	if objectives != null:
 		objectives.bind_systems(boat, ocean_node, player)
+		objectives.bind_economy(economy)
 
 	if map != null and objectives != null:
 		if not map.world_generated.is_connected(_on_world_generated):
 			map.world_generated.connect(_on_world_generated)
 
 	if hud != null:
-		hud.bind_systems(player, boat, objectives)
+		hud.bind_systems(player, boat, objectives, economy, map)
 
 	if psicose != null:
 		psicose.bind_systems(player, boat, ocean_node, weather, map, objectives)
@@ -50,7 +57,7 @@ func _ready() -> void:
 		game_settings.apply_all(weather)
 
 	if menu_manager != null:
-		menu_manager.call(&"bind_systems", game_settings, player, weather, map, psicose, hud)
+		menu_manager.call(&"bind_systems", game_settings, player, weather, map, psicose, hud, economy, objectives)
 		menu_manager.call(&"open_main_menu")
 
 

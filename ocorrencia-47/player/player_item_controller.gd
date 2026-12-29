@@ -101,6 +101,58 @@ func emit_feedback(message: String, is_error: bool = false) -> void:
 		feedback_emitted.emit(message, is_error)
 
 
+func get_shop_item_status(item_id: StringName, is_equipment: bool = false) -> StringName:
+	var idx: int = hotbar.find_item_by_id(item_id)
+	if idx != -1:
+		var existing: ItemBase = hotbar.get_slot(idx)
+		if is_equipment or existing is ContinuousItem:
+			return &"already_owned"
+		if existing != null and existing.get_max_charges() > 0:
+			if existing.get_remaining_charges() >= existing.get_max_charges():
+				return &"full"
+			return &"refill"
+		return &"already_owned"
+	if hotbar.find_first_empty() == -1:
+		return &"no_space"
+	return &"equip"
+
+
+func grant_or_refill_item(item_id: StringName) -> bool:
+	var idx: int = hotbar.find_item_by_id(item_id)
+	if idx != -1:
+		var existing: ItemBase = hotbar.get_slot(idx)
+		if existing == null:
+			return false
+		existing.restore_charges()
+		feedback_emitted.emit(LocalizationManager.t("shop.refilled_item", {"name": existing.get_display_name()}), false)
+		return true
+
+	var empty_idx: int = hotbar.find_first_empty()
+	if empty_idx == -1:
+		return false
+
+	var new_item: ItemBase = null
+	match item_id:
+		&"calmative_medicine":
+			var calm := CalmativeMedicineItem.new()
+			calm.cooldown_seconds = calmative_cooldown_override_sec
+			new_item = calm
+		&"caffeine":
+			var caf := CaffeineItem.new()
+			caf.cooldown_seconds = caffeine_cooldown_override_sec
+			caf.repeat_penalty_window_seconds = caffeine_repeat_window_override_sec
+			new_item = caf
+		&"basic_flashlight":
+			new_item = BasicFlashlightItem.new()
+		_:
+			return false
+
+	_connect_item_signals(new_item)
+	hotbar.set_slot(empty_idx, new_item)
+	feedback_emitted.emit(LocalizationManager.t("shop.equipped_item", {"name": new_item.get_display_name()}), false)
+	return true
+
+
 func _connect_item_signals(item: ItemBase) -> void:
 	if item is ContinuousItem:
 		var cont: ContinuousItem = item as ContinuousItem

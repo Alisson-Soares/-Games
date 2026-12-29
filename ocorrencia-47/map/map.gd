@@ -13,14 +13,22 @@ const SEED_RANDOMIZER := preload("res://map/world_seed_randomizer.gd")
 
 @onready var ocean: Ocean = $Ocean as Ocean
 @onready var islands_root: Node3D = $Islands as Node3D
+@onready var dock_hub: DockHub = get_node_or_null(NodePath("DockHub")) as DockHub
 
 var _last_summary: Dictionary = {}
 
 
 func _ready() -> void:
+	if ocean != null and ocean.seabed_node != null and not ocean.seabed_node.seabed_ready.is_connected(_on_seabed_ready):
+		ocean.seabed_node.seabed_ready.connect(_on_seabed_ready)
 	if randomize_seed_on_start:
 		world_seed = SEED_RANDOMIZER.generate_run_seed()
 	generate_world(world_seed)
+
+
+func _on_seabed_ready() -> void:
+	if dock_hub != null and ocean != null:
+		dock_hub.sync_pilings_to_seabed(ocean)
 
 
 func generate_world(seed_value: int = -1) -> Dictionary:
@@ -54,6 +62,10 @@ func _sync_island_nodes() -> void:
 		var pos: Vector3 = island_node.position
 		var r_coast: float = island_node.coast_radius
 		calm_zones.append(Vector4(pos.x, pos.z, r_coast + 4.0, r_coast + 32.0))
+
+	if dock_hub != null and is_instance_valid(dock_hub):
+		calm_zones.append(dock_hub.get_calm_zone_vector())
+		dock_hub.sync_pilings_to_seabed(ocean)
 
 	if ocean.has_method(&"set_wave_calm_zones"):
 		ocean.set_wave_calm_zones(calm_zones)
@@ -112,6 +124,14 @@ func get_island_nodes() -> Array[Island]:
 		if child is Island:
 			result.append(child as Island)
 	return result
+
+
+func get_dock_hub() -> DockHub:
+	return dock_hub
+
+
+func is_player_at_dock(target_player: Player = null) -> bool:
+	return dock_hub != null and is_instance_valid(dock_hub) and dock_hub.is_player_at_dock(target_player)
 
 
 func is_inside_operational_area(world_pos: Vector3) -> bool:

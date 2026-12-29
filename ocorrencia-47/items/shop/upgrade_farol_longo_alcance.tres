@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BoatLightUpgradeData" format=3]
+
+[ext_resource type="Script" path="res://boat/boat_light_upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+upgrade_id = &"farol_longo_alcance"
+display_name = "Farol de Longo Alcance"
+target_slot = 0
+light_energy = 7.5
+light_range = 48.0
+light_color = Color(1, 0.96, 0.86, 1)
+spot_angle_degrees = 30.0
+siren_rotation_speed_rad = 4.2
+volumetric_fog_energy = 2.6

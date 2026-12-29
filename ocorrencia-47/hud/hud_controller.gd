@@ -12,6 +12,8 @@ const OXYGEN_OPACITY_AGONY: float = 1.0
 const DEFAULT_AGONY_THRESHOLD: float = 0.10
 const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
 const DREDGE_MINIGAME_UI_SCRIPT := preload("res://hud/dredge_minigame_ui.gd")
+const SHOP_UI_SCENE := preload("res://hud/shop_ui.tscn")
+const MISSION_BOARD_UI_SCENE := preload("res://hud/mission_board_ui.tscn")
 
 @onready var overlay_root: Control = $OverlayRoot as Control
 @onready var agony_vignette: ColorRect = $OverlayRoot/AgonyVignette as ColorRect
@@ -27,11 +29,15 @@ const DREDGE_MINIGAME_UI_SCRIPT := preload("res://hud/dredge_minigame_ui.gd")
 var _player: Player = null
 var _boat: Boat = null
 var _objectives: ObjectivesManager = null
+var _economy: EconomyManager = null
+var _map: MapController = null
 var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
 var _hotbar_ui: HotbarUI = null
 var _dredge_minigame_ui: DredgeMinigameUI = null
+var _shop_ui: ShopUI = null
+var _mission_board_ui: MissionBoardUI = null
 var _winch_motor: WinchMotorController = null
 var _winch_crank: WinchCrankController = null
 var _piloting_instruments_overlay: HBoxContainer = null
@@ -47,6 +53,7 @@ func _ready() -> void:
 	_setup_pilot_crosshair()
 	_setup_hotbar_ui()
 	_setup_dredge_minigame_ui()
+	_setup_hub_modals()
 	_setup_piloting_instruments_ui()
 	if status_label != null:
 		status_label.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.86, 1.0))
@@ -131,7 +138,54 @@ func get_dredge_minigame_ui() -> DredgeMinigameUI:
 	return _dredge_minigame_ui
 
 
+func _setup_hub_modals() -> void:
+	if overlay_root == null:
+		return
+	_shop_ui = SHOP_UI_SCENE.instantiate() as ShopUI
+	if _shop_ui != null:
+		_shop_ui.name = "ShopUI"
+		overlay_root.add_child(_shop_ui)
+		if game_over_overlay != null:
+			overlay_root.move_child(_shop_ui, game_over_overlay.get_index())
+
+	_mission_board_ui = MISSION_BOARD_UI_SCENE.instantiate() as MissionBoardUI
+	if _mission_board_ui != null:
+		_mission_board_ui.name = "MissionBoardUI"
+		overlay_root.add_child(_mission_board_ui)
+		if game_over_overlay != null:
+			overlay_root.move_child(_mission_board_ui, game_over_overlay.get_index())
+
+
+func get_shop_ui() -> ShopUI:
+	return _shop_ui
+
+
+func get_mission_board_ui() -> MissionBoardUI:
+	return _mission_board_ui
+
+
+func get_active_modal_name() -> String:
+	if _shop_ui != null and _shop_ui.is_open():
+		return "shop"
+	if _mission_board_ui != null and _mission_board_ui.is_open():
+		return "mission_board"
+	return "none"
+
+
+func close_active_modals(reason: StringName = &"forced", restore_player_input: bool = true) -> void:
+	if _shop_ui != null and _shop_ui.is_open():
+		_shop_ui.close_modal(reason, restore_player_input)
+	if _mission_board_ui != null and _mission_board_ui.is_open():
+		_mission_board_ui.close_modal(reason, restore_player_input)
+
+
 func consume_escape_if_active() -> bool:
+	if _shop_ui != null and _shop_ui.is_open():
+		_shop_ui.close_modal(&"escape", true)
+		return true
+	if _mission_board_ui != null and _mission_board_ui.is_open():
+		_mission_board_ui.close_modal(&"escape", true)
+		return true
 	if _winch_crank != null and is_instance_valid(_winch_crank) and _winch_crank.is_active():
 		_winch_crank.cancel_crank(&"escape")
 		return true
@@ -252,16 +306,32 @@ func _enforce_mouse_filter_ignore(root: Control) -> void:
 func bind_systems(
 	target_player: Player,
 	target_boat: Boat,
-	target_objectives: ObjectivesManager = null
+	target_objectives: ObjectivesManager = null,
+	target_economy: EconomyManager = null,
+	target_map: MapController = null
 ) -> void:
 	_disconnect_oxygen_signals()
 	_disconnect_item_signals()
 	_disconnect_winch_signals()
+	_disconnect_player_modal_signals()
 	_player = target_player
 	_boat = target_boat
 	_objectives = target_objectives
+	_economy = target_economy
+	_map = target_map
 	_oxygen_system = _player.oxygen_system if _player != null else null
 	_item_controller = _player.item_controller if _player != null else null
+	if _player != null:
+		if not _player.vendor_interact_requested.is_connected(_on_vendor_interact_requested):
+			_player.vendor_interact_requested.connect(_on_vendor_interact_requested)
+		if not _player.mission_board_interact_requested.is_connected(_on_mission_board_interact_requested):
+			_player.mission_board_interact_requested.connect(_on_mission_board_interact_requested)
+		if _player.state_machine != null and not _player.state_machine.state_changed.is_connected(_on_player_state_changed):
+			_player.state_machine.state_changed.connect(_on_player_state_changed)
+	if _shop_ui != null:
+		_shop_ui.bind_systems(_player, _boat, _economy)
+	if _mission_board_ui != null:
+		_mission_board_ui.bind_systems(_player, _objectives)
 	if _boat != null and _boat.has_method(&"get_tether_reel"):
 		var reel: TetherReel = _boat.get_tether_reel()
 		if reel != null:
@@ -316,6 +386,40 @@ func _disconnect_winch_signals() -> void:
 func _on_winch_feedback_requested(message: String, is_error: bool) -> void:
 	if _item_controller != null and is_instance_valid(_item_controller):
 		_item_controller.emit_feedback(message, is_error)
+
+
+func _disconnect_player_modal_signals() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if _player.vendor_interact_requested.is_connected(_on_vendor_interact_requested):
+		_player.vendor_interact_requested.disconnect(_on_vendor_interact_requested)
+	if _player.mission_board_interact_requested.is_connected(_on_mission_board_interact_requested):
+		_player.mission_board_interact_requested.disconnect(_on_mission_board_interact_requested)
+	if _player.state_machine != null and _player.state_machine.state_changed.is_connected(_on_player_state_changed):
+		_player.state_machine.state_changed.disconnect(_on_player_state_changed)
+
+
+func _on_vendor_interact_requested() -> void:
+	if _oxygen_system != null and _oxygen_system.is_dead:
+		return
+	if get_active_modal_name() != "none":
+		return
+	if _shop_ui != null:
+		_shop_ui.open_modal()
+
+
+func _on_mission_board_interact_requested() -> void:
+	if _oxygen_system != null and _oxygen_system.is_dead:
+		return
+	if get_active_modal_name() != "none":
+		return
+	if _mission_board_ui != null:
+		_mission_board_ui.open_modal()
+
+
+func _on_player_state_changed(state_name: StringName) -> void:
+	if state_name != &"Walking":
+		close_active_modals(&"state_changed", true)
 
 
 func _disconnect_oxygen_signals() -> void:
@@ -457,6 +561,7 @@ func _apply_vignette_intensity() -> void:
 
 
 func _on_drowned() -> void:
+	close_active_modals(&"drowned", true)
 	if game_over_overlay != null:
 		game_over_overlay.visible = true
 	if game_over_title != null:
@@ -468,6 +573,7 @@ func _on_drowned() -> void:
 
 
 func _on_respawn_completed() -> void:
+	close_active_modals(&"respawn", true)
 	if game_over_overlay != null:
 		game_over_overlay.visible = false
 
@@ -489,11 +595,27 @@ func _resolve_prompt(sm: PlayerStateMachine, aimed_btn: StringName = &"") -> Str
 			"siren": _get_action_key_label(&"toggle_siren", "2"),
 		})
 
+	if get_active_modal_name() != "none":
+		return ""
+
 	var nearby: StringName = _player.get_nearby_interaction_group()
 	match nearby:
 		&"boat_control_panel":
 			return LocalizationManager.t("hud.prompts.pilot_boat", {
 				"key": _get_action_key_label(&"interact", "E"),
+			})
+		&"dock_vendor":
+			return LocalizationManager.t("hud.prompts.dock_vendor", {
+				"key": _get_action_key_label(&"interact", "E"),
+			})
+		&"dock_mission_board":
+			return LocalizationManager.t("hud.prompts.dock_mission_board", {
+				"key": _get_action_key_label(&"interact", "E"),
+			})
+		&"dock_berth":
+			var key_lbl_d: String = _get_action_key_label(&"interact", "E")
+			return LocalizationManager.t("hud.prompts.dock_disembark" if _player.is_on_boat() else "hud.prompts.dock_board", {
+				"key": key_lbl_d,
 			})
 		&"boat_winch_crank":
 			var key_lbl: String = _get_action_key_label(&"interact", "E")

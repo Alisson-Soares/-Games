@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" format=3]
+
+[ext_resource type="Script" path="res://objectives/mission_data.gd" id="1_mission"]
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"story_02_caixa_preta"
+mission_type = &"heavy_salvage"
+biome = &"shallow"
+weather_preset = &"day"
+title_key = "missions.story_02.title"
+description_key = "missions.story_02.desc"
+area_hint_key = "missions.story_02.area_hint"
+category = 0
+order_index = 2
+availability_tag = ""
+max_depth_hint = 12.0
+reward_bonus = 240
+reward_normal = 175
+reward_reduced = 110
+reward_minimum = 75
+cable_fee = 30

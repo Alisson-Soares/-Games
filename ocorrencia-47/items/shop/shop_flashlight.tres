@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ShopItemData" format=3]
+
+[ext_resource type="Script" path="res://items/shop_item_data.gd" id="1_shop_item"]
+
+[resource]
+script = ExtResource("1_shop_item")
+shop_id = &"shop_flashlight"
+entry_type = 1
+title_key = "shop.items.flashlight.title"
+description_key = "shop.items.flashlight.desc"
+price = 60
+target_item_id = &"basic_flashlight"

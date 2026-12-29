@@ -143,6 +143,10 @@
 			"siren_off": "[Clique] Desligar Sirene",
 			"piloting_controls": "[{interact}] Sair | [{camera}] Câmera | [{autopilot}] Piloto Auto | [{headlight}] Farol | [{siren}] Sirene",
 			"pilot_boat": "[{key}] Pilotar Barco",
+			"dock_vendor": "[{key}] Falar com Vendedor",
+			"dock_mission_board": "[{key}] Quadro de Missões",
+			"dock_disembark": "[{key}] Desembarcar no Cais",
+			"dock_board": "[{key}] Embarcar no Barco",
 			"winch_winching": "Içando {target}... ({distance}m)",
 			"winch_start": "[{key}] Ativar Guincho (Içar {target})",
 			"winch_motor_broken_hint": "Motor pifado — [{key}] usar manivela ({target})",
@@ -269,6 +273,83 @@
 			"heavy_black_box": "Caixa Preta Pesada",
 			"default_object": "Objeto",
 			"default_heavy_object": "Objeto Pesado"
+		  }
+		},
+		"economy": {
+		  "insufficient_funds": "Saldo insuficiente."
+		},
+		"shop": {
+		  "title": "ABASTECIMENTO DO CAIS",
+		  "balance": "Saldo: {balance} cr",
+		  "buy_price": "Comprar ({price} cr)",
+		  "purchase_ok": "Adquirido: {name}.",
+		  "refilled_item": "{name} recarregado.",
+		  "equipped_item": "{name} equipado na hotbar.",
+		  "status": {
+			"unavailable": "Indisponível",
+			"full": "Cheio",
+			"owned": "Adquirido",
+			"no_space": "Hotbar cheia",
+			"motor_ok": "Motor OK",
+			"no_funds": "Sem saldo ({price} cr)"
+		  },
+		  "items": {
+			"calmative": {
+			  "title": "Recarga: Calmante",
+			  "desc": "Recarrega as 3 doses de remédio calmante (ou equipa em slot vazio)."
+			},
+			"caffeine": {
+			  "title": "Recarga: Cafeína",
+			  "desc": "Recarrega as 3 doses de cafeína (ou equipa em slot vazio)."
+			},
+			"flashlight": {
+			  "title": "Lanterna Básica",
+			  "desc": "Equipamento contínuo para visibilidade submersa e noturna."
+			},
+			"farol_upgrade": {
+			  "title": "Farol de Longo Alcance",
+			  "desc": "Upgrade permanente da embarcação: maior alcance e cone amplo."
+			},
+			"repair_winch": {
+			  "title": "Reparar Motor do Guincho",
+			  "desc": "Opcional. Restaura o motor elétrico pifado e o uso de emergência."
+			}
+		  }
+		},
+		"missions": {
+		  "categories": {
+			"story": "CAMPANHA",
+			"side": "AVULSO",
+			"seasonal": "SAZONAL"
+		  },
+		  "board": {
+			"title": "QUADRO DE CONTRATOS",
+			"subtitle": "Despachos marítimos registrados pela administração portuária.",
+			"meta_line": "Área: {area} | Pagamento: {min}–{max} cr",
+			"accept": "Aceitar Contrato",
+			"active": "Em Andamento",
+			"completed": "Concluído",
+			"accepted_msg": "Contrato registrado: {title}."
+		  },
+		  "story_01": {
+			"title": "Ocorrência 01 — Pescador à Deriva",
+			"desc": "Embarcação de pequeno porte parou de responder próximo às bóias externas. Busca na superfície.",
+			"area_hint": "Águas rasas ao redor da costa próxima"
+		  },
+		  "story_02": {
+			"title": "Ocorrência 02 — Caixa Preta de Lancha",
+			"desc": "Recuperar gravador submerso de lancha naufragada. Operação assistida por cabo.",
+			"area_hint": "Banco raso além do canal principal"
+		  },
+		  "story_03": {
+			"title": "Ocorrência 03 — Corpo em Mar Aberto",
+			"desc": "Localizar e recolher tripulante desaparecido após queda de neblina densa. Risco elevado.",
+			"area_hint": "Águas oceânicas escuras fora da vista do cais"
+		  },
+		  "seasonal_01": {
+			"title": "Aviso Especial — Lua de Sangue",
+			"desc": "Contrato sazonal de exemplo para validação de filtro (oculto fora do Debug).",
+			"area_hint": "Setor oceânico sob visibilidade vermelha"
 		  }
 		},
 		"weather": {
@@ -419,7 +500,20 @@
 		  "winch_status_motor_repaired": "Motor do guincho REPARADO (debug).",
 		  "winch_status_emergency_pull_ok": "Pull de emergência acionado (debug).",
 		  "winch_status_emergency_pull_blocked": "Pull bloqueado: {reason}",
-		  "winch_status_simplified_crank": "Manivela simplificada: {state}."
+		  "winch_status_simplified_crank": "Manivela simplificada: {state}.",
+		  "hub_header": "Cais / Economia / Missões",
+		  "hub_add_credits_btn": "+100 Créditos",
+		  "hub_zero_balance_btn": "Zerar Saldo",
+		  "hub_goto_dock_btn": "Ir ao Cais (Barco + Player)",
+		  "hub_complete_mission_btn": "Concluir Missão Ativa (Teste Normal)",
+		  "hub_show_seasonal_check": "Exibir Missões Sazonais",
+		  "hub_telemetry_readout": "Hub: Saldo={balance}cr | Rep={rep} | Cais={dock} | Missão={mission} | Concl={done} | Motor={motor} | Modal={modal}",
+		  "hub_status_credits_added": "+{amount} créditos adicionados (debug).",
+		  "hub_status_balance_zero": "Saldo zerado (debug).",
+		  "hub_status_teleported": "Barco atracado e jogador movido para o cais.",
+		  "hub_status_no_mission": "Nenhuma missão ativa para concluir.",
+		  "hub_status_mission_completed": "Missão concluída (normal). Pagamento líquido: {payout} cr.",
+		  "hub_status_seasonal_toggled": "Exibir missões sazonais: {state}."
 		}
 	  }
 	}

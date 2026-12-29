@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MissionData" format=3]
+
+[ext_resource type="Script" path="res://objectives/mission_data.gd" id="1_mission"]
+
+[resource]
+script = ExtResource("1_mission")
+mission_id = &"story_03_mar_aberto"
+mission_type = &"deep_recovery"
+biome = &"oceanic"
+weather_preset = &"night"
+title_key = "missions.story_03.title"
+description_key = "missions.story_03.desc"
+area_hint_key = "missions.story_03.area_hint"
+category = 0
+order_index = 3
+availability_tag = ""
+max_depth_hint = 42.0
+reward_bonus = 320
+reward_normal = 240
+reward_reduced = 150
+reward_minimum = 95
+cable_fee = 35

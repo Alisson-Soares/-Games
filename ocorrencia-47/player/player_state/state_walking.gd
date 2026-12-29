@@ -35,6 +35,12 @@ func handle_input(event: InputEvent) -> void:
 		var target_group: StringName = player.get_nearby_interaction_group()
 		if target_group == &"boat_control_panel":
 			state_machine.transition_to(&"Piloting")
+		elif target_group == &"dock_vendor":
+			player.vendor_interact_requested.emit()
+		elif target_group == &"dock_mission_board":
+			player.mission_board_interact_requested.emit()
+		elif target_group == &"dock_berth":
+			player.try_dock_transfer()
 		elif target_group == &"boat_winch_crank":
 			var crank: WinchCrankController = player.tether_cable.get_crank_controller() if player.tether_cable != null else null
 			var motor: WinchMotorController = player.tether_cable.get_motor_controller() if player.tether_cable != null else null
