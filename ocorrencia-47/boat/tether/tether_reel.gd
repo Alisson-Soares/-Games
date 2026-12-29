@@ -39,22 +39,34 @@ enum HaulMode {
 	EMERGENCY_PLAYER = 3,
 }
 
-const ROPE_NODE_COUNT: int = 17
-const ROPE_SIDES: int = 4
-const COIL_STEPS_PER_TURN: int = 12
-const COIL_REBUILD_EPSILON_TURNS: float = 0.015
+enum CutTellState {
+	NONE = 0,
+	TELL_EARLY = 1,
+	TELL_IMMINENT = 2,
+	CUT = 3,
+}
 
 @export var max_length: float = 25.0
 @export var yellow_threshold: float = 0.50
 @export var red_threshold: float = 0.95
 @export var elastic_stiffness: float = 10.0
-@export var rope_radius: float = 0.014
+@export var rope_radius: float = 0.020
 
 @export_group("Spool Geometry")
-@export var spool_inner_width: float = 0.36
-@export var turn_spacing: float = 0.030
-@export var layer_spacing: float = 0.026
-@export var base_layer_radius: float = 0.041
+@export var core_radius: float = 0.106
+@export var max_outer_radius: float = 0.405
+@export var spool_width: float = 0.68
+@export var rope_pitch_multiplier: float = 1.12
+@export var layer_step_multiplier: float = 0.90
+@export_range(5, 8, 1) var coil_tube_sides: int = 5
+@export var coil_winding_sign: float = -1.0
+@export var drum_rotation_axis: Vector3 = Vector3.RIGHT
+
+@export_group("Free Rope Visual")
+@export_range(12, 24, 1) var free_rope_segments: int = 18
+@export_range(5, 8, 1) var free_rope_sides: int = 5
+@export_range(0.5, 1.0, 0.01) var tension_thin_min_scale: float = 0.72
+@export var auto_takeup_speed: float = 6.5
 
 @export_group("Rope Colors")
 @export var base_rope_color: Color = Color(0.74, 0.72, 0.65, 1.0)
@@ -101,27 +113,19 @@ const COIL_REBUILD_EPSILON_TURNS: float = 0.015
 
 var _bodies_inside: Array[Node3D] = []
 
+# Fonte única de verdade de comprimentos e tensão.
 var is_linked: bool = false
+var paid_out_length: float = 0.0
+var current_span: float = 0.0
 var current_length: float = 0.0
+var tension_ratio: float = 0.0
 var stretch_ratio: float = 0.0
 var current_color: Color = Color(0.74, 0.72, 0.65, 1.0)
-var turns_per_layer: int = 11
+var turns_per_layer: int = 1
+var cut_tell_state: CutTellState = CutTellState.NONE
 
-var _rope_immediate_mesh: ImmediateMesh = null
-var _spool_immediate_mesh: ImmediateMesh = null
-var _rope_material: StandardMaterial3D = null
-var _spool_material: StandardMaterial3D = null
-
-var _layer_radii: PackedFloat32Array = PackedFloat32Array()
-var _layer_turn_lengths: PackedFloat32Array = PackedFloat32Array()
-var _layer_turns: PackedFloat32Array = PackedFloat32Array()
-var _total_stored_length: float = 0.0
-var _total_turns: float = 0.0
-var _remaining_length: float = 0.0
-var _remaining_turns: float = 0.0
-var _active_layers: int = 0
-var _spool_rotation_radians: float = 0.0
-var _last_built_turns: float = -1.0
+var _coil_visual: TetherCoilVisual = null
+var _free_rope_visual: TetherFreeRopeVisual = null
 
 var attachment_mode: AttachmentMode = AttachmentMode.DETACHED
 var haul_mode: HaulMode = HaulMode.NONE
@@ -150,7 +154,7 @@ var _drum_rest_transform: Transform3D = Transform3D.IDENTITY
 var _hook_mesh: MeshInstance3D = null
 var _hook_rest_transform: Transform3D = Transform3D.IDENTITY
 var _visual_cache_resolved: bool = false
-var _spool_exit_local: Vector3 = Vector3(0.0, 0.0, -0.055)
+var _spool_exit_local: Vector3 = Vector3(0.0, 0.0, -0.126)
 
 var _haul_velocity: Vector3 = Vector3.ZERO
 var _haul_elapsed: float = 0.0
@@ -158,6 +162,7 @@ var _haul_start_y: float = 0.0
 var _haul_stage: int = 0
 var _prev_deployed_length: float = 0.0
 var _vibration_phase: float = 0.0
+var _cut_sway_time: float = 0.0
 var _complete_timer: float = 0.0
 var _is_snapping: bool = false
 var _snap_audio_player: AudioStreamPlayer3D = null
@@ -165,44 +170,57 @@ var _snap_audio_stream: AudioStreamWAV = null
 
 
 func _ready() -> void:
+	# Roda logo após Boat (-10) e antes de Player (0) / TetherCable (1).
+	process_physics_priority = -5
 	current_color = base_rope_color
 	_boat = _resolve_boat()
 	_setup_activation_area()
-
-	_rope_immediate_mesh = ImmediateMesh.new()
-	_rope_material = StandardMaterial3D.new()
-	_rope_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_rope_material.roughness = 1.0
-	_rope_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_rope_material.albedo_color = base_rope_color
-
-	if rope_mesh != null:
-		rope_mesh.mesh = _rope_immediate_mesh
-		rope_mesh.material_override = _rope_material
-		rope_mesh.top_level = true
-		rope_mesh.global_transform = Transform3D.IDENTITY
-		rope_mesh.visible = false
-
-	_spool_immediate_mesh = ImmediateMesh.new()
-	_spool_material = StandardMaterial3D.new()
-	_spool_material.roughness = 0.85
-	_spool_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_spool_material.albedo_color = base_rope_color
-
-	if spool_coil != null:
-		spool_coil.mesh = _spool_immediate_mesh
-		spool_coil.material_override = _spool_material
-		spool_coil.scale = Vector3.ONE
-
-	if coil_pivot != null:
-		coil_pivot.scale = Vector3.ONE
-
-	_build_spool_capacity()
+	_ensure_visual_modules()
 	_ensure_visual_parts_cached()
 	_ensure_winch_controllers()
 	_setup_snap_audio()
 	_reset_rope_chain()
 	set_linked(false)
+
+
+func _ensure_visual_modules() -> void:
+	if _coil_visual == null or not is_instance_valid(_coil_visual):
+		_coil_visual = get_node_or_null(NodePath("TetherCoilVisual")) as TetherCoilVisual
+		if _coil_visual == null:
+			_coil_visual = TetherCoilVisual.new()
+			_coil_visual.name = "TetherCoilVisual"
+			add_child(_coil_visual)
+	_coil_visual.configure_geometry(
+		core_radius,
+		max_outer_radius,
+		spool_width,
+		rope_radius,
+		rope_pitch_multiplier,
+		layer_step_multiplier,
+		coil_tube_sides,
+		coil_winding_sign,
+		drum_rotation_axis
+	)
+	_coil_visual.bind_nodes(coil_pivot, spool_coil, anchor_point)
+	_coil_visual.rebuild_if_needed(max_length, false)
+	turns_per_layer = _coil_visual.turns_per_layer
+
+	if _free_rope_visual == null or not is_instance_valid(_free_rope_visual):
+		_free_rope_visual = get_node_or_null(NodePath("TetherFreeRopeVisual")) as TetherFreeRopeVisual
+		if _free_rope_visual == null:
+			_free_rope_visual = TetherFreeRopeVisual.new()
+			_free_rope_visual.name = "TetherFreeRopeVisual"
+			add_child(_free_rope_visual)
+	_free_rope_visual.configure(
+		free_rope_segments,
+		free_rope_sides,
+		rope_radius,
+		tension_thin_min_scale,
+		vibration_tension_threshold,
+		vibration_amplitude,
+		vibration_frequency
+	)
+	_free_rope_visual.bind_mesh_instance(rope_mesh)
 
 
 func _ensure_winch_controllers() -> void:
@@ -236,9 +254,17 @@ func get_crank_controller() -> WinchCrankController:
 
 
 func _process(delta: float) -> void:
+	if cut_tell_state == CutTellState.CUT:
+		_cut_sway_time += delta
+		_restore_hook_pose()
+		if _free_rope_visual != null:
+			_free_rope_visual.render_cut_stub(get_anchor_global_position(), _boat, _cut_sway_time, base_rope_color)
+		return
+
 	if not is_linked and attachment_mode != AttachmentMode.HEAVY_TARGET:
 		_restore_hook_pose()
 		return
+
 	var live_attach: Vector3 = Vector3.ZERO
 	if attachment_mode == AttachmentMode.HEAVY_TARGET:
 		if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
@@ -252,14 +278,15 @@ func _process(delta: float) -> void:
 		return
 
 	var eff_tension: float = _get_effective_tension()
-	if eff_tension >= vibration_tension_threshold:
-		_vibration_phase = wrapf(_vibration_phase + delta * vibration_frequency * TAU, 0.0, TAU)
+	var tell_vibrating: bool = (cut_tell_state == CutTellState.TELL_EARLY or cut_tell_state == CutTellState.TELL_IMMINENT)
+	if eff_tension >= vibration_tension_threshold or tell_vibrating:
+		var freq_mult: float = 1.35 if cut_tell_state == CutTellState.TELL_IMMINENT else 1.0
+		_vibration_phase = wrapf(_vibration_phase + delta * vibration_frequency * freq_mult * TAU, 0.0, TAU)
 	else:
 		_vibration_phase = 0.0
 
 	var live_anchor: Vector3 = get_anchor_global_position()
-	_rope_points = _build_guided_rope_points(live_anchor, live_attach)
-	_redraw_deployed_rope()
+	_rebuild_and_render_free_rope(live_anchor, live_attach, eff_tension)
 
 
 func _physics_process(delta: float) -> void:
@@ -274,14 +301,12 @@ func _physics_process(delta: float) -> void:
 		force_release_all(&"target_invalid")
 		return
 
-	# Checagem determinística pré-clamp: se a distância bruta atingiu o limite máximo, estoura imediatamente.
 	if _check_heavy_target_snap_pre_clamp():
 		return
 
 	if is_winching_heavy_target and haul_mode == HaulMode.ELECTRIC_AUTO:
 		_step_heavy_haul(delta, _emergency_heavy_speed)
 	elif haul_mode == HaulMode.MANUAL_CRANK:
-		# Conduzido exclusivamente por WinchCrankController._physics_process().
 		return
 	else:
 		_clear_boat_load_reaction()
@@ -330,6 +355,7 @@ func attach_to_heavy_target(target: RescueTarget) -> bool:
 	if attachment_mode == AttachmentMode.HEAVY_TARGET and attached_heavy_target != null and attached_heavy_target != target:
 		return false
 
+	cut_tell_state = CutTellState.NONE
 	attachment_mode = AttachmentMode.HEAVY_TARGET
 	haul_mode = HaulMode.NONE
 	_ratchet_locked_length = -1.0
@@ -370,7 +396,7 @@ func start_heavy_winch() -> bool:
 	if not resuming_haul:
 		_haul_stage = 0
 		_haul_start_y = attached_heavy_target.global_position.y
-	_prev_deployed_length = current_length
+	_prev_deployed_length = paid_out_length
 	resistance_intensity = seabed_breakaway_resistance
 	_set_dredge_state(DredgeState.RESISTANCE if seabed_breakaway_resistance >= 0.58 else DredgeState.HAULING)
 	_update_line_visual_state()
@@ -396,7 +422,7 @@ func start_emergency_heavy_winch(pull_speed: float) -> bool:
 	if not resuming_haul:
 		_haul_stage = 0
 		_haul_start_y = attached_heavy_target.global_position.y
-	_prev_deployed_length = current_length
+	_prev_deployed_length = paid_out_length
 	resistance_intensity = seabed_breakaway_resistance
 	_set_dredge_state(DredgeState.HAULING)
 	_update_line_visual_state()
@@ -419,7 +445,7 @@ func step_manual_heavy_haul(delta: float, manual_speed: float) -> bool:
 	_ratchet_locked_length = -1.0
 	_step_heavy_haul(delta, maxf(manual_speed, 0.2))
 	if is_attached_to_heavy_target():
-		_ratchet_locked_length = current_length
+		_ratchet_locked_length = paid_out_length
 		return true
 	return false
 
@@ -434,7 +460,7 @@ func engage_ratchet_lock() -> float:
 	if was_electric and _motor_controller != null and is_instance_valid(_motor_controller):
 		_motor_controller.on_deck_electric_haul_stopped()
 	if is_attached_to_heavy_target():
-		_ratchet_locked_length = maxf(current_length, heavy_winch_arrival_distance * 0.5)
+		_ratchet_locked_length = maxf(paid_out_length, heavy_winch_arrival_distance * 0.5)
 		line_visual_state = LineVisualState.LOCKED
 		if dredge_state != DredgeState.COMPLETE:
 			_set_dredge_state(DredgeState.IDLE)
@@ -473,6 +499,29 @@ func set_emergency_player_pull_active(active: bool) -> void:
 			_update_line_visual_state()
 
 
+func set_cut_tell_state(state: CutTellState) -> void:
+	cut_tell_state = state
+	if state == CutTellState.CUT:
+		_cut_sway_time = 0.0
+		_clear_boat_load_reaction()
+		if _free_rope_visual != null:
+			_free_rope_visual.render_cut_stub(get_anchor_global_position(), _boat, _cut_sway_time, base_rope_color)
+
+
+func notify_cable_cut() -> void:
+	set_cut_tell_state(CutTellState.CUT)
+
+
+func reset_cable_cut() -> void:
+	if cut_tell_state == CutTellState.NONE:
+		return
+	cut_tell_state = CutTellState.NONE
+	_cut_sway_time = 0.0
+	if _free_rope_visual != null:
+		_free_rope_visual.clear()
+	_update_spool_state(paid_out_length)
+
+
 func detach_heavy_target(reason: StringName = &"detached") -> void:
 	force_release_all(reason)
 
@@ -481,6 +530,9 @@ func force_release_all(reason: StringName = &"reset") -> void:
 	var prev_target: RescueTarget = attached_heavy_target
 	var was_electric: bool = (haul_mode == HaulMode.ELECTRIC_AUTO)
 	var was_emergency_heavy: bool = _is_emergency_heavy_haul
+	var keep_cut_visual: bool = (reason == &"cable_cut")
+	var reset_cut: bool = (reason == &"player_respawn" or reason == &"reset")
+
 	attached_heavy_target = null
 	is_winching_heavy_target = false
 	attachment_mode = AttachmentMode.DETACHED
@@ -503,11 +555,19 @@ func force_release_all(reason: StringName = &"reset") -> void:
 			_motor_controller.cancel_emergency_pull(reason)
 
 	_reset_dredge_runtime_state(false)
-	_update_spool_state_and_mesh(0.0, true)
-	if rope_mesh != null:
-		rope_mesh.visible = false
-	if _rope_immediate_mesh != null:
-		_rope_immediate_mesh.clear_surfaces()
+	if reset_cut:
+		cut_tell_state = CutTellState.NONE
+		_cut_sway_time = 0.0
+	elif keep_cut_visual:
+		cut_tell_state = CutTellState.CUT
+		_cut_sway_time = 0.0
+
+	_update_spool_state(0.0)
+	if _free_rope_visual != null:
+		if cut_tell_state == CutTellState.CUT:
+			_free_rope_visual.render_cut_stub(get_anchor_global_position(), _boat, _cut_sway_time, base_rope_color)
+		else:
+			_free_rope_visual.clear()
 
 	if prev_target != null and is_instance_valid(prev_target):
 		prev_target.on_tether_released(reason)
@@ -621,11 +681,9 @@ func _complete_heavy_winch_rescue() -> void:
 			_motor_controller.on_deck_electric_haul_stopped()
 
 	_reset_dredge_runtime_state(true)
-	_update_spool_state_and_mesh(0.0, true)
-	if rope_mesh != null:
-		rope_mesh.visible = false
-	if _rope_immediate_mesh != null:
-		_rope_immediate_mesh.clear_surfaces()
+	_update_spool_state(0.0)
+	if _free_rope_visual != null:
+		_free_rope_visual.clear()
 
 	if rescued_target != null and is_instance_valid(rescued_target):
 		var stow_slot: int = _rescued_stow_count
@@ -688,6 +746,22 @@ func get_heavy_winch_pull_target_global_position() -> Vector3:
 	return get_anchor_global_position() + Vector3(0.0, -0.15, 0.0)
 
 
+func get_paid_out_length() -> float:
+	return paid_out_length
+
+
+func get_current_span() -> float:
+	return current_span
+
+
+func get_rest_length() -> float:
+	return max_length * yellow_threshold
+
+
+func get_max_stretch() -> float:
+	return max_length * maxf(1.0 - yellow_threshold, 0.0)
+
+
 func _setup_activation_area() -> void:
 	if interaction_area == null:
 		return
@@ -748,40 +822,6 @@ func _resolve_boat() -> Boat:
 	return null
 
 
-func _build_spool_capacity() -> void:
-	_layer_radii.clear()
-	_layer_turn_lengths.clear()
-	_layer_turns.clear()
-	_total_stored_length = 0.0
-	_total_turns = 0.0
-
-	var usable_width: float = maxf(spool_inner_width - 2.0 * rope_radius, turn_spacing)
-	turns_per_layer = maxi(1, int(floor(usable_width / maxf(turn_spacing, 0.005))))
-
-	var target_total: float = maxf(max_length, 0.5)
-	var layer_idx: int = 0
-
-	while _total_stored_length < target_total - 0.001 and layer_idx < 32:
-		var r: float = maxf(base_layer_radius + float(layer_idx) * maxf(layer_spacing, 0.005), 0.02)
-		var turn_len: float = sqrt(pow(TAU * r, 2.0) + pow(turn_spacing, 2.0))
-		var remaining_needed: float = target_total - _total_stored_length
-		var max_layer_len: float = turn_len * float(turns_per_layer)
-		var used_len: float = minf(remaining_needed, max_layer_len)
-		var used_turns: float = used_len / maxf(turn_len, 0.001)
-
-		_layer_radii.append(r)
-		_layer_turn_lengths.append(turn_len)
-		_layer_turns.append(used_turns)
-		_total_stored_length += used_len
-		_total_turns += used_turns
-		layer_idx += 1
-
-	_remaining_length = _total_stored_length
-	_remaining_turns = _total_turns
-	_active_layers = _layer_radii.size()
-	_last_built_turns = -1.0
-
-
 func evaluate_rope_color(ratio: float) -> Color:
 	if ratio < yellow_threshold:
 		return base_rope_color
@@ -797,31 +837,36 @@ func evaluate_rope_color(ratio: float) -> Color:
 
 func set_max_length(new_max: float) -> void:
 	max_length = clampf(new_max, 10.0, 120.0)
-	_build_spool_capacity()
+	_ensure_visual_modules()
+	_coil_visual.rebuild_if_needed(max_length, true)
+	turns_per_layer = _coil_visual.turns_per_layer
+	paid_out_length = clampf(paid_out_length, 0.0, max_length)
+	current_length = paid_out_length
 	if _check_heavy_target_snap_pre_clamp():
 		return
-	_update_spool_state_and_mesh(current_length, true)
+	_update_spool_state(paid_out_length)
 
 
 func set_linked(linked: bool) -> void:
 	if attachment_mode == AttachmentMode.HEAVY_TARGET:
-		# Mantém o cabo preso ao objeto pesado mesmo quando o jogador transiciona de estado.
 		return
 	is_linked = linked
 	if not linked:
 		attachment_mode = AttachmentMode.DETACHED
 		_reset_dredge_runtime_state(false)
-		_update_spool_state_and_mesh(0.0, true)
-		if rope_mesh != null:
-			rope_mesh.visible = false
-		if _rope_immediate_mesh != null:
-			_rope_immediate_mesh.clear_surfaces()
+		_update_spool_state(0.0)
+		if _free_rope_visual != null:
+			if cut_tell_state == CutTellState.CUT:
+				_free_rope_visual.render_cut_stub(get_anchor_global_position(), _boat, _cut_sway_time, base_rope_color)
+			else:
+				_free_rope_visual.clear()
 	else:
+		cut_tell_state = CutTellState.NONE
 		attachment_mode = AttachmentMode.PLAYER
 		_complete_timer = 0.0
 		if _player_attach_target != null and is_instance_valid(_player_attach_target):
 			_attach_target = _player_attach_target
-		_update_spool_state_and_mesh(current_length, true)
+		_update_spool_state(paid_out_length)
 
 
 func get_reel_center_global_position() -> Vector3:
@@ -906,12 +951,16 @@ func get_debug_snapshot() -> Dictionary:
 		"attachment_mode": get_attachment_mode_name(),
 		"haul_mode": int(haul_mode),
 		"current_length": current_length,
+		"paid_out_length": paid_out_length,
+		"current_span": current_span,
+		"rest_length": get_rest_length(),
+		"max_stretch": get_max_stretch(),
 		"max_length": max_length,
 		"tension": _get_effective_tension(),
 		"resistance": resistance_intensity,
 		"line_speed": line_speed,
-		"remaining_turns": _remaining_turns,
-		"active_layers": _active_layers,
+		"remaining_turns": get_remaining_turns(),
+		"active_layers": get_active_layers(),
 		"haul_stage": _haul_stage,
 		"motor_broken": motor_broken_val,
 		"electric_uses_remaining": uses_rem,
@@ -922,6 +971,8 @@ func get_debug_snapshot() -> Dictionary:
 		"ratchet_locked_length": _ratchet_locked_length,
 		"hook_bound": _hook_mesh != null and is_instance_valid(_hook_mesh),
 		"drum_bound": _drum_mesh != null and is_instance_valid(_drum_mesh),
+		"cut_tell_state": int(cut_tell_state),
+		"fairlead_local": get_fairlead_local_position(),
 	}
 
 
@@ -938,31 +989,69 @@ func get_rope_color() -> Color:
 
 
 func get_remaining_rope_length() -> float:
-	return _remaining_length
+	return _coil_visual.remaining_length if _coil_visual != null else 0.0
 
 
 func get_remaining_turns() -> float:
-	return _remaining_turns
+	return _coil_visual.remaining_turns if _coil_visual != null else 0.0
 
 
 func get_total_turns() -> float:
-	return _total_turns
+	return _coil_visual.total_turns if _coil_visual != null else 0.0
 
 
 func get_active_layers() -> int:
-	return _active_layers
+	return _coil_visual.active_layers if _coil_visual != null else 0
 
 
 func get_spool_rotation_radians() -> float:
-	return _spool_rotation_radians
+	return _coil_visual.spool_rotation_radians if _coil_visual != null else 0.0
 
 
 func is_spool_empty() -> bool:
-	return _remaining_turns <= 0.001
+	return get_remaining_turns() <= 0.001
 
 
 func get_rope_points() -> PackedVector3Array:
 	return _rope_points
+
+
+func get_fairlead_local_position() -> Vector3:
+	if _boat == null:
+		_boat = _resolve_boat()
+	if _boat == null or _free_rope_visual == null:
+		return Vector3.ZERO
+	var reel_local: Vector3 = _boat.to_local(get_reel_center_global_position())
+	return _free_rope_visual.get_fairlead_local(_boat, reel_local)
+
+
+func get_fairlead_global_position() -> Vector3:
+	if _boat == null:
+		_boat = _resolve_boat()
+	if _boat == null or _free_rope_visual == null:
+		return get_anchor_global_position()
+	return _boat.to_global(get_fairlead_local_position())
+
+
+func clamp_player_attach_position(attach_pos: Vector3) -> Vector3:
+	var anchor_world: Vector3 = get_anchor_global_position()
+	var guide_worlds: Array[Vector3] = _compute_guide_worlds(attach_pos)
+	var guided_len: float = (
+		_free_rope_visual.compute_polyline_span(anchor_world, guide_worlds, attach_pos)
+		if _free_rope_visual != null
+		else anchor_world.distance_to(attach_pos)
+	)
+	if guided_len <= max_length:
+		return attach_pos
+
+	var active_pivot: Vector3 = guide_worlds[guide_worlds.size() - 1] if not guide_worlds.is_empty() else anchor_world
+	var to_player: Vector3 = attach_pos - active_pivot
+	var seg_dist: float = to_player.length()
+	if seg_dist <= 0.001:
+		return attach_pos
+	var prefix_len: float = maxf(guided_len - seg_dist, 0.0)
+	var remaining_budget: float = maxf(max_length - prefix_len, 0.20)
+	return active_pivot + (to_player / seg_dist) * remaining_budget
 
 
 func apply_elastic_constraint(
@@ -970,39 +1059,63 @@ func apply_elastic_constraint(
 	desired_velocity: Vector3,
 	delta: float
 ) -> Dictionary:
-	# Medida estável a partir do centro fixo do carretel (evita oscilação de realimentação).
 	var anchor: Vector3 = get_anchor_global_position()
-	var to_player: Vector3 = player_position - anchor
-	var dist: float = to_player.length()
+	var guide_worlds: Array[Vector3] = _compute_guide_worlds(player_position)
+	var guided_len: float = (
+		_free_rope_visual.compute_polyline_span(anchor, guide_worlds, player_position)
+		if _free_rope_visual != null
+		else anchor.distance_to(player_position)
+	)
+	var active_pivot: Vector3 = guide_worlds[guide_worlds.size() - 1] if not guide_worlds.is_empty() else anchor
+	var to_player: Vector3 = player_position - active_pivot
+	var seg_dist: float = to_player.length()
+	var prefix_len: float = maxf(guided_len - seg_dist, 0.0)
+	var remaining_budget: float = maxf(max_length - prefix_len, 0.20)
 
-	current_length = dist
-	stretch_ratio = clampf(dist / maxf(max_length, 0.1), 0.0, 1.0)
-	current_color = evaluate_rope_color(stretch_ratio)
+	stretch_ratio = clampf(guided_len / maxf(max_length, 0.1), 0.0, 1.0)
+	tension_ratio = _get_effective_tension()
+	current_color = evaluate_rope_color(tension_ratio)
 
-	if not is_linked or attachment_mode != AttachmentMode.PLAYER or dist <= 0.001:
+	if not is_linked or attachment_mode != AttachmentMode.PLAYER or cut_tell_state == CutTellState.CUT or seg_dist <= 0.001:
 		return {
 			"velocity": desired_velocity,
 			"clamped_position": player_position,
 			"position_clamped": false,
 		}
 
-	var radial_dir: Vector3 = to_player / dist
+	var radial_dir: Vector3 = to_player / seg_dist
 	var out_speed: float = desired_velocity.dot(radial_dir)
 	var result_vel: Vector3 = desired_velocity
 	var clamped_position: Vector3 = player_position
 	var position_clamped: bool = false
+	var pull_delta: Vector3 = Vector3.ZERO
 
-	if dist >= max_length:
+	if guided_len >= max_length:
 		position_clamped = true
-		clamped_position = anchor + radial_dir * max_length
+		clamped_position = active_pivot + radial_dir * remaining_budget
 		if out_speed > 0.0:
 			result_vel -= radial_dir * out_speed
-		result_vel -= radial_dir * minf((dist - max_length) * elastic_stiffness + 0.5, 4.0)
+		pull_delta = -radial_dir * minf((guided_len - max_length) * elastic_stiffness + 0.5, 4.0)
 	elif stretch_ratio > yellow_threshold:
 		var tension: float = get_tension_factor()
 		if out_speed > 0.0:
 			result_vel -= radial_dir * (out_speed * tension * 0.72)
-		result_vel -= radial_dir * (tension * elastic_stiffness * 0.25 * maxf(delta * 60.0, 1.0) * 0.15)
+		pull_delta = -radial_dir * (tension * elastic_stiffness * 0.25 * maxf(delta * 60.0, 1.0) * 0.15)
+
+	# Teto de superfície: impede a puxada elástica de catapultar o mergulhador para o ar.
+	if pull_delta.y > 0.0 and _boat != null and _boat.ocean != null:
+		var water_y: float = _boat.ocean.get_wave_height(player_position)
+		if player_position.y >= water_y - 0.35:
+			pull_delta.y = 0.0
+		elif player_position.y >= water_y - 1.1:
+			var atten: float = clampf((water_y - 0.35 - player_position.y) / 0.75, 0.0, 1.0)
+			pull_delta.y *= atten
+	result_vel += pull_delta
+
+	if stretch_ratio > yellow_threshold:
+		_apply_boat_load_reaction(player_position, 0.35)
+	else:
+		_clear_boat_load_reaction()
 
 	return {
 		"velocity": result_vel,
@@ -1012,22 +1125,39 @@ func apply_elastic_constraint(
 
 
 func step_rope_simulation(player_attach_world: Vector3, delta: float) -> void:
-	# Nunca permite que chamadas externas do jogador roubem ou corrompam a simulação de um RescueTarget.
-	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+	if attachment_mode == AttachmentMode.HEAVY_TARGET or cut_tell_state == CutTellState.CUT:
 		return
 	_step_rope_simulation_internal(player_attach_world, delta)
 
 
 func _step_rope_simulation_internal(target_attach_world: Vector3, delta: float) -> void:
-	# Distância medida a partir do ponto de saída no carretel para eliminar realimentação na rotação.
 	var anchor_world: Vector3 = get_anchor_global_position()
-	var dist: float = anchor_world.distance_to(target_attach_world)
+	var raw_dist: float = anchor_world.distance_to(target_attach_world)
+	var guide_worlds: Array[Vector3] = _compute_guide_worlds(target_attach_world)
+	var measured_span: float = (
+		_free_rope_visual.compute_polyline_span(anchor_world, guide_worlds, target_attach_world)
+		if _free_rope_visual != null
+		else raw_dist
+	)
+	current_span = measured_span
+
+	var target_len: float = clampf(maxf(raw_dist, measured_span), 0.0, maxf(max_length, 0.1))
+	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+		paid_out_length = clampf(_ratchet_locked_length, 0.0, max_length) if _ratchet_locked_length > 0.0 else clampf(raw_dist, 0.0, max_length)
+	elif target_len >= paid_out_length or delta <= 0.0001 or haul_mode == HaulMode.EMERGENCY_PLAYER:
+		paid_out_length = target_len
+	else:
+		paid_out_length = move_toward(paid_out_length, target_len, auto_takeup_speed * delta)
+
 	if delta > 0.0001:
-		var inst_speed: float = (dist - _prev_deployed_length) / delta
+		var inst_speed: float = (paid_out_length - _prev_deployed_length) / delta
 		line_speed = lerpf(line_speed, inst_speed, 1.0 - exp(-10.0 * delta))
-	_prev_deployed_length = dist
-	current_length = dist
-	stretch_ratio = clampf(dist / maxf(max_length, 0.1), 0.0, 1.0)
+	_prev_deployed_length = paid_out_length
+
+	current_length = paid_out_length
+	var stretch_dist: float = raw_dist if attachment_mode == AttachmentMode.HEAVY_TARGET else measured_span
+	stretch_ratio = clampf(stretch_dist / maxf(max_length, 0.1), 0.0, 1.0)
+
 	var linked_or_heavy: bool = is_linked or attachment_mode == AttachmentMode.HEAVY_TARGET
 	if not is_winching_heavy_target and haul_mode != HaulMode.EMERGENCY_PLAYER:
 		dredge_tension = stretch_ratio if linked_or_heavy else 0.0
@@ -1040,15 +1170,15 @@ func _step_rope_simulation_internal(target_attach_world: Vector3, delta: float) 
 			else:
 				_set_dredge_state(DredgeState.IDLE)
 			_update_line_visual_state()
-	current_color = evaluate_rope_color(_get_effective_tension())
 
-	_update_spool_state_and_mesh(dist, false)
+	tension_ratio = _get_effective_tension()
+	current_color = evaluate_rope_color(tension_ratio)
+	_update_spool_state(paid_out_length)
 
 	if not linked_or_heavy:
 		return
 
-	_rope_points = _build_guided_rope_points(anchor_world, target_attach_world)
-	_redraw_deployed_rope()
+	_rebuild_and_render_free_rope(anchor_world, target_attach_world, tension_ratio)
 
 
 func update_rope_visual(player_attach_position: Vector3) -> void:
@@ -1056,263 +1186,133 @@ func update_rope_visual(player_attach_position: Vector3) -> void:
 
 
 func _reset_rope_chain() -> void:
-	_rope_points.resize(ROPE_NODE_COUNT)
-	var anchor: Vector3 = get_anchor_global_position()
-	for i: int in range(ROPE_NODE_COUNT):
-		_rope_points[i] = anchor
+	_rope_points.clear()
 
 
-func _build_guided_rope_points(anchor_world: Vector3, attach_world: Vector3) -> PackedVector3Array:
-	var waypoints := PackedVector3Array()
-	waypoints.append(anchor_world)
-
-	var guide_locals: Array[Vector3] = _compute_boat_guide_points_local(attach_world)
-	if _boat != null:
-		for gp: Vector3 in guide_locals:
-			waypoints.append(_boat.to_global(gp))
-
-	var rope_approach_world: Vector3 = waypoints[waypoints.size() - 1]
-	var eff_tension: float = _get_effective_tension()
-	var rope_end_world: Vector3 = _update_deployed_hook(attach_world, rope_approach_world, eff_tension)
-
-	# Evita dobra/sobreposição da corda atravessando o mosquetão quando o jogador está colado ao guincho.
-	if guide_locals.is_empty():
-		var span_to_hook: Vector3 = rope_end_world - anchor_world
-		var span_to_attach: Vector3 = attach_world - anchor_world
-		if span_to_hook.length() < 0.06 or span_to_hook.dot(span_to_attach) <= 0.0:
-			return PackedVector3Array()
-
-	waypoints.append(rope_end_world)
-
-	var sampled: PackedVector3Array = _sample_polyline(waypoints, ROPE_NODE_COUNT)
-	var total_span: float = anchor_world.distance_to(rope_end_world)
-	var sag_max: float = clampf(total_span * 0.075, 0.06, 0.65) * pow(1.0 - eff_tension, 1.45)
-
-	var boat_ref: Boat = _boat if _boat != null else _resolve_boat()
-	var hull_aabb: AABB = boat_ref.get_hull_aabb_local() if boat_ref != null else AABB()
-	var cabin_aabb: AABB = boat_ref.get_cabin_aabb_local() if boat_ref != null else AABB()
-	var deck_y: float = boat_ref.get_deck_floor_y_local() if boat_ref != null else 0.0
-	var aft_min_x: float = cabin_aabb.end.x - 0.15
-	var aft_max_x: float = hull_aabb.end.x - 0.12
-	var hull_center_z: float = hull_aabb.get_center().z
-	var deck_half_z: float = maxf(hull_aabb.size.z * 0.5 - 0.07, 0.3)
-	var deck_clamp_y: float = deck_y + 0.03
-
-	var chord_dir: Vector3 = rope_end_world - anchor_world
-	if chord_dir.length_squared() <= 0.0001:
-		chord_dir = Vector3.DOWN
-	else:
-		chord_dir = chord_dir.normalized()
-	var ref_up: Vector3 = Vector3.UP if absf(chord_dir.dot(Vector3.UP)) < 0.94 else Vector3.RIGHT
-	var perp_a: Vector3 = chord_dir.cross(ref_up).normalized()
-	var perp_b: Vector3 = chord_dir.cross(perp_a).normalized()
-
-	var vib_active: bool = is_linked and eff_tension >= vibration_tension_threshold
-	var vib_factor: float = 0.0
-	if vib_active:
-		vib_factor = clampf(
-			(eff_tension - vibration_tension_threshold) / maxf(1.0 - vibration_tension_threshold, 0.05),
-			0.0,
-			1.0
-		)
-	var vib_amp: float = vibration_amplitude * vib_factor
-
-	for i: int in range(1, ROPE_NODE_COUNT - 1):
-		var t: float = float(i) / float(ROPE_NODE_COUNT - 1)
-		var pt: Vector3 = sampled[i]
-		var env: float = pow(sin(t * PI), 1.35)
-		if guide_locals.is_empty():
-			pt.y -= sag_max * env
-		elif t > 0.45:
-			var free_t: float = (t - 0.45) / 0.55
-			pt.y -= sag_max * 0.85 * pow(sin(free_t * PI), 1.35)
-
-		if vib_active and vib_amp > 0.0001:
-			var w1: float = sin(_vibration_phase + t * 8.0)
-			var w2: float = 0.45 * cos(_vibration_phase * 1.3 + t * 5.0)
-			pt += (perp_a * w1 + perp_b * w2) * (vib_amp * env)
-
-		if boat_ref != null:
-			var lp: Vector3 = boat_ref.to_local(pt)
-			if (
-				lp.x >= aft_min_x
-				and lp.x <= aft_max_x
-				and absf(lp.z - hull_center_z) <= deck_half_z
-				and lp.y >= deck_y - 0.25
-				and lp.y < deck_clamp_y
-			):
-				lp.y = deck_clamp_y
-				pt = boat_ref.to_global(lp)
-		sampled[i] = pt
-
-	sampled[0] = anchor_world
-	sampled[ROPE_NODE_COUNT - 1] = rope_end_world
-	return sampled
-
-
-func _compute_boat_guide_points_local(attach_world: Vector3) -> Array[Vector3]:
-	var guides: Array[Vector3] = []
+func _is_point_standing_on_aft_deck(attach_world: Vector3) -> bool:
 	if _boat == null:
-		_boat = _resolve_boat()
-	if _boat == null:
-		return guides
-
+		return false
+	if _player_attach_target != null and is_instance_valid(_player_attach_target):
+		var owner_player: Player = _player_attach_target.get_parent() as Player
+		if owner_player != null and owner_player.state_machine != null and owner_player.state_machine.is_swimming():
+			return false
 	var lp: Vector3 = _boat.to_local(attach_world)
 	var hull_aabb: AABB = _boat.get_hull_aabb_local()
 	var cabin_aabb: AABB = _boat.get_cabin_aabb_local()
 	var deck_y: float = _boat.get_deck_floor_y_local()
+	return (
+		lp.x >= cabin_aabb.end.x + 0.05
+		and lp.x <= hull_aabb.end.x - 0.12
+		and lp.z >= hull_aabb.position.z + 0.08
+		and lp.z <= hull_aabb.end.z - 0.08
+		and lp.y >= deck_y + 0.15
+	)
+
+
+func _compute_guide_worlds(attach_world: Vector3) -> Array[Vector3]:
+	var guide_worlds: Array[Vector3] = []
+	if _boat == null:
+		_boat = _resolve_boat()
+	if _boat == null or _free_rope_visual == null:
+		return guide_worlds
 	var reel_local: Vector3 = _boat.to_local(get_reel_center_global_position())
-
-	var hull_center_z: float = hull_aabb.get_center().z
-	var deck_half_z: float = maxf(hull_aabb.size.z * 0.5 - 0.07, 0.3)
-	var aft_min_x: float = cabin_aabb.end.x - 0.15
-	var aft_max_x: float = hull_aabb.end.x - 0.12
-	var gunwale_y: float = hull_aabb.end.y
-	var rail_y: float = maxf(gunwale_y + 0.02, deck_y + 0.26)
-	var port_inner_z: float = hull_aabb.position.z + 0.05
-	var port_edge_z: float = hull_aabb.position.z - 0.06
-	var starboard_inner_z: float = hull_aabb.end.z - 0.06
-	var stern_clear_x: float = hull_aabb.end.x + 0.05
-
-	# 1. Sobre o convés traseiro aberto: ligação direta sem guias extras.
-	if (
-		lp.x >= aft_min_x
-		and lp.x <= aft_max_x
-		and absf(lp.z - hull_center_z) <= deck_half_z
-		and lp.y >= deck_y - 0.10
-	):
-		return guides
-
-	# 2. Lado do carretel (bombordo, -Z): guia simples na borda superior para não cortar o casco.
-	if lp.z <= port_inner_z:
-		if lp.y < gunwale_y:
-			guides.append(Vector3(
-				clampf(lp.x, cabin_aabb.position.x + 0.85, hull_aabb.end.x - 0.33),
-				gunwale_y - 0.02,
-				port_edge_z
-			))
-		return guides
-
-	# 3. Lado oposto (estibordo / escada, +Z) ou popa: contorna pela popa ou pela proa.
-	if lp.x >= cabin_aabb.get_center().x:
-		guides.append(Vector3(stern_clear_x, rail_y, reel_local.z))
-		if lp.z > starboard_inner_z and lp.y < gunwale_y:
-			guides.append(Vector3(stern_clear_x, gunwale_y - 0.06, hull_aabb.end.z - 0.04))
-		return guides
-
-	# 4. À frente da cabine / proa: contorna externamente a lateral de bombordo e a proa.
-	guides.append(Vector3(aft_min_x, rail_y, port_edge_z - 0.02))
-	guides.append(Vector3(hull_aabb.position.x + 0.15, rail_y, hull_aabb.position.z + 0.02))
-	if lp.z > hull_center_z - 0.12:
-		guides.append(Vector3(hull_aabb.position.x - 0.09, rail_y, hull_center_z))
-	return guides
-
-
-func _sample_polyline(waypoints: PackedVector3Array, count: int) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	out.resize(count)
-	if waypoints.size() < 2:
-		var fallback: Vector3 = waypoints[0] if waypoints.size() == 1 else Vector3.ZERO
-		for i: int in range(count):
-			out[i] = fallback
-		return out
-
-	var cum_len := PackedFloat32Array()
-	cum_len.resize(waypoints.size())
-	cum_len[0] = 0.0
-	for i: int in range(1, waypoints.size()):
-		cum_len[i] = cum_len[i - 1] + waypoints[i - 1].distance_to(waypoints[i])
-
-	var total_len: float = cum_len[waypoints.size() - 1]
-	if total_len <= 0.0001:
-		for i: int in range(count):
-			out[i] = waypoints[0]
-		return out
-
-	var seg_idx: int = 0
-	for i: int in range(count):
-		var target_d: float = (float(i) / float(count - 1)) * total_len
-		while seg_idx < waypoints.size() - 2 and cum_len[seg_idx + 1] < target_d:
-			seg_idx += 1
-		var seg_start_d: float = cum_len[seg_idx]
-		var seg_end_d: float = cum_len[seg_idx + 1]
-		var seg_t: float = clampf(
-			(target_d - seg_start_d) / maxf(seg_end_d - seg_start_d, 0.0001),
-			0.0,
-			1.0
+	var allow_direct: bool = false
+	if attachment_mode == AttachmentMode.PLAYER:
+		allow_direct = _is_point_standing_on_aft_deck(attach_world)
+	elif attachment_mode == AttachmentMode.HEAVY_TARGET and _haul_stage == 1:
+		var lp: Vector3 = _boat.to_local(attach_world)
+		var hull_aabb: AABB = _boat.get_hull_aabb_local()
+		allow_direct = (
+			lp.y >= hull_aabb.end.y - 0.12
+			and lp.z >= hull_aabb.position.z - 0.12
+			and lp.z <= reel_local.z + 0.35
 		)
-		out[i] = waypoints[seg_idx].lerp(waypoints[seg_idx + 1], seg_t)
-	return out
+	var guide_locals: Array[Vector3] = _free_rope_visual.compute_boat_guide_points_local(
+		_boat,
+		reel_local,
+		attach_world,
+		allow_direct
+	)
+	for gp: Vector3 in guide_locals:
+		guide_worlds.append(_boat.to_global(gp))
+	return guide_worlds
 
 
-func _update_spool_state_and_mesh(deployed_distance: float, force_rebuild: bool) -> void:
-	if _layer_radii.is_empty():
-		_build_spool_capacity()
+func _rebuild_and_render_free_rope(anchor_world: Vector3, attach_world: Vector3, eff_tension: float) -> void:
+	if _free_rope_visual == null:
+		return
+	var guide_worlds: Array[Vector3] = _compute_guide_worlds(attach_world)
+	var approach_world: Vector3 = guide_worlds[guide_worlds.size() - 1] if not guide_worlds.is_empty() else anchor_world
+	var rope_end_world: Vector3 = _update_deployed_hook(attach_world, approach_world, eff_tension)
 
-	var clamped_world_dist: float = clampf(deployed_distance, 0.0, maxf(max_length, 0.001))
-	var ratio: float = clamped_world_dist / maxf(max_length, 0.001)
-	if ratio >= 0.995:
-		ratio = 1.0
-	var unwound_stored_len: float = ratio * _total_stored_length
-	_remaining_length = maxf(_total_stored_length - unwound_stored_len, 0.0)
+	if guide_worlds.is_empty():
+		var span_to_hook: Vector3 = rope_end_world - anchor_world
+		var span_to_attach: Vector3 = attach_world - anchor_world
+		if span_to_hook.length() < 0.06 or span_to_hook.dot(span_to_attach) <= 0.0:
+			_rope_points.clear()
+			_free_rope_visual.clear()
+			return
 
-	var remaining_turns: float = 0.0
-	var active_layers: int = 0
-	var len_left: float = _remaining_length
-	var top_layer_radius: float = base_layer_radius
-	var exit_x: float = 0.0
-	var half_span_x: float = float(maxi(turns_per_layer, 1) - 1) * turn_spacing * 0.5
+	var res: Dictionary = _free_rope_visual.build_rope_points(
+		anchor_world,
+		guide_worlds,
+		rope_end_world,
+		paid_out_length,
+		eff_tension,
+		_vibration_phase,
+		int(cut_tell_state),
+		_boat
+	)
+	_rope_points = res["points"] as PackedVector3Array
+	current_span = float(res["current_span"])
 
-	for layer_idx: int in range(_layer_radii.size()):
-		if len_left <= 0.001:
-			break
-		var r: float = _layer_radii[layer_idx]
-		var turn_len: float = _layer_turn_lengths[layer_idx]
-		var turns_in_layer: float = _layer_turns[layer_idx]
-		var layer_max_len: float = turn_len * turns_in_layer
-		var layer_used_len: float = minf(len_left, layer_max_len)
-		var layer_turns_used: float = layer_used_len / maxf(turn_len, 0.001)
+	var visual_color: Color = current_color
+	var emission_e: float = 0.0
+	if eff_tension >= yellow_threshold:
+		emission_e = lerpf(0.06, 0.24, get_tension_factor())
+	if cut_tell_state == CutTellState.TELL_EARLY:
+		var pulse_e: float = 0.5 + 0.5 * sin(_vibration_phase * 0.5)
+		visual_color = visual_color.lerp(yellow_rope_color, 0.35 * pulse_e)
+		emission_e = maxf(emission_e, 0.14 * pulse_e)
+	elif cut_tell_state == CutTellState.TELL_IMMINENT:
+		var pulse_i: float = 0.5 + 0.5 * sin(_vibration_phase * 0.9)
+		visual_color = visual_color.lerp(red_rope_color, 0.72 * pulse_i)
+		emission_e = maxf(emission_e, 0.28 * pulse_i)
 
-		remaining_turns += layer_turns_used
-		active_layers = layer_idx + 1
-		top_layer_radius = r
-		len_left -= layer_used_len
+	_free_rope_visual.render_rope(_rope_points, get_tension_factor(), visual_color, emission_e)
 
-		var dir_sign: float = 1.0 if (layer_idx % 2) == 0 else -1.0
-		var start_x: float = -half_span_x if dir_sign > 0.0 else half_span_x
-		exit_x = clampf(start_x + dir_sign * layer_turns_used * turn_spacing, -half_span_x, half_span_x)
 
-	_remaining_turns = remaining_turns
-	_active_layers = active_layers
-	var unwound_turns: float = maxf(_total_turns - _remaining_turns, 0.0)
-	_spool_rotation_radians = unwound_turns * TAU
-
-	# Orientação aplicada em sincronia no `coil_pivot` E no tambor 3D `carretel_corda` (eixo local X).
-	var drum_rot_basis := Basis(Vector3.RIGHT, _spool_rotation_radians)
-	if coil_pivot != null:
-		coil_pivot.transform = Transform3D(drum_rot_basis, Vector3.ZERO)
+func _update_spool_state(deployed_len: float) -> void:
+	_ensure_visual_modules()
 	_ensure_visual_parts_cached()
-	if _drum_mesh != null and is_instance_valid(_drum_mesh):
-		_drum_mesh.transform = _drum_rest_transform * Transform3D(drum_rot_basis, Vector3.ZERO)
-
-	if is_spool_empty():
-		_spool_exit_local = Vector3(0.0, 0.0, -(base_layer_radius + rope_radius))
-	else:
-		_spool_exit_local = Vector3(exit_x, 0.0, -(top_layer_radius + rope_radius))
-
-	if anchor_point != null:
-		anchor_point.position = _spool_exit_local
 
 	var eff_tension: float = _get_effective_tension()
-	if _spool_material != null:
-		_spool_material.albedo_color = base_rope_color.lerp(current_color, clampf(maxf(ratio, eff_tension), 0.0, 1.0))
+	var alert_mix: float = 0.0
+	var alert_col: Color = red_rope_color
+	var coil_emission: float = 0.0
+	if eff_tension >= yellow_threshold:
+		alert_mix = clampf((eff_tension - yellow_threshold) / maxf(1.0 - yellow_threshold, 0.001), 0.0, 1.0) * 0.65
+		alert_col = current_color
+		coil_emission = alert_mix * 0.18
+	if cut_tell_state == CutTellState.TELL_IMMINENT:
+		alert_mix = maxf(alert_mix, 0.55)
+		alert_col = red_rope_color
+		coil_emission = maxf(coil_emission, 0.16)
 
-	if force_rebuild or absf(_remaining_turns - _last_built_turns) >= COIL_REBUILD_EPSILON_TURNS:
-		_last_built_turns = _remaining_turns
-		_rebuild_spool_mesh(_remaining_length)
+	var state: Dictionary = _coil_visual.update_coil_state(
+		deployed_len,
+		max_length,
+		_drum_mesh,
+		_drum_rest_transform,
+		base_rope_color,
+		alert_mix,
+		alert_col,
+		coil_emission
+	)
+	_spool_exit_local = state["exit_local"] as Vector3
 
 	if _crank_controller != null and is_instance_valid(_crank_controller):
-		_crank_controller.sync_visual_from_spool(_spool_rotation_radians)
+		_crank_controller.sync_visual_from_spool(_coil_visual.spool_rotation_radians)
 
 
 func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
@@ -1323,12 +1323,22 @@ func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 
 	_haul_elapsed += delta
 	var attach_world: Vector3 = attached_heavy_target.get_tether_attach_global_position()
+	var anchor_world: Vector3 = get_anchor_global_position()
+
+	# Acompanha suavemente o movimento/guinada do barco perto do casco (elimina fuga lateral em ~3m).
+	if _boat != null and _boat.has_method(&"transform_point_from_previous_frame"):
+		var dist_to_reel: float = attach_world.distance_to(anchor_world)
+		var boat_follow: float = 1.0 if _haul_stage == 1 else clampf(1.0 - (dist_to_reel - 4.0) / 8.0, 0.0, 1.0)
+		if boat_follow > 0.001:
+			var carried_origin: Vector3 = _boat.transform_point_from_previous_frame(attached_heavy_target.global_position)
+			attached_heavy_target.global_position = attached_heavy_target.global_position.lerp(carried_origin, boat_follow)
+			attach_world = attached_heavy_target.get_tether_attach_global_position()
+
 	var attach_offset: Vector3 = attach_world - attached_heavy_target.global_position
 	var pull_goal: Vector3 = get_heavy_winch_pull_target_global_position()
 	var stage_goal: Vector3 = _compute_safe_haul_goal_world(attach_world, pull_goal)
 	var base_speed: float = speed_override if speed_override > 0.0 else heavy_winch_speed
 
-	# Resistência procedural: sucção de descolamento do fundo + arrasto submerso + leve pulso orgânico.
 	var height_off_start: float = maxf(attached_heavy_target.global_position.y - _haul_start_y, 0.0)
 	var breakaway_t: float = 1.0 - smoothstep(0.0, maxf(seabed_breakaway_height, 0.2), height_off_start)
 	var submerged: bool = false
@@ -1348,7 +1358,7 @@ func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 	var dist_to_goal: float = to_goal.length()
 	var desired_vel: Vector3 = Vector3.ZERO
 	if dist_to_goal > 0.005:
-		var ramp_down: float = clampf(dist_to_goal / 1.15, 0.22, 1.0)
+		var ramp_down: float = clampf(dist_to_goal / 0.85, 0.45, 1.0)
 		desired_vel = (to_goal / dist_to_goal) * (target_speed * ramp_down)
 
 	var damp_alpha: float = 1.0 - exp(-maxf(load_damping, 0.5) * delta)
@@ -1363,7 +1373,6 @@ func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 		next_origin = _enforce_hull_and_cabin_clearance(next_origin, attach_offset)
 	attached_heavy_target.global_position = next_origin
 
-	# Suave balanço alinhado ao movimento durante içamento, nivelando ao chegar no convés.
 	var current_basis: Basis = attached_heavy_target.global_transform.basis.orthonormalized()
 	var target_basis: Basis = Basis.IDENTITY
 	if _haul_stage == 0 and _haul_velocity.length_squared() > 0.04:
@@ -1371,7 +1380,6 @@ func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 		target_basis = Basis(Vector3.RIGHT, sin(_haul_elapsed * 2.1) * sway_ang) * Basis(Vector3.FORWARD, cos(_haul_elapsed * 1.6) * sway_ang * 0.7)
 	attached_heavy_target.global_transform.basis = current_basis.slerp(target_basis, minf(delta * 3.8, 1.0))
 
-	# Tensão e estado unificados alimentam tambor, cabo, gancho, HUD e reação segura do barco.
 	var speed_load: float = clampf(_haul_velocity.length() / maxf(base_speed, 0.1), 0.0, 1.0)
 	dredge_tension = clampf(
 		lerpf(0.42, max_pull_tension, resistance_intensity * 0.85 + speed_load * 0.20),
@@ -1380,14 +1388,17 @@ func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 	)
 	_set_dredge_state(DredgeState.RESISTANCE if resistance_intensity >= 0.58 else DredgeState.HAULING)
 	_update_line_visual_state()
-	_apply_boat_load_reaction(attached_heavy_target.get_tether_attach_global_position())
+	_apply_boat_load_reaction(attached_heavy_target.get_tether_attach_global_position(), 1.0)
 
 	var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
 	if _check_heavy_target_snap_pre_clamp():
 		return
 	_step_rope_simulation_internal(new_attach, delta)
 
-	if _haul_stage == 1 and new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
+	if _haul_stage == 1 and (
+		new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance
+		or new_attach.distance_to(get_anchor_global_position()) <= heavy_winch_arrival_distance
+	):
 		_complete_heavy_winch_rescue()
 
 
@@ -1402,6 +1413,8 @@ func _compute_safe_haul_goal_world(attach_world: Vector3, pull_goal: Vector3) ->
 	var gunwale_y: float = hull_aabb.end.y
 	var reel_local: Vector3 = _boat.to_local(get_reel_center_global_position())
 	var attach_local: Vector3 = _boat.to_local(attach_world)
+	var cargo_radius: float = 0.36
+	var hull_pad: AABB = hull_aabb.grow(cargo_radius)
 
 	var lane_x: float = clampf(reel_local.x, cabin_aabb.end.x + 0.55, hull_aabb.end.x - 0.25)
 	var lane_z: float = hull_aabb.position.z - maxf(haul_hull_clearance, 0.45)
@@ -1410,10 +1423,45 @@ func _compute_safe_haul_goal_world(attach_world: Vector3, pull_goal: Vector3) ->
 
 	if _haul_stage == 0:
 		var horiz_dist: float = Vector2(attach_local.x - lane_x, attach_local.z - lane_z).length()
-		if attach_local.y >= gunwale_y + 0.12 and (horiz_dist <= 0.90 or attach_local.z <= hull_aabb.position.z - 0.15 or attach_local.distance_to(reel_local) <= 1.25):
+		var clear_above_gunwale: bool = attach_local.y >= gunwale_y + 0.05
+		var clear_aft_of_cabin: bool = attach_local.x >= cabin_aabb.end.x + 0.25
+		var clear_outside_hull_xz: bool = (
+			attach_local.z <= hull_aabb.position.z + 0.05
+			or attach_local.x >= hull_aabb.end.x - 0.25
+		)
+		if clear_above_gunwale and (
+			horiz_dist <= 1.15
+			or clear_outside_hull_xz
+			or clear_aft_of_cabin
+			or attach_local.distance_to(reel_local) <= 1.65
+		):
 			_haul_stage = 1
-		else:
-			return _boat.to_global(outboard_goal_local)
+			return pull_goal
+
+		# Se estiver perto do fundo sob a projeção real do casco, primeiro desliza lateralmente para fora antes de subir.
+		var under_hull_xz: bool = (
+			attach_local.x >= hull_pad.position.x
+			and attach_local.x <= hull_pad.end.x
+			and attach_local.z > hull_pad.position.z
+			and attach_local.z < hull_pad.end.z
+		)
+		if under_hull_xz and attach_local.y >= hull_pad.position.y - 1.5 and attach_local.y < hull_aabb.end.y - 0.15:
+			var dist_to_port_edge: float = absf(attach_local.z - lane_z)
+			var dist_to_stern_edge: float = absf((hull_pad.end.x + 0.35) - attach_local.x)
+			var safe_y: float = (
+				minf(attach_local.y, hull_pad.position.y - 0.05)
+				if attach_local.y < hull_aabb.position.y + 0.20
+				else attach_local.y
+			)
+			if dist_to_stern_edge < dist_to_port_edge * 0.75 and attach_local.z > 0.0:
+				return _boat.to_global(Vector3(
+					hull_pad.end.x + 0.45,
+					maxf(safe_y, hull_pad.position.y - 0.05),
+					clampf(attach_local.z, lane_z, hull_pad.end.z + 0.35)
+				))
+			return _boat.to_global(Vector3(lane_x, safe_y, lane_z))
+
+		return _boat.to_global(outboard_goal_local)
 
 	return pull_goal
 
@@ -1426,10 +1474,10 @@ func _enforce_hull_and_cabin_clearance(origin_world: Vector3, attach_offset: Vec
 	var hull_aabb: AABB = _boat.get_hull_aabb_local()
 	var cabin_aabb: AABB = _boat.get_cabin_aabb_local()
 	var gunwale_y: float = hull_aabb.end.y
+	var hull_pad: AABB = hull_aabb.grow(cargo_radius)
 
-	# Nunca atravessa a cabine impermeável (`CabinCollision`).
 	var cab_pad: AABB = cabin_aabb.grow(cargo_radius + 0.08)
-	if cab_pad.has_point(local_origin):
+	if local_origin.y < cabin_aabb.end.y + cargo_radius and cab_pad.has_point(local_origin):
 		var d_aft: float = absf(cab_pad.end.x - local_origin.x)
 		var d_port: float = absf(local_origin.z - cab_pad.position.z)
 		if d_port <= d_aft:
@@ -1437,32 +1485,45 @@ func _enforce_hull_and_cabin_clearance(origin_world: Vector3, attach_offset: Vec
 		else:
 			local_origin.x = cab_pad.end.x + 0.02
 
-	# Enquanto abaixo da borda do costado (Stage 0), mantém carga fora do casco em V e dos tubos.
-	if _haul_stage == 0 and local_origin.y < gunwale_y + 0.15:
-		var hull_pad: AABB = hull_aabb.grow(cargo_radius)
+	if _haul_stage == 0 and local_origin.y < gunwale_y:
 		if hull_pad.has_point(local_origin):
-			var dist_port_side: float = absf(local_origin.z - hull_pad.position.z)
-			var dist_stern_side: float = absf(hull_pad.end.x - local_origin.x)
-			var dist_below: float = absf(local_origin.y - hull_pad.position.y)
-			if dist_port_side <= dist_stern_side and dist_port_side <= dist_below:
-				local_origin.z = hull_pad.position.z - 0.02
-			elif dist_stern_side <= dist_below:
-				local_origin.x = hull_pad.end.x + 0.02
+			# Perto da borda de bombordo ou da popa: sempre resolve horizontalmente para nunca prender por baixo.
+			if local_origin.z <= hull_aabb.position.z + 0.25:
+				local_origin.z = hull_pad.position.z - 0.03
+			elif local_origin.x >= hull_aabb.end.x - 0.25:
+				local_origin.x = hull_pad.end.x + 0.03
 			else:
-				local_origin.y = hull_pad.position.y - 0.02
+				var dist_port_side: float = absf(local_origin.z - hull_pad.position.z)
+				var dist_starboard_side: float = absf(hull_pad.end.z - local_origin.z)
+				var dist_stern_side: float = absf(hull_pad.end.x - local_origin.x)
+				var dist_below: float = absf(local_origin.y - hull_pad.position.y)
+				if dist_port_side <= dist_stern_side and dist_port_side <= dist_starboard_side and dist_port_side <= dist_below:
+					local_origin.z = hull_pad.position.z - 0.03
+				elif dist_stern_side <= dist_starboard_side and dist_stern_side <= dist_below:
+					local_origin.x = hull_pad.end.x + 0.03
+				elif dist_starboard_side <= dist_below:
+					local_origin.z = hull_pad.end.z + 0.03
+				else:
+					local_origin.y = hull_pad.position.y - 0.02
 
-	# Também impede o ponto de engate de atravessar o fundo do casco.
 	var local_attach: Vector3 = local_origin + _boat.global_transform.basis.inverse() * attach_offset
-	if _haul_stage == 0 and local_attach.y < hull_aabb.position.y + 0.05 and local_attach.z > hull_aabb.position.z and local_attach.z < hull_aabb.end.z:
-		local_origin.z = minf(local_origin.z, hull_aabb.position.z - cargo_radius)
+	if (
+		_haul_stage == 0
+		and local_attach.y < hull_aabb.position.y + 0.05
+		and local_attach.z > hull_pad.position.z
+		and local_attach.z < hull_pad.end.z
+		and local_attach.x >= hull_pad.position.x
+		and local_attach.x <= hull_pad.end.x
+	):
+		local_origin.z = minf(local_origin.z, hull_pad.position.z - 0.03)
 
 	return _boat.to_global(local_origin)
 
 
-func _apply_boat_load_reaction(target_attach_world: Vector3) -> void:
+func _apply_boat_load_reaction(target_attach_world: Vector3, scale_factor: float = 1.0) -> void:
 	if _boat == null or not _boat.has_method(&"set_dredge_load_reaction"):
 		return
-	var load_norm: float = clampf(_get_effective_tension(), 0.0, 1.0)
+	var load_norm: float = clampf(_get_effective_tension() * scale_factor, 0.0, 1.0)
 	if load_norm <= 0.01:
 		_clear_boat_load_reaction()
 		return
@@ -1471,7 +1532,6 @@ func _apply_boat_load_reaction(target_attach_world: Vector3) -> void:
 	var lever_z: float = clampf((local_pull.z - hull_center.z) / 2.2, -1.0, 1.0)
 	var lever_x: float = clampf((local_pull.x - hull_center.x) / 3.5, -1.0, 1.0)
 
-	# Adorna levemente para o lado da carga (bombordo -Z gera +rot_x em Godot), mantendo limites seguros.
 	var roll_rad: float = -lever_z * deg_to_rad(boat_reaction_max_roll_deg) * load_norm
 	var pitch_rad: float = lever_x * deg_to_rad(boat_reaction_max_pitch_deg) * load_norm
 	var heave_offset: float = -boat_reaction_max_heave * load_norm
@@ -1495,6 +1555,7 @@ func _ensure_visual_parts_cached() -> void:
 		_drum_mesh = _boat.find_visual_part("carretel_corda")
 		if _drum_mesh != null:
 			_drum_rest_transform = _drum_mesh.transform
+			TetherCoilVisual.strip_embedded_rope_surface(_drum_mesh)
 	if _hook_mesh == null or not is_instance_valid(_hook_mesh):
 		_hook_mesh = _boat.find_visual_part("gancho_reboque")
 		if _hook_mesh != null:
@@ -1537,7 +1598,7 @@ func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, 
 		return target_origin + hook_basis * hook_rope_eye_local_offset
 
 	if attachment_mode == AttachmentMode.PLAYER:
-		var lead_dist: float = minf(player_hook_lead_offset, maxf(current_length * 0.35, 0.0))
+		var lead_dist: float = minf(player_hook_lead_offset, maxf(paid_out_length * 0.35, 0.0))
 		var clip_world: Vector3 = attach_world + to_rope_dir * lead_dist
 		var player_origin: Vector3 = clip_world - hook_basis * hook_clip_local_offset
 		_hook_mesh.global_transform = Transform3D(scaled_basis, player_origin)
@@ -1545,7 +1606,7 @@ func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, 
 		var show_hook: bool = false
 		var vp: Viewport = get_viewport() if is_inside_tree() else null
 		var cam: Camera3D = vp.get_camera_3d() if vp != null else null
-		if cam != null and current_length > 0.35:
+		if cam != null and paid_out_length > 0.35:
 			var cam_fwd: Vector3 = -cam.global_transform.basis.z
 			var dot_rope: float = cam_fwd.dot(to_rope_dir)
 			var anchor_world: Vector3 = get_anchor_global_position()
@@ -1554,7 +1615,6 @@ func _update_deployed_hook(attach_world: Vector3, rope_approach_world: Vector3, 
 			show_hook = maxf(dot_rope, dot_boat) >= player_hook_view_dot_threshold
 
 		_hook_mesh.visible = show_hook
-		# Termina sempre na argola superior do mosquetão (nunca estende até o torso do jogador).
 		return player_origin + hook_basis * hook_rope_eye_local_offset
 
 	_restore_hook_pose()
@@ -1611,7 +1671,10 @@ func _update_line_visual_state() -> void:
 
 
 func _reset_dredge_runtime_state(completed: bool) -> void:
+	paid_out_length = 0.0
+	current_span = 0.0
 	current_length = 0.0
+	tension_ratio = 0.0
 	stretch_ratio = 0.0
 	dredge_tension = 0.0
 	line_speed = 0.0
@@ -1635,129 +1698,3 @@ func _reset_dredge_runtime_state(completed: bool) -> void:
 	if _hook_mesh != null and is_instance_valid(_hook_mesh):
 		_hook_mesh.visible = true
 		_hook_mesh.transform = _hook_rest_transform
-
-
-func _rebuild_spool_mesh(remaining_len: float) -> void:
-	if spool_coil == null or _spool_immediate_mesh == null:
-		return
-	_spool_immediate_mesh.clear_surfaces()
-	if remaining_len <= 0.001 or is_spool_empty():
-		spool_coil.visible = false
-		return
-
-	var coil_points := PackedVector3Array()
-	var len_left: float = remaining_len
-	var half_span_x: float = float(maxi(turns_per_layer, 1) - 1) * turn_spacing * 0.5
-
-	for layer_idx: int in range(_layer_radii.size()):
-		if len_left <= 0.001:
-			break
-		var r: float = _layer_radii[layer_idx]
-		var turn_len: float = _layer_turn_lengths[layer_idx]
-		var turns_in_layer: float = _layer_turns[layer_idx]
-		var layer_max_len: float = turn_len * turns_in_layer
-		var layer_used_len: float = minf(len_left, layer_max_len)
-		var layer_turns_used: float = layer_used_len / maxf(turn_len, 0.001)
-		len_left -= layer_used_len
-
-		var dir_sign: float = 1.0 if (layer_idx % 2) == 0 else -1.0
-		var start_x: float = -half_span_x if dir_sign > 0.0 else half_span_x
-		var steps: int = maxi(int(ceil(layer_turns_used * float(COIL_STEPS_PER_TURN))), 1)
-
-		for s: int in range(steps + 1):
-			var frac_turns: float = minf(float(s) / float(COIL_STEPS_PER_TURN), layer_turns_used)
-			var theta: float = frac_turns * TAU
-			var x_pos: float = clampf(start_x + dir_sign * frac_turns * turn_spacing, -half_span_x, half_span_x)
-			coil_points.append(Vector3(x_pos, sin(theta) * r, -cos(theta) * r))
-
-	if coil_points.size() < 2:
-		spool_coil.visible = false
-		return
-
-	spool_coil.visible = true
-	_build_tube_surface(_spool_immediate_mesh, coil_points, rope_radius * 0.92)
-
-
-func _redraw_deployed_rope() -> void:
-	if _rope_immediate_mesh == null or rope_mesh == null:
-		return
-	_rope_immediate_mesh.clear_surfaces()
-	if (not is_linked and attachment_mode != AttachmentMode.HEAVY_TARGET) or _rope_points.size() < 2:
-		rope_mesh.visible = false
-		return
-
-	var total_span: float = _rope_points[0].distance_to(_rope_points[_rope_points.size() - 1])
-	if total_span <= 0.005:
-		rope_mesh.visible = false
-		return
-
-	if _rope_material != null:
-		_rope_material.albedo_color = current_color
-
-	rope_mesh.global_transform = Transform3D.IDENTITY
-	rope_mesh.visible = true
-	_build_tube_surface(_rope_immediate_mesh, _rope_points, rope_radius)
-
-
-func _build_tube_surface(target_mesh: ImmediateMesh, points: PackedVector3Array, radius: float) -> void:
-	var count: int = points.size()
-	if count < 2:
-		return
-
-	var ring_vertices := PackedVector3Array()
-	ring_vertices.resize(count * ROPE_SIDES)
-	var prev_side_a: Vector3 = Vector3.ZERO
-
-	for i: int in range(count):
-		var dir: Vector3
-		if i == 0:
-			dir = points[1] - points[0]
-		elif i == count - 1:
-			dir = points[count - 1] - points[count - 2]
-		else:
-			dir = points[i + 1] - points[i - 1]
-
-		if dir.length_squared() <= 0.000001:
-			dir = Vector3.FORWARD
-		else:
-			dir = dir.normalized()
-
-		var side_a: Vector3
-		if i == 0 or prev_side_a.length_squared() <= 0.000001:
-			var ref_up: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
-			side_a = dir.cross(ref_up).normalized()
-		else:
-			side_a = prev_side_a - dir * prev_side_a.dot(dir)
-			if side_a.length_squared() <= 0.000001:
-				var fallback_up: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
-				side_a = dir.cross(fallback_up)
-			side_a = side_a.normalized()
-
-		var side_b: Vector3 = dir.cross(side_a).normalized()
-		prev_side_a = side_a
-
-		var base_idx: int = i * ROPE_SIDES
-		for k: int in range(ROPE_SIDES):
-			var angle: float = (float(k) + 0.5) * (TAU / float(ROPE_SIDES))
-			var offset: Vector3 = (side_a * cos(angle) + side_b * sin(angle)) * radius
-			ring_vertices[base_idx + k] = points[i] + offset
-
-	target_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in range(count - 1):
-		var ring_a_idx: int = i * ROPE_SIDES
-		var ring_b_idx: int = (i + 1) * ROPE_SIDES
-		for k: int in range(ROPE_SIDES):
-			var k_next: int = (k + 1) % ROPE_SIDES
-			var v00: Vector3 = ring_vertices[ring_a_idx + k]
-			var v01: Vector3 = ring_vertices[ring_a_idx + k_next]
-			var v10: Vector3 = ring_vertices[ring_b_idx + k]
-			var v11: Vector3 = ring_vertices[ring_b_idx + k_next]
-
-			target_mesh.surface_add_vertex(v00)
-			target_mesh.surface_add_vertex(v10)
-			target_mesh.surface_add_vertex(v11)
-
-			target_mesh.surface_add_vertex(v00)
-			target_mesh.surface_add_vertex(v11)
-			target_mesh.surface_add_vertex(v01)
-	target_mesh.surface_end()

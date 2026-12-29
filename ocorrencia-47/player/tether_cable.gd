@@ -13,10 +13,17 @@ var _tether_reel: TetherReel = null
 var _attach_target: Node3D = null
 
 
+func _ready() -> void:
+	# Roda após Boat (-10), TetherReel (-5) e Player (0).
+	process_physics_priority = 1
+
+
 func set_tether_reel(reel: TetherReel) -> void:
 	_tether_reel = reel
-	if _tether_reel != null:
+	if _tether_reel != null and is_instance_valid(_tether_reel):
 		_connect_reel_signals(_tether_reel)
+		max_length = _tether_reel.max_length
+		slack_length = _tether_reel.get_rest_length()
 		if _attach_target != null:
 			_tether_reel.set_player_attach_target(_attach_target)
 		if not _tether_reel.is_attached_to_heavy_target():
@@ -24,7 +31,7 @@ func set_tether_reel(reel: TetherReel) -> void:
 
 
 func _connect_reel_signals(reel: TetherReel) -> void:
-	if reel == null:
+	if reel == null or not is_instance_valid(reel):
 		return
 	if not reel.heavy_target_detached.is_connected(_on_reel_heavy_target_detached):
 		reel.heavy_target_detached.connect(_on_reel_heavy_target_detached)
@@ -57,12 +64,16 @@ func step_rope(player_attach_position: Vector3, delta: float) -> void:
 
 
 func _resolve_tether_reel() -> TetherReel:
+	if _tether_reel != null and not is_instance_valid(_tether_reel):
+		_tether_reel = null
 	if _tether_reel == null and is_inside_tree():
 		var boat_node: Boat = get_tree().get_first_node_in_group(&"boat") as Boat
 		if boat_node != null:
 			_tether_reel = boat_node.get_tether_reel()
-			if _tether_reel != null:
+			if _tether_reel != null and is_instance_valid(_tether_reel):
 				_connect_reel_signals(_tether_reel)
+				max_length = _tether_reel.max_length
+				slack_length = _tether_reel.get_rest_length()
 				if _attach_target != null:
 					_tether_reel.set_player_attach_target(_attach_target)
 				if not _tether_reel.is_attached_to_heavy_target():
@@ -220,6 +231,12 @@ func cancel_emergency_pull(reason: StringName = &"cancelled") -> void:
 		motor.cancel_emergency_pull(reason)
 
 
+func set_cut_tell_state(tell_state: int) -> void:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		reel.set_cut_tell_state(tell_state as TetherReel.CutTellState)
+
+
 func notify_cable_cut() -> void:
 	var motor: WinchMotorController = get_motor_controller()
 	if motor != null and motor.is_emergency_pulling:
@@ -227,12 +244,18 @@ func notify_cable_cut() -> void:
 	var crank: WinchCrankController = get_crank_controller()
 	if crank != null:
 		crank.notify_cable_cut()
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		reel.notify_cable_cut()
 
 
 func reset_winch_motor() -> void:
 	var motor: WinchMotorController = get_motor_controller()
 	if motor != null:
 		motor.reset_motor_state()
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		reel.reset_cable_cut()
 
 
 func get_stretch_ratio() -> float:
@@ -240,6 +263,41 @@ func get_stretch_ratio() -> float:
 	if reel != null:
 		return reel.get_stretch_ratio()
 	return 0.0
+
+
+func get_tension_ratio() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.tension_ratio
+	return 0.0
+
+
+func get_paid_out_length() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_paid_out_length()
+	return 0.0
+
+
+func get_current_span() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_current_span()
+	return 0.0
+
+
+func get_rest_length() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_rest_length()
+	return slack_length
+
+
+func get_max_stretch() -> float:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_max_stretch()
+	return maxf(max_length - slack_length, 0.0)
 
 
 func get_current_length() -> float:
@@ -294,6 +352,10 @@ func get_dredge_debug_snapshot() -> Dictionary:
 		"dredge_state": "IDLE",
 		"line_state": "SLACK",
 		"current_length": 0.0,
+		"paid_out_length": 0.0,
+		"current_span": 0.0,
+		"rest_length": slack_length,
+		"max_stretch": maxf(max_length - slack_length, 0.0),
 		"max_length": max_length,
 		"tension": 0.0,
 		"resistance": 0.0,
@@ -310,6 +372,20 @@ func get_rope_color() -> Color:
 	return Color(0.74, 0.72, 0.65, 1.0)
 
 
+func get_fairlead_global_position() -> Vector3:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"get_fairlead_global_position"):
+		return reel.get_fairlead_global_position()
+	return global_position
+
+
+func clamp_player_attach_position(attach_pos: Vector3) -> Vector3:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null and reel.has_method(&"clamp_player_attach_position"):
+		return reel.clamp_player_attach_position(attach_pos)
+	return attach_pos
+
+
 func get_max_length() -> float:
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null:
@@ -322,3 +398,6 @@ func set_max_length(new_max: float) -> void:
 	var reel: TetherReel = _resolve_tether_reel()
 	if reel != null and reel.has_method(&"set_max_length"):
 		reel.set_max_length(max_length)
+		slack_length = reel.get_rest_length()
+	else:
+		slack_length = max_length * 0.5

@@ -15,7 +15,7 @@ script = ExtResource("1_tether_reel")
 [node name="SpoolCoil" type="MeshInstance3D" parent="CoilPivot"]
 
 [node name="AnchorPoint" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.055)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.126)
 
 [node name="RopeMesh" type="MeshInstance3D" parent="."]
 top_level = true

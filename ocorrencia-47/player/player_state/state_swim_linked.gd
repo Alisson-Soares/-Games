@@ -98,13 +98,10 @@ func physics_process(delta: float) -> void:
 	player.move_and_slide()
 
 	if player.tether_cable != null and player.boat != null:
-		var anchor_pos: Vector3 = player.boat.get_tether_anchor_global_position()
-		var max_len: float = player.tether_cable.get_max_length()
 		var attach_pos: Vector3 = player.get_tether_attach_global_position()
 		var attach_offset: Vector3 = attach_pos - player.global_position
-		var to_attach: Vector3 = attach_pos - anchor_pos
-		if to_attach.length() > max_len:
-			var clamped_attach: Vector3 = anchor_pos + to_attach.normalized() * max_len
+		var clamped_attach: Vector3 = player.tether_cable.clamp_player_attach_position(attach_pos)
+		if clamped_attach.distance_squared_to(attach_pos) > 0.000001:
 			player.global_position = clamped_attach - attach_offset
 			attach_pos = clamped_attach
 		player.tether_cable.step_rope(attach_pos, delta)

@@ -227,10 +227,13 @@ shape = SubResource("BoxShape3D_jsmgm")
 [node name="TetherReel" parent="MountPoints" unique_id=35167409 instance=ExtResource("5_tether_reel")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.954, 1.267, -1.075)
 rope_radius = 0.02
-spool_inner_width = 0.69
-turn_spacing = 0.052
-layer_spacing = 0.045
-base_layer_radius = 0.079
+core_radius = 0.106
+max_outer_radius = 0.405
+spool_width = 0.68
+rope_pitch_multiplier = 1.12
+layer_step_multiplier = 0.9
+coil_tube_sides = 5
+coil_winding_sign = -1.0
 
 [node name="CollisionShape3D" parent="MountPoints/TetherReel/TetherWinchArea" index="0"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
