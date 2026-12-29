@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="WreckCatalog" load_steps=38 format=3]
+
+[ext_resource type="Script" path="res://map/wrecks/wreck_catalog.gd" id="1_cat"]
+[ext_resource type="Script" path="res://map/wrecks/wreck_piece_data.gd" id="2_pd"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_estilhaco_fino_4x1.tres" id="p_01"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_lasca_larga_4x4.tres" id="p_02"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_par_tabuas_algas_6x7.tres" id="p_03"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_secao_conves_3x4.tres" id="p_04"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_tabua_algas_cracas_1x1.tres" id="p_05"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_tabua_cracas_limo_7x7.tres" id="p_06"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_tabua_pintada_pregos_2x3.tres" id="p_07"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_tabua_prego_corda_2x1.tres" id="p_08"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_viga_curva_musgo_5x4.tres" id="p_09"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_ancora_arado_1x2.tres" id="p_10"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_ancora_garateia_2x1.tres" id="p_11"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_assento_apoio_braco_2x3.tres" id="p_12"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_assento_banco_aluminio_1x3.tres" id="p_13"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_assento_concha_1x2.tres" id="p_14"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_assento_pedestal_2x1.tres" id="p_15"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_barra_haste_base_1x1.tres" id="p_16"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_barra_travessa_escada_2x1.tres" id="p_17"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_barra_vergalhoes_2x2.tres" id="p_18"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_helice_2pas_estreita_1x3.tres" id="p_19"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_helice_3pas_quebrada_2x3.tres" id="p_20"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_helice_4pas_carga_1x2.tres" id="p_21"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_helice_dutada_kort_2x2.tres" id="p_22"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_janela_canto_amassada_2x2.tres" id="p_23"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_janela_lateral_1x1.tres" id="p_24"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_janela_vigia_redonda_1x3.tres" id="p_25"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_motor_coletor_2x2.tres" id="p_26"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_motor_cowling_1x1.tres" id="p_27"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_motor_suporte_popa_2x1.tres" id="p_28"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_placa_aluminio_rasgada_1x1.tres" id="p_29"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_placa_ardosia_amassada_1x2.tres" id="p_30"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_placa_canto_proa_2x1.tres" id="p_31"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_placa_corroida_perfurada_2x3.tres" id="p_32"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_volante_5raios_classico_1x2.tres" id="p_33"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_volante_esportivo_1x3.tres" id="p_34"]
+[ext_resource type="Resource" path="res://map/wrecks/catalog/pieces/destroco_volante_manopla_2x1.tres" id="p_35"]
+
+[resource]
+script = ExtResource("1_cat")
+pieces = Array[ExtResource("2_pd")]([ExtResource("p_01"), ExtResource("p_02"), ExtResource("p_03"), ExtResource("p_04"), ExtResource("p_05"), ExtResource("p_06"), ExtResource("p_07"), ExtResource("p_08"), ExtResource("p_09"), ExtResource("p_10"), ExtResource("p_11"), ExtResource("p_12"), ExtResource("p_13"), ExtResource("p_14"), ExtResource("p_15"), ExtResource("p_16"), ExtResource("p_17"), ExtResource("p_18"), ExtResource("p_19"), ExtResource("p_20"), ExtResource("p_21"), ExtResource("p_22"), ExtResource("p_23"), ExtResource("p_24"), ExtResource("p_25"), ExtResource("p_26"), ExtResource("p_27"), ExtResource("p_28"), ExtResource("p_29"), ExtResource("p_30"), ExtResource("p_31"), ExtResource("p_32"), ExtResource("p_33"), ExtResource("p_34"), ExtResource("p_35")])
+category_weights = {
+0: 2.2,
+1: 1.0,
+2: 1.0,
+3: 1.2,
+4: 1.0,
+5: 0.9,
+6: 1.0,
+7: 1.0,
+8: 0.9
+}
+bar_profile_weights = {
+1: 1.0,
+2: 1.0
+}
+floating_wood_probability = 0.55
+min_distinct_models_before_repeat = 8
+first_metal_same_type_weight_multiplier = 0.25

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WreckPieceData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://map/wrecks/wreck_piece_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/props/destrocos_metal/destroco_ancora_garateia_2x1.glb" id="2_scene"]
+
+[resource]
+script = ExtResource("1_script")
+piece_id = &"destroco_ancora_garateia_2x1"
+scene = ExtResource("2_scene")
+category = 5
+bar_profile = 0
+subtype = &"ancora"
+tags = Array[StringName]([&"metal", &"ancora"])
+is_metal = true
+can_float = false
+base_weight = 1.00
+mesh_min_y = 0.0000
+mesh_max_y = 0.5123
+mesh_aabb_size = Vector3(0.7683, 0.5123, 0.5123)
+mesh_aabb_center = Vector3(0.0000, 0.2561, 0.0000)
+float_sink_offset = 0.000
+seabed_embed_depth = 0.065
+random_scale_range = Vector2(0.9, 1.1)
+collision_shape_type = 0

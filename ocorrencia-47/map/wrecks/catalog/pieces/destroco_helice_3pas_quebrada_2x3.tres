@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WreckPieceData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://map/wrecks/wreck_piece_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/props/destrocos_metal/destroco_helice_3pas_quebrada_2x3.glb" id="2_scene"]
+
+[resource]
+script = ExtResource("1_script")
+piece_id = &"destroco_helice_3pas_quebrada_2x3"
+scene = ExtResource("2_scene")
+category = 2
+bar_profile = 0
+subtype = &"helice"
+tags = Array[StringName]([&"metal", &"helice"])
+is_metal = true
+can_float = false
+base_weight = 1.00
+mesh_min_y = -0.2253
+mesh_max_y = 0.2253
+mesh_aabb_size = Vector3(0.4077, 0.4507, 0.1400)
+mesh_aabb_center = Vector3(0.0000, 0.0000, 0.0000)
+float_sink_offset = 0.000
+seabed_embed_depth = 0.045
+random_scale_range = Vector2(0.9, 1.1)
+collision_shape_type = 0

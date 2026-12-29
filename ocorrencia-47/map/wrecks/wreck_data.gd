@@ -18,3 +18,4 @@ enum WreckKind {
 @export var landmark_ref_id: StringName = &""
 @export var is_mission_site: bool = false
 @export var props_seed: int = 0
+@export var forced_piece_count: int = 0

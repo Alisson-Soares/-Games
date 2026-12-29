@@ -18,6 +18,7 @@ var _dredge_label: Label = null
 var _winch_telemetry_label: Label = null
 var _hub_telemetry_label: Label = null
 var _nav_telemetry_label: Label = null
+var _wreck_diag_label: Label = null
 var _ambient_telemetry_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
@@ -47,6 +48,9 @@ var _show_seasonal_check: CheckButton = null
 var _nav_header: Label = null
 var _regen_wrecks_btn: Button = null
 var _goto_mission_area_btn: Button = null
+var _reroll_nearest_wreck_btn: Button = null
+var _goto_nearest_wreck_btn: Button = null
+var _force_10plus_wreck_btn: Button = null
 var _radar_static_check: CheckButton = null
 var _target_gizmo_check: CheckButton = null
 var _amb_header: Label = null
@@ -199,6 +203,13 @@ func _build_ui() -> void:
 	_nav_telemetry_label.add_theme_font_size_override("font_size", 12)
 	_nav_telemetry_label.add_theme_color_override("font_color", Color(0.62, 0.84, 0.74, 1.0))
 	content.add_child(_nav_telemetry_label)
+
+	_wreck_diag_label = Label.new()
+	_wreck_diag_label.name = "WreckDiagLabel"
+	_wreck_diag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wreck_diag_label.add_theme_font_size_override("font_size", 12)
+	_wreck_diag_label.add_theme_color_override("font_color", Color(0.74, 0.90, 0.82, 1.0))
+	content.add_child(_wreck_diag_label)
 
 	_ambient_telemetry_label = Label.new()
 	_ambient_telemetry_label.name = "AmbientTelemetryLabel"
@@ -422,6 +433,32 @@ func _build_ui() -> void:
 	_target_gizmo_check.focus_mode = Control.FOCUS_NONE
 	_target_gizmo_check.toggled.connect(_on_target_gizmo_toggled)
 	nav_row.add_child(_target_gizmo_check)
+
+	var wreck_debug_row := HFlowContainer.new()
+	wreck_debug_row.add_theme_constant_override("h_separation", 8)
+	wreck_debug_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(wreck_debug_row)
+
+	_reroll_nearest_wreck_btn = Button.new()
+	_reroll_nearest_wreck_btn.name = "RerollNearestWreckButton"
+	_reroll_nearest_wreck_btn.text = "Re-sortear Destroço Próximo"
+	_reroll_nearest_wreck_btn.focus_mode = Control.FOCUS_NONE
+	_reroll_nearest_wreck_btn.pressed.connect(debug_reroll_nearest_wreck)
+	wreck_debug_row.add_child(_reroll_nearest_wreck_btn)
+
+	_goto_nearest_wreck_btn = Button.new()
+	_goto_nearest_wreck_btn.name = "GotoNearestWreckButton"
+	_goto_nearest_wreck_btn.text = "Ir para Destroço Mais Próximo"
+	_goto_nearest_wreck_btn.focus_mode = Control.FOCUS_NONE
+	_goto_nearest_wreck_btn.pressed.connect(debug_teleport_to_nearest_wreck)
+	wreck_debug_row.add_child(_goto_nearest_wreck_btn)
+
+	_force_10plus_wreck_btn = Button.new()
+	_force_10plus_wreck_btn.name = "Force10PlusWreckButton"
+	_force_10plus_wreck_btn.text = "Forçar 10+ Peças no Destroço"
+	_force_10plus_wreck_btn.focus_mode = Control.FOCUS_NONE
+	_force_10plus_wreck_btn.pressed.connect(debug_force_nearest_wreck_ten_plus)
+	wreck_debug_row.add_child(_force_10plus_wreck_btn)
 
 	# --- Ambiência / Terror / Sazonal / Finale ---
 	_amb_header = Label.new()
@@ -1208,6 +1245,9 @@ func refresh_readout() -> void:
 			"hint": hint_txt,
 		})
 
+	if _wreck_diag_label != null:
+		_wreck_diag_label.text = _build_nearest_wreck_diag_text()
+
 	if _ambient_telemetry_label != null:
 		var amb_ref: MarineAmbient = _resolve_marine_ambient()
 		var sch_act: bool = amb_ref != null and amb_ref.is_any_school_active()
@@ -1770,6 +1810,113 @@ func debug_regenerate_wrecks() -> int:
 		_status_label.text = LocalizationManager.t("debug.nav_status_wrecks_regen", {"count": count})
 	refresh_readout()
 	return count
+
+
+func _get_debug_ref_position() -> Vector3:
+	if _player != null and _player.boat != null:
+		return _player.boat.global_position
+	if _player != null:
+		return _player.global_position
+	return Vector3.ZERO
+
+
+func _build_nearest_wreck_diag_text() -> String:
+	if _map == null or not is_instance_valid(_map):
+		return "Destroço próximo: -"
+	var ws: WreckSpawner = _map.get_wreck_spawner()
+	if ws == null or ws.get_total_wreck_count() == 0:
+		return "Destroço próximo: nenhum"
+	var ref_pos: Vector3 = _get_debug_ref_position()
+	var w: WreckData = ws.get_nearest_wreck_data(ref_pos)
+	if w == null:
+		return "Destroço próximo: nenhum"
+	var dist_m: float = Vector2(ref_pos.x, ref_pos.z).distance_to(Vector2(w.position.x, w.position.z))
+	var site: WreckSite = ws.get_wreck_site_node(w.wreck_id)
+	if site == null or not is_instance_valid(site):
+		return "Destroço %s (%.1fm) | seed=%d | [descarregado]" % [String(w.wreck_id), dist_m, w.props_seed]
+	var snap: Dictionary = site.get_debug_summary()
+	var first_m_cat: int = int(snap.get("first_metal_category", -1))
+	var cat_counts: Dictionary = snap.get("category_counts", {}) as Dictionary
+	var cat_parts := PackedStringArray()
+	for cat_id: int in WreckPieceData.get_all_categories():
+		var cnt: int = int(cat_counts.get(cat_id, 0))
+		if cnt > 0:
+			cat_parts.append("%s:%d" % [WreckPieceData.get_category_short_name(cat_id), cnt])
+	var cats_str: String = " ".join(cat_parts) if not cat_parts.is_empty() else "-"
+	return "Destroço %s (%.1fm) | seed=%d | peças=%d | distintos=%d | rep=%d (antes8=%d) | 1ºMetal=%s | flut=%d subm=%d | [%s]" % [
+		String(w.wreck_id),
+		dist_m,
+		int(snap.get("seed", w.props_seed)),
+		int(snap.get("total_count", 0)),
+		int(snap.get("distinct_model_count", 0)),
+		int(snap.get("repeat_count", 0)),
+		int(snap.get("repeats_before_threshold", 0)),
+		WreckPieceData.get_category_name(first_m_cat) if first_m_cat != -1 else "NENHUM",
+		int(snap.get("floating_count", 0)),
+		int(snap.get("submerged_count", 0)),
+		cats_str,
+	]
+
+
+func debug_reroll_nearest_wreck() -> bool:
+	if _map == null or not is_instance_valid(_map):
+		return false
+	var ws: WreckSpawner = _map.get_wreck_spawner()
+	if ws == null:
+		return false
+	var w: WreckData = ws.get_nearest_wreck_data(_get_debug_ref_position())
+	if w == null:
+		return false
+	ws.reroll_wreck_site(w.wreck_id, true, -1)
+	if _status_label != null:
+		_status_label.text = "Destroço %s re-sorteado (seed=%d)." % [String(w.wreck_id), w.props_seed]
+	refresh_readout()
+	return true
+
+
+func debug_force_nearest_wreck_ten_plus() -> bool:
+	if _map == null or not is_instance_valid(_map):
+		return false
+	var ws: WreckSpawner = _map.get_wreck_spawner()
+	if ws == null:
+		return false
+	var w: WreckData = ws.get_nearest_wreck_data(_get_debug_ref_position())
+	if w == null:
+		return false
+	ws.reroll_wreck_site(w.wreck_id, true, 12)
+	if _status_label != null:
+		_status_label.text = "Destroço %s forçado para 12 peças (seed=%d)." % [String(w.wreck_id), w.props_seed]
+	refresh_readout()
+	return true
+
+
+func debug_teleport_to_nearest_wreck() -> bool:
+	if _map == null or not is_instance_valid(_map) or _player == null or _player.boat == null:
+		return false
+	var ws: WreckSpawner = _map.get_wreck_spawner()
+	if ws == null:
+		return false
+	var ref_pos: Vector3 = _get_debug_ref_position()
+	var w: WreckData = ws.get_nearest_wreck_data(ref_pos)
+	if w == null:
+		return false
+	var away_dir := Vector2(ref_pos.x - w.position.x, ref_pos.z - w.position.z)
+	away_dir = away_dir.normalized() if away_dir.length_squared() > 0.0001 else Vector2(1.0, 0.0)
+	var chosen_xz := Vector2(w.position.x + away_dir.x * 10.0, w.position.z + away_dir.y * 10.0)
+	var boat_ref: Boat = _player.boat
+	boat_ref.stop_autopilot()
+	boat_ref.current_forward_speed = 0.0
+	boat_ref.global_position = Vector3(chosen_xz.x, boat_ref.global_position.y, chosen_xz.y)
+	boat_ref.snap_to_ocean_surface()
+	_player.global_position = boat_ref.get_deck_spawn_global_position()
+	_player.velocity = Vector3.ZERO
+	if _player.state_machine != null:
+		_player.state_machine.transition_to(&"Walking")
+	ws.force_update_streaming()
+	if _status_label != null:
+		_status_label.text = "Teleportado para perto de %s." % String(w.wreck_id)
+	refresh_readout()
+	return true
 
 
 func debug_teleport_to_mission_area() -> bool:

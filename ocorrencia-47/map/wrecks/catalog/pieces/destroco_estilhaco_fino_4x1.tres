@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WreckPieceData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://map/wrecks/wreck_piece_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/props/destrocos_madeira/destroco_estilhaco_fino_4x1.glb" id="2_scene"]
+
+[resource]
+script = ExtResource("1_script")
+piece_id = &"destroco_estilhaco_fino_4x1"
+scene = ExtResource("2_scene")
+category = 0
+bar_profile = 0
+subtype = &""
+tags = Array[StringName]([&"madeira"])
+is_metal = false
+can_float = true
+base_weight = 1.00
+mesh_min_y = -0.0225
+mesh_max_y = 0.0235
+mesh_aabb_size = Vector3(0.9500, 0.0460, 0.2200)
+mesh_aabb_center = Vector3(0.0000, 0.0005, 0.0000)
+float_sink_offset = 0.032
+seabed_embed_depth = 0.040
+random_scale_range = Vector2(0.9, 1.1)
+collision_shape_type = 0
