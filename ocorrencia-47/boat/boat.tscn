@@ -171,7 +171,7 @@ libraries/ = SubResource("AnimationLibrary_boat_move")
 [node name="CollisionBody" type="AnimatableBody3D" parent="." unique_id=77818181]
 sync_to_physics = false
 script = ExtResource("3_col_rig")
-ignored_mesh_name_patterns = PackedStringArray("sinal_radio", "sirene", "base_sirene", "luzes_navegacao", "farol", "motor", "helice", "base_helice", "carretel_corda", "gancho_reboque", "corrimao_proa", "boia_salva_vidas", "volante", "manete", "base_manete", "botao_farol", "botao_sirene", "sensor_produnidade", "sensor_velocidade", "monitor_radio", "microfone_radio", "cube_001", "cube_002", "cube_005", "cube.001", "cube.002", "cube.005")
+ignored_mesh_name_patterns = PackedStringArray("sinal_radio", "sirene", "base_sirene", "luzes_navegacao", "farol", "motor", "helice", "base_helice", "carretel_corda", "gancho_reboque", "manivela_dragagem", "indicador_motor_guincho", "corrimao_proa", "boia_salva_vidas", "volante", "manete", "base_manete", "botao_farol", "botao_sirene", "sensor_produnidade", "sensor_velocidade", "monitor_radio", "microfone_radio", "cube_001", "cube_002", "cube_005", "cube.001", "cube.002", "cube.005")
 
 [node name="CabinCollision" type="StaticBody3D" parent="." unique_id=1340778983 groups=["boat_cabin_water_blocker"]]
 collision_layer = 2

@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://boat/tether/tether_reel.gd" id="1_tether_reel"]
+[ext_resource type="Script" path="res://boat/tether/winch_motor_controller.gd" id="2_winch_motor"]
+[ext_resource type="Script" path="res://boat/tether/winch_crank_controller.gd" id="3_winch_crank"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_winch"]
 size = Vector3(1.55, 1.9, 1.55)
@@ -25,3 +27,9 @@ monitorable = false
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="TetherWinchArea"]
 shape = SubResource("BoxShape3D_winch")
+
+[node name="WinchMotorController" type="Node3D" parent="."]
+script = ExtResource("2_winch_motor")
+
+[node name="WinchCrankController" type="Node3D" parent="."]
+script = ExtResource("3_winch_crank")

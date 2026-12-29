@@ -32,6 +32,13 @@ enum LineVisualState {
 	LOCKED = 3,
 }
 
+enum HaulMode {
+	NONE = 0,
+	ELECTRIC_AUTO = 1,
+	MANUAL_CRANK = 2,
+	EMERGENCY_PLAYER = 3,
+}
+
 const ROPE_NODE_COUNT: int = 17
 const ROPE_SIDES: int = 4
 const COIL_STEPS_PER_TURN: int = 12
@@ -117,8 +124,14 @@ var _spool_rotation_radians: float = 0.0
 var _last_built_turns: float = -1.0
 
 var attachment_mode: AttachmentMode = AttachmentMode.DETACHED
+var haul_mode: HaulMode = HaulMode.NONE
 var attached_heavy_target: RescueTarget = null
 var is_winching_heavy_target: bool = false
+var _ratchet_locked_length: float = -1.0
+var _emergency_heavy_speed: float = -1.0
+var _is_emergency_heavy_haul: bool = false
+var _motor_controller: WinchMotorController = null
+var _crank_controller: WinchCrankController = null
 
 var dredge_state: DredgeState = DredgeState.IDLE
 var line_visual_state: LineVisualState = LineVisualState.SLACK
@@ -186,13 +199,44 @@ func _ready() -> void:
 
 	_build_spool_capacity()
 	_ensure_visual_parts_cached()
+	_ensure_winch_controllers()
 	_setup_snap_audio()
 	_reset_rope_chain()
 	set_linked(false)
 
 
+func _ensure_winch_controllers() -> void:
+	if _motor_controller == null or not is_instance_valid(_motor_controller):
+		_motor_controller = get_node_or_null(NodePath("WinchMotorController")) as WinchMotorController
+		if _motor_controller == null:
+			_motor_controller = WinchMotorController.new()
+			_motor_controller.name = "WinchMotorController"
+			add_child(_motor_controller)
+	_motor_controller.setup(self)
+
+	if _crank_controller == null or not is_instance_valid(_crank_controller):
+		_crank_controller = get_node_or_null(NodePath("WinchCrankController")) as WinchCrankController
+		if _crank_controller == null:
+			_crank_controller = WinchCrankController.new()
+			_crank_controller.name = "WinchCrankController"
+			add_child(_crank_controller)
+	_crank_controller.setup(self)
+
+
+func get_motor_controller() -> WinchMotorController:
+	if _motor_controller == null or not is_instance_valid(_motor_controller):
+		_ensure_winch_controllers()
+	return _motor_controller
+
+
+func get_crank_controller() -> WinchCrankController:
+	if _crank_controller == null or not is_instance_valid(_crank_controller):
+		_ensure_winch_controllers()
+	return _crank_controller
+
+
 func _process(delta: float) -> void:
-	if not is_linked:
+	if not is_linked and attachment_mode != AttachmentMode.HEAVY_TARGET:
 		_restore_hook_pose()
 		return
 	var live_attach: Vector3 = Vector3.ZERO
@@ -234,20 +278,40 @@ func _physics_process(delta: float) -> void:
 	if _check_heavy_target_snap_pre_clamp():
 		return
 
-	if is_winching_heavy_target:
-		_step_heavy_haul(delta)
+	if is_winching_heavy_target and haul_mode == HaulMode.ELECTRIC_AUTO:
+		_step_heavy_haul(delta, _emergency_heavy_speed)
+	elif haul_mode == HaulMode.MANUAL_CRANK:
+		# Conduzido exclusivamente por WinchCrankController._physics_process().
+		return
 	else:
 		_clear_boat_load_reaction()
 		var passive_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
-		step_rope_simulation(passive_attach, delta)
-		if dredge_state != DredgeState.COMPLETE:
-			if absf(line_speed) > 0.12:
-				_set_dredge_state(DredgeState.PAYING_OUT if line_speed > 0.0 else DredgeState.HAULING)
-			elif stretch_ratio >= 0.88:
-				_set_dredge_state(DredgeState.RESISTANCE)
-			else:
+		if _ratchet_locked_length > 0.0:
+			var anchor_pos: Vector3 = get_anchor_global_position()
+			var to_target: Vector3 = passive_attach - anchor_pos
+			var raw_dist: float = to_target.length()
+			if raw_dist > _ratchet_locked_length + 0.02 and raw_dist > 0.001:
+				var attach_offset: Vector3 = passive_attach - attached_heavy_target.global_position
+				var clamped_attach: Vector3 = anchor_pos + (to_target / raw_dist) * _ratchet_locked_length
+				var next_origin: Vector3 = clamped_attach - attach_offset
+				if _boat != null:
+					next_origin = _enforce_hull_and_cabin_clearance(next_origin, attach_offset)
+				attached_heavy_target.global_position = next_origin
+				passive_attach = attached_heavy_target.get_tether_attach_global_position()
+			_step_rope_simulation_internal(passive_attach, delta)
+			line_visual_state = LineVisualState.LOCKED
+			if dredge_state != DredgeState.COMPLETE:
 				_set_dredge_state(DredgeState.IDLE)
-			_update_line_visual_state()
+		else:
+			_step_rope_simulation_internal(passive_attach, delta)
+			if dredge_state != DredgeState.COMPLETE:
+				if absf(line_speed) > 0.12:
+					_set_dredge_state(DredgeState.PAYING_OUT if line_speed > 0.0 else DredgeState.HAULING)
+				elif stretch_ratio >= 0.88:
+					_set_dredge_state(DredgeState.RESISTANCE)
+				else:
+					_set_dredge_state(DredgeState.IDLE)
+				_update_line_visual_state()
 
 
 func set_player_attach_target(target_node: Node3D) -> void:
@@ -257,9 +321,7 @@ func set_player_attach_target(target_node: Node3D) -> void:
 
 
 func set_attach_target(target_node: Node3D) -> void:
-	_attach_target = target_node
-	if attachment_mode != AttachmentMode.HEAVY_TARGET and _player_attach_target == null:
-		_player_attach_target = target_node
+	set_player_attach_target(target_node)
 
 
 func attach_to_heavy_target(target: RescueTarget) -> bool:
@@ -269,13 +331,17 @@ func attach_to_heavy_target(target: RescueTarget) -> bool:
 		return false
 
 	attachment_mode = AttachmentMode.HEAVY_TARGET
+	haul_mode = HaulMode.NONE
+	_ratchet_locked_length = -1.0
 	attached_heavy_target = target
 	is_winching_heavy_target = false
 	is_linked = true
+	_haul_stage = 0
+	_haul_start_y = target.global_position.y
 	_attach_target = target.get_tether_attach_node()
 
 	target.on_tether_attached(self)
-	step_rope_simulation(target.get_tether_attach_global_position(), 0.0)
+	_step_rope_simulation_internal(target.get_tether_attach_global_position(), 0.0)
 	heavy_target_attached.emit(target)
 	return true
 
@@ -289,18 +355,122 @@ func start_heavy_winch() -> bool:
 	):
 		return false
 
+	var motor: WinchMotorController = get_motor_controller()
+	if motor != null and not motor.can_electric_deck_dredge():
+		return false
+
+	var resuming_haul: bool = attached_heavy_target.state == RescueTarget.TargetState.WINCHING
 	is_winching_heavy_target = true
+	haul_mode = HaulMode.ELECTRIC_AUTO
+	_is_emergency_heavy_haul = false
+	_emergency_heavy_speed = -1.0
+	_ratchet_locked_length = -1.0
 	_haul_velocity = Vector3.ZERO
 	_haul_elapsed = 0.0
-	_haul_stage = 0
-	_haul_start_y = attached_heavy_target.global_position.y
+	if not resuming_haul:
+		_haul_stage = 0
+		_haul_start_y = attached_heavy_target.global_position.y
 	_prev_deployed_length = current_length
 	resistance_intensity = seabed_breakaway_resistance
 	_set_dredge_state(DredgeState.RESISTANCE if seabed_breakaway_resistance >= 0.58 else DredgeState.HAULING)
 	_update_line_visual_state()
 	attached_heavy_target.on_winch_started()
+	if motor != null:
+		motor.on_deck_electric_haul_started()
 	heavy_target_winch_started.emit(attached_heavy_target)
 	return true
+
+
+func start_emergency_heavy_winch(pull_speed: float) -> bool:
+	if not is_attached_to_heavy_target():
+		return false
+
+	var resuming_haul: bool = attached_heavy_target.state == RescueTarget.TargetState.WINCHING
+	is_winching_heavy_target = true
+	haul_mode = HaulMode.ELECTRIC_AUTO
+	_is_emergency_heavy_haul = true
+	_emergency_heavy_speed = maxf(pull_speed, heavy_winch_speed)
+	_ratchet_locked_length = -1.0
+	_haul_velocity = Vector3.ZERO
+	_haul_elapsed = 0.0
+	if not resuming_haul:
+		_haul_stage = 0
+		_haul_start_y = attached_heavy_target.global_position.y
+	_prev_deployed_length = current_length
+	resistance_intensity = seabed_breakaway_resistance
+	_set_dredge_state(DredgeState.HAULING)
+	_update_line_visual_state()
+	attached_heavy_target.on_winch_started()
+	heavy_target_winch_started.emit(attached_heavy_target)
+	return true
+
+
+func step_manual_heavy_haul(delta: float, manual_speed: float) -> bool:
+	if not is_attached_to_heavy_target():
+		return false
+	if attached_heavy_target.state != RescueTarget.TargetState.WINCHING:
+		_haul_stage = 0
+		_haul_start_y = attached_heavy_target.global_position.y
+		_haul_velocity = Vector3.ZERO
+		_haul_elapsed = 0.0
+		attached_heavy_target.on_winch_started()
+	is_winching_heavy_target = true
+	haul_mode = HaulMode.MANUAL_CRANK
+	_ratchet_locked_length = -1.0
+	_step_heavy_haul(delta, maxf(manual_speed, 0.2))
+	if is_attached_to_heavy_target():
+		_ratchet_locked_length = current_length
+		return true
+	return false
+
+
+func engage_ratchet_lock() -> float:
+	var was_electric: bool = (haul_mode == HaulMode.ELECTRIC_AUTO)
+	is_winching_heavy_target = false
+	if haul_mode == HaulMode.ELECTRIC_AUTO or haul_mode == HaulMode.MANUAL_CRANK:
+		haul_mode = HaulMode.NONE
+	_haul_velocity = Vector3.ZERO
+	_clear_boat_load_reaction()
+	if was_electric and _motor_controller != null and is_instance_valid(_motor_controller):
+		_motor_controller.on_deck_electric_haul_stopped()
+	if is_attached_to_heavy_target():
+		_ratchet_locked_length = maxf(current_length, heavy_winch_arrival_distance * 0.5)
+		line_visual_state = LineVisualState.LOCKED
+		if dredge_state != DredgeState.COMPLETE:
+			_set_dredge_state(DredgeState.IDLE)
+		return _ratchet_locked_length
+	_ratchet_locked_length = -1.0
+	return 0.0
+
+
+func stop_electric_haul_with_ratchet() -> float:
+	if haul_mode != HaulMode.ELECTRIC_AUTO and not is_winching_heavy_target:
+		return _ratchet_locked_length
+	return engage_ratchet_lock()
+
+
+func set_manual_crank_active(active: bool) -> void:
+	if active:
+		if is_attached_to_heavy_target():
+			haul_mode = HaulMode.MANUAL_CRANK
+			is_winching_heavy_target = true
+	else:
+		if haul_mode == HaulMode.MANUAL_CRANK:
+			engage_ratchet_lock()
+
+
+func set_emergency_player_pull_active(active: bool) -> void:
+	if active:
+		if attachment_mode == AttachmentMode.PLAYER:
+			haul_mode = HaulMode.EMERGENCY_PLAYER
+			_set_dredge_state(DredgeState.HAULING)
+			_update_line_visual_state()
+	else:
+		if haul_mode == HaulMode.EMERGENCY_PLAYER:
+			haul_mode = HaulMode.NONE
+			if dredge_state != DredgeState.COMPLETE:
+				_set_dredge_state(DredgeState.IDLE)
+			_update_line_visual_state()
 
 
 func detach_heavy_target(reason: StringName = &"detached") -> void:
@@ -309,12 +479,28 @@ func detach_heavy_target(reason: StringName = &"detached") -> void:
 
 func force_release_all(reason: StringName = &"reset") -> void:
 	var prev_target: RescueTarget = attached_heavy_target
+	var was_electric: bool = (haul_mode == HaulMode.ELECTRIC_AUTO)
+	var was_emergency_heavy: bool = _is_emergency_heavy_haul
 	attached_heavy_target = null
 	is_winching_heavy_target = false
 	attachment_mode = AttachmentMode.DETACHED
+	haul_mode = HaulMode.NONE
+	_is_emergency_heavy_haul = false
+	_emergency_heavy_speed = -1.0
+	_ratchet_locked_length = -1.0
 	is_linked = false
 	_attach_target = _player_attach_target
 	_rope_points.clear()
+
+	if _crank_controller != null and is_instance_valid(_crank_controller) and _crank_controller.is_active():
+		_crank_controller.cancel_crank(reason)
+	if _motor_controller != null and is_instance_valid(_motor_controller):
+		if was_emergency_heavy:
+			_motor_controller.on_emergency_heavy_haul_finished(false, reason)
+		elif was_electric:
+			_motor_controller.on_deck_electric_haul_stopped()
+		if _motor_controller.is_emergency_pulling:
+			_motor_controller.cancel_emergency_pull(reason)
 
 	_reset_dredge_runtime_state(false)
 	_update_spool_state_and_mesh(0.0, true)
@@ -414,11 +600,25 @@ func _build_rope_snap_wav() -> AudioStreamWAV:
 
 func _complete_heavy_winch_rescue() -> void:
 	var rescued_target: RescueTarget = attached_heavy_target
+	var was_electric: bool = (haul_mode == HaulMode.ELECTRIC_AUTO)
+	var was_emergency_heavy: bool = _is_emergency_heavy_haul
 	attached_heavy_target = null
 	is_winching_heavy_target = false
 	attachment_mode = AttachmentMode.DETACHED
+	haul_mode = HaulMode.NONE
+	_is_emergency_heavy_haul = false
+	_emergency_heavy_speed = -1.0
+	_ratchet_locked_length = -1.0
 	is_linked = false
 	_attach_target = _player_attach_target
+
+	if _crank_controller != null and is_instance_valid(_crank_controller) and _crank_controller.is_active():
+		_crank_controller.cancel_crank(&"completed")
+	if _motor_controller != null and is_instance_valid(_motor_controller):
+		if was_emergency_heavy:
+			_motor_controller.on_emergency_heavy_haul_finished(true, &"arrived")
+		elif was_electric:
+			_motor_controller.on_deck_electric_haul_stopped()
 
 	_reset_dredge_runtime_state(true)
 	_update_spool_state_and_mesh(0.0, true)
@@ -444,6 +644,32 @@ func is_attached_to_player() -> bool:
 
 func is_winching_heavy() -> bool:
 	return is_attached_to_heavy_target() and is_winching_heavy_target
+
+
+func is_electric_hauling() -> bool:
+	return haul_mode == HaulMode.ELECTRIC_AUTO and is_attached_to_heavy_target() and is_winching_heavy_target
+
+
+func get_attachment_mode() -> AttachmentMode:
+	return attachment_mode
+
+
+func get_attachment_mode_name() -> String:
+	match attachment_mode:
+		AttachmentMode.PLAYER:
+			return "PLAYER"
+		AttachmentMode.HEAVY_TARGET:
+			return "HEAVY_TARGET"
+		_:
+			return "DETACHED"
+
+
+func get_haul_mode() -> HaulMode:
+	return haul_mode
+
+
+func get_ratchet_locked_length() -> float:
+	return _ratchet_locked_length
 
 
 func get_attached_heavy_target() -> RescueTarget:
@@ -621,6 +847,8 @@ func invalidate_visual_cache() -> void:
 	_drum_rest_transform = Transform3D.IDENTITY
 	_hook_rest_transform = Transform3D.IDENTITY
 	_ensure_visual_parts_cached()
+	if _crank_controller != null and is_instance_valid(_crank_controller):
+		_crank_controller.invalidate_visual_cache()
 
 
 func get_dredge_state() -> DredgeState:
@@ -666,9 +894,17 @@ func get_line_speed() -> float:
 
 
 func get_debug_snapshot() -> Dictionary:
+	var motor_broken_val: bool = _motor_controller != null and is_instance_valid(_motor_controller) and _motor_controller.motor_broken
+	var uses_rem: int = _motor_controller.electric_uses_remaining if (_motor_controller != null and is_instance_valid(_motor_controller)) else 0
+	var max_uses: int = _motor_controller.max_electric_uses if (_motor_controller != null and is_instance_valid(_motor_controller)) else 1
+	var emerg_pull: bool = _motor_controller != null and is_instance_valid(_motor_controller) and _motor_controller.is_emergency_pulling
+	var crank_act: bool = _crank_controller != null and is_instance_valid(_crank_controller) and _crank_controller.is_active()
+	var crank_simple: bool = _crank_controller != null and is_instance_valid(_crank_controller) and _crank_controller.simplified_hold_mode
 	return {
 		"dredge_state": get_dredge_state_name(),
 		"line_state": get_line_visual_state_name(),
+		"attachment_mode": get_attachment_mode_name(),
+		"haul_mode": int(haul_mode),
 		"current_length": current_length,
 		"max_length": max_length,
 		"tension": _get_effective_tension(),
@@ -677,6 +913,13 @@ func get_debug_snapshot() -> Dictionary:
 		"remaining_turns": _remaining_turns,
 		"active_layers": _active_layers,
 		"haul_stage": _haul_stage,
+		"motor_broken": motor_broken_val,
+		"electric_uses_remaining": uses_rem,
+		"max_electric_uses": max_uses,
+		"emergency_pulling": emerg_pull,
+		"crank_active": crank_act,
+		"simplified_crank": crank_simple,
+		"ratchet_locked_length": _ratchet_locked_length,
 		"hook_bound": _hook_mesh != null and is_instance_valid(_hook_mesh),
 		"drum_bound": _drum_mesh != null and is_instance_valid(_drum_mesh),
 	}
@@ -769,19 +1012,27 @@ func apply_elastic_constraint(
 
 
 func step_rope_simulation(player_attach_world: Vector3, delta: float) -> void:
+	# Nunca permite que chamadas externas do jogador roubem ou corrompam a simulação de um RescueTarget.
+	if attachment_mode == AttachmentMode.HEAVY_TARGET:
+		return
+	_step_rope_simulation_internal(player_attach_world, delta)
+
+
+func _step_rope_simulation_internal(target_attach_world: Vector3, delta: float) -> void:
 	# Distância medida a partir do ponto de saída no carretel para eliminar realimentação na rotação.
 	var anchor_world: Vector3 = get_anchor_global_position()
-	var dist: float = anchor_world.distance_to(player_attach_world)
+	var dist: float = anchor_world.distance_to(target_attach_world)
 	if delta > 0.0001:
 		var inst_speed: float = (dist - _prev_deployed_length) / delta
 		line_speed = lerpf(line_speed, inst_speed, 1.0 - exp(-10.0 * delta))
 	_prev_deployed_length = dist
 	current_length = dist
 	stretch_ratio = clampf(dist / maxf(max_length, 0.1), 0.0, 1.0)
-	if not is_winching_heavy_target:
-		dredge_tension = stretch_ratio if is_linked else 0.0
-		resistance_intensity = clampf((stretch_ratio - 0.72) / 0.28, 0.0, 1.0) if is_linked else 0.0
-		if is_linked and dredge_state != DredgeState.COMPLETE:
+	var linked_or_heavy: bool = is_linked or attachment_mode == AttachmentMode.HEAVY_TARGET
+	if not is_winching_heavy_target and haul_mode != HaulMode.EMERGENCY_PLAYER:
+		dredge_tension = stretch_ratio if linked_or_heavy else 0.0
+		resistance_intensity = clampf((stretch_ratio - 0.72) / 0.28, 0.0, 1.0) if linked_or_heavy else 0.0
+		if linked_or_heavy and dredge_state != DredgeState.COMPLETE:
 			if stretch_ratio >= 0.88:
 				_set_dredge_state(DredgeState.RESISTANCE)
 			elif absf(line_speed) > 0.12:
@@ -793,10 +1044,10 @@ func step_rope_simulation(player_attach_world: Vector3, delta: float) -> void:
 
 	_update_spool_state_and_mesh(dist, false)
 
-	if not is_linked:
+	if not linked_or_heavy:
 		return
 
-	_rope_points = _build_guided_rope_points(anchor_world, player_attach_world)
+	_rope_points = _build_guided_rope_points(anchor_world, target_attach_world)
 	_redraw_deployed_rope()
 
 
@@ -1060,8 +1311,11 @@ func _update_spool_state_and_mesh(deployed_distance: float, force_rebuild: bool)
 		_last_built_turns = _remaining_turns
 		_rebuild_spool_mesh(_remaining_length)
 
+	if _crank_controller != null and is_instance_valid(_crank_controller):
+		_crank_controller.sync_visual_from_spool(_spool_rotation_radians)
 
-func _step_heavy_haul(delta: float) -> void:
+
+func _step_heavy_haul(delta: float, speed_override: float = -1.0) -> void:
 	if attached_heavy_target == null or not is_instance_valid(attached_heavy_target):
 		return
 	if _boat == null:
@@ -1072,6 +1326,7 @@ func _step_heavy_haul(delta: float) -> void:
 	var attach_offset: Vector3 = attach_world - attached_heavy_target.global_position
 	var pull_goal: Vector3 = get_heavy_winch_pull_target_global_position()
 	var stage_goal: Vector3 = _compute_safe_haul_goal_world(attach_world, pull_goal)
+	var base_speed: float = speed_override if speed_override > 0.0 else heavy_winch_speed
 
 	# Resistência procedural: sucção de descolamento do fundo + arrasto submerso + leve pulso orgânico.
 	var height_off_start: float = maxf(attached_heavy_target.global_position.y - _haul_start_y, 0.0)
@@ -1088,7 +1343,7 @@ func _step_heavy_haul(delta: float) -> void:
 	)
 
 	var speed_scale: float = 1.0 - clampf(resistance_intensity * resistance_factor, 0.0, 0.72)
-	var target_speed: float = heavy_winch_speed * speed_scale
+	var target_speed: float = base_speed * speed_scale
 	var to_goal: Vector3 = stage_goal - attach_world
 	var dist_to_goal: float = to_goal.length()
 	var desired_vel: Vector3 = Vector3.ZERO
@@ -1100,8 +1355,8 @@ func _step_heavy_haul(delta: float) -> void:
 	var accel_step: float = maxf(hauling_acceleration, 0.5) * delta
 	var blended_vel: Vector3 = _haul_velocity.lerp(desired_vel, damp_alpha)
 	_haul_velocity = _haul_velocity.move_toward(blended_vel, accel_step + 0.5 * damp_alpha)
-	if _haul_velocity.length() > heavy_winch_speed:
-		_haul_velocity = _haul_velocity.normalized() * heavy_winch_speed
+	if _haul_velocity.length() > base_speed:
+		_haul_velocity = _haul_velocity.normalized() * base_speed
 
 	var next_origin: Vector3 = attached_heavy_target.global_position + _haul_velocity * delta
 	if _boat != null:
@@ -1117,7 +1372,7 @@ func _step_heavy_haul(delta: float) -> void:
 	attached_heavy_target.global_transform.basis = current_basis.slerp(target_basis, minf(delta * 3.8, 1.0))
 
 	# Tensão e estado unificados alimentam tambor, cabo, gancho, HUD e reação segura do barco.
-	var speed_load: float = clampf(_haul_velocity.length() / maxf(heavy_winch_speed, 0.1), 0.0, 1.0)
+	var speed_load: float = clampf(_haul_velocity.length() / maxf(base_speed, 0.1), 0.0, 1.0)
 	dredge_tension = clampf(
 		lerpf(0.42, max_pull_tension, resistance_intensity * 0.85 + speed_load * 0.20),
 		0.0,
@@ -1130,7 +1385,7 @@ func _step_heavy_haul(delta: float) -> void:
 	var new_attach: Vector3 = attached_heavy_target.get_tether_attach_global_position()
 	if _check_heavy_target_snap_pre_clamp():
 		return
-	step_rope_simulation(new_attach, delta)
+	_step_rope_simulation_internal(new_attach, delta)
 
 	if _haul_stage == 1 and new_attach.distance_to(pull_goal) <= heavy_winch_arrival_distance:
 		_complete_heavy_winch_rescue()
@@ -1155,7 +1410,7 @@ func _compute_safe_haul_goal_world(attach_world: Vector3, pull_goal: Vector3) ->
 
 	if _haul_stage == 0:
 		var horiz_dist: float = Vector2(attach_local.x - lane_x, attach_local.z - lane_z).length()
-		if attach_local.y >= gunwale_y + 0.20 and (horiz_dist <= 0.75 or attach_local.z <= hull_aabb.position.z - 0.25):
+		if attach_local.y >= gunwale_y + 0.12 and (horiz_dist <= 0.90 or attach_local.z <= hull_aabb.position.z - 0.15 or attach_local.distance_to(reel_local) <= 1.25):
 			_haul_stage = 1
 		else:
 			return _boat.to_global(outboard_goal_local)
@@ -1338,7 +1593,7 @@ func _set_dredge_state(new_state: DredgeState) -> void:
 
 
 func _update_line_visual_state() -> void:
-	if not is_linked:
+	if not is_linked and attachment_mode != AttachmentMode.HEAVY_TARGET:
 		line_visual_state = LineVisualState.SLACK
 		return
 	if is_winching_heavy_target:
@@ -1427,7 +1682,7 @@ func _redraw_deployed_rope() -> void:
 	if _rope_immediate_mesh == null or rope_mesh == null:
 		return
 	_rope_immediate_mesh.clear_surfaces()
-	if not is_linked or _rope_points.size() < 2:
+	if (not is_linked and attachment_mode != AttachmentMode.HEAVY_TARGET) or _rope_points.size() < 2:
 		rope_mesh.visible = false
 		return
 

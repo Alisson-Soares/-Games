@@ -21,6 +21,8 @@ enum CollisionMode {
 	"helice",
 	"base_helice",
 	"carretel_corda",
+	"manivela_dragagem",
+	"indicador_motor_guincho",
 	"volante",
 	"manete",
 	"base_manete",

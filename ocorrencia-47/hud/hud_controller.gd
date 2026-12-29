@@ -11,6 +11,7 @@ const OXYGEN_OPACITY_DRAINING: float = 0.88
 const OXYGEN_OPACITY_AGONY: float = 1.0
 const DEFAULT_AGONY_THRESHOLD: float = 0.10
 const HOTBAR_UI_SCRIPT := preload("res://hud/hotbar/hotbar_ui.gd")
+const DREDGE_MINIGAME_UI_SCRIPT := preload("res://hud/dredge_minigame_ui.gd")
 
 @onready var overlay_root: Control = $OverlayRoot as Control
 @onready var agony_vignette: ColorRect = $OverlayRoot/AgonyVignette as ColorRect
@@ -30,6 +31,9 @@ var _oxygen_system: OxygenSystem = null
 var _oxygen_fill_style: StyleBoxFlat = null
 var _pilot_crosshair: ColorRect = null
 var _hotbar_ui: HotbarUI = null
+var _dredge_minigame_ui: DredgeMinigameUI = null
+var _winch_motor: WinchMotorController = null
+var _winch_crank: WinchCrankController = null
 var _piloting_instruments_overlay: HBoxContainer = null
 var _speed_panel_rect: TextureRect = null
 var _depth_panel_rect: TextureRect = null
@@ -42,6 +46,7 @@ func _ready() -> void:
 	_setup_oxygen_bar_style()
 	_setup_pilot_crosshair()
 	_setup_hotbar_ui()
+	_setup_dredge_minigame_ui()
 	_setup_piloting_instruments_ui()
 	if status_label != null:
 		status_label.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.86, 1.0))
@@ -109,6 +114,33 @@ func _setup_hotbar_ui() -> void:
 	overlay_root.add_child(_hotbar_ui)
 	if game_over_overlay != null:
 		overlay_root.move_child(_hotbar_ui, game_over_overlay.get_index())
+
+
+func _setup_dredge_minigame_ui() -> void:
+	if overlay_root == null:
+		return
+	_dredge_minigame_ui = DREDGE_MINIGAME_UI_SCRIPT.new() as DredgeMinigameUI
+	_dredge_minigame_ui.name = "DredgeMinigameUI"
+	_dredge_minigame_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay_root.add_child(_dredge_minigame_ui)
+	if game_over_overlay != null:
+		overlay_root.move_child(_dredge_minigame_ui, game_over_overlay.get_index())
+
+
+func get_dredge_minigame_ui() -> DredgeMinigameUI:
+	return _dredge_minigame_ui
+
+
+func consume_escape_if_active() -> bool:
+	if _winch_crank != null and is_instance_valid(_winch_crank) and _winch_crank.is_active():
+		_winch_crank.cancel_crank(&"escape")
+		return true
+	return false
+
+
+func cancel_active_minigame(reason: StringName = &"menu") -> void:
+	if _winch_crank != null and is_instance_valid(_winch_crank) and _winch_crank.is_active():
+		_winch_crank.cancel_crank(reason)
 
 
 func _setup_piloting_instruments_ui() -> void:
@@ -224,11 +256,24 @@ func bind_systems(
 ) -> void:
 	_disconnect_oxygen_signals()
 	_disconnect_item_signals()
+	_disconnect_winch_signals()
 	_player = target_player
 	_boat = target_boat
 	_objectives = target_objectives
 	_oxygen_system = _player.oxygen_system if _player != null else null
 	_item_controller = _player.item_controller if _player != null else null
+	if _boat != null and _boat.has_method(&"get_tether_reel"):
+		var reel: TetherReel = _boat.get_tether_reel()
+		if reel != null:
+			_winch_motor = reel.get_motor_controller()
+			_winch_crank = reel.get_crank_controller()
+
+	if _winch_motor != null and not _winch_motor.feedback_requested.is_connected(_on_winch_feedback_requested):
+		_winch_motor.feedback_requested.connect(_on_winch_feedback_requested)
+	if _winch_crank != null and not _winch_crank.feedback_requested.is_connected(_on_winch_feedback_requested):
+		_winch_crank.feedback_requested.connect(_on_winch_feedback_requested)
+	if _dredge_minigame_ui != null:
+		_dredge_minigame_ui.bind_crank_controller(_winch_crank)
 
 	if _oxygen_system != null:
 		if not _oxygen_system.oxygen_changed.is_connected(_on_oxygen_changed):
@@ -255,6 +300,22 @@ func _disconnect_item_signals() -> void:
 		return
 	if _item_controller.vision_penalty_changed.is_connected(_on_vision_penalty_changed):
 		_item_controller.vision_penalty_changed.disconnect(_on_vision_penalty_changed)
+
+
+func _disconnect_winch_signals() -> void:
+	if _winch_motor != null and is_instance_valid(_winch_motor):
+		if _winch_motor.feedback_requested.is_connected(_on_winch_feedback_requested):
+			_winch_motor.feedback_requested.disconnect(_on_winch_feedback_requested)
+	if _winch_crank != null and is_instance_valid(_winch_crank):
+		if _winch_crank.feedback_requested.is_connected(_on_winch_feedback_requested):
+			_winch_crank.feedback_requested.disconnect(_on_winch_feedback_requested)
+	_winch_motor = null
+	_winch_crank = null
+
+
+func _on_winch_feedback_requested(message: String, is_error: bool) -> void:
+	if _item_controller != null and is_instance_valid(_item_controller):
+		_item_controller.emit_feedback(message, is_error)
 
 
 func _disconnect_oxygen_signals() -> void:
@@ -434,11 +495,29 @@ func _resolve_prompt(sm: PlayerStateMachine, aimed_btn: StringName = &"") -> Str
 			return LocalizationManager.t("hud.prompts.pilot_boat", {
 				"key": _get_action_key_label(&"interact", "E"),
 			})
+		&"boat_winch_crank":
+			var key_lbl: String = _get_action_key_label(&"interact", "E")
+			if _winch_crank != null and _winch_crank.is_cable_cut():
+				return LocalizationManager.t("hud.prompts.crank_cable_cut")
+			if _winch_crank != null and _winch_crank.is_active():
+				if _winch_crank.simplified_hold_mode:
+					return LocalizationManager.t("hud.prompts.crank_hold_simplified", {"key": key_lbl})
+				return LocalizationManager.t("hud.prompts.crank_active")
+			if _winch_crank != null and _winch_crank.simplified_hold_mode:
+				return LocalizationManager.t("hud.prompts.crank_hold_simplified", {"key": key_lbl})
+			if _winch_motor != null and _winch_motor.motor_broken:
+				return LocalizationManager.t("hud.prompts.crank_start_broken_motor", {"key": key_lbl})
+			return LocalizationManager.t("hud.prompts.crank_start", {"key": key_lbl})
 		&"boat_tether_winch":
 			var key_lbl: String = _get_action_key_label(&"interact", "E")
 			if _player != null and _player.tether_cable != null and _player.tether_cable.is_attached_to_heavy_target():
 				var target: RescueTarget = _player.tether_cable.get_attached_heavy_target()
 				var target_name: String = target.get_display_name() if target != null else LocalizationManager.t("objectives.targets.default_heavy_object")
+				if _winch_motor != null and _winch_motor.motor_broken:
+					return LocalizationManager.t("hud.prompts.winch_motor_broken_hint", {
+						"key": key_lbl,
+						"target": target_name,
+					})
 				if _player.tether_cable.is_winching_heavy_target():
 					return LocalizationManager.t("hud.prompts.winch_winching", {
 						"target": target_name,

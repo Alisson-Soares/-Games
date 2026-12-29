@@ -184,13 +184,13 @@ func on_rescued(target_boat: Boat, stow_slot: int = 0) -> void:
 		interaction_area.monitorable = false
 		interaction_area.monitoring = false
 
-	_set_collision_enabled(true)
-
 	if stow_on_boat_deck and target_boat != null and is_instance_valid(target_boat):
 		if get_parent() != target_boat:
 			reparent(target_boat, false)
 		position = target_boat.get_heavy_cargo_stow_local_position(stow_slot, seabed_rest_offset_y)
 		rotation = Vector3.ZERO
+
+	_set_collision_enabled(true)
 
 	rescued.emit(self)
 

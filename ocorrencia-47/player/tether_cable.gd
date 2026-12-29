@@ -187,8 +187,52 @@ func apply_tether_constraint(
 
 func update_visual(_anchor_position: Vector3, player_attach_position: Vector3) -> void:
 	var reel: TetherReel = _resolve_tether_reel()
-	if reel != null:
+	if reel != null and not reel.is_attached_to_heavy_target():
 		reel.update_rope_visual(player_attach_position)
+
+
+func get_tether_reel() -> TetherReel:
+	return _resolve_tether_reel()
+
+
+func get_motor_controller() -> WinchMotorController:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_motor_controller()
+	return null
+
+
+func get_crank_controller() -> WinchCrankController:
+	var reel: TetherReel = _resolve_tether_reel()
+	if reel != null:
+		return reel.get_crank_controller()
+	return null
+
+
+func is_crank_minigame_active() -> bool:
+	var crank: WinchCrankController = get_crank_controller()
+	return crank != null and crank.is_active()
+
+
+func cancel_emergency_pull(reason: StringName = &"cancelled") -> void:
+	var motor: WinchMotorController = get_motor_controller()
+	if motor != null and motor.is_emergency_pulling:
+		motor.cancel_emergency_pull(reason)
+
+
+func notify_cable_cut() -> void:
+	var motor: WinchMotorController = get_motor_controller()
+	if motor != null and motor.is_emergency_pulling:
+		motor.cancel_emergency_pull(&"cable_cut")
+	var crank: WinchCrankController = get_crank_controller()
+	if crank != null:
+		crank.notify_cable_cut()
+
+
+func reset_winch_motor() -> void:
+	var motor: WinchMotorController = get_motor_controller()
+	if motor != null:
+		motor.reset_motor_state()
 
 
 func get_stretch_ratio() -> float:

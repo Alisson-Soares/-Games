@@ -61,7 +61,14 @@ func transition_to(state_name: StringName) -> void:
 	var next_state: PlayerState = get_node_or_null(NodePath(state_name)) as PlayerState
 	if next_state == null or next_state == current_state:
 		return
-	previous_state_name = current_state.name if current_state != null else &""
+	var exiting_name: StringName = current_state.name if current_state != null else &""
+	previous_state_name = exiting_name
+	if exiting_name == &"Walking" and state_name != &"Walking":
+		var owner_player: Player = get_parent() as Player
+		if owner_player != null and owner_player.tether_cable != null:
+			var crank: WinchCrankController = owner_player.tether_cable.get_crank_controller()
+			if crank != null and crank.is_active():
+				crank.cancel_crank(&"state_changed")
 	if current_state != null:
 		current_state.exit()
 	current_state = next_state
@@ -105,7 +112,13 @@ func toggle_tether_attached() -> bool:
 
 
 func enter_water() -> void:
-	var use_linked: bool = has_tether_attached
+	var owner_player: Player = get_parent() as Player
+	var heavy_busy: bool = (
+		owner_player != null
+		and owner_player.tether_cable != null
+		and owner_player.tether_cable.is_attached_to_heavy_target()
+	)
+	var use_linked: bool = has_tether_attached and not heavy_busy
 	has_tether_attached = false
 	is_linked = use_linked
 	if use_linked:
@@ -149,13 +162,17 @@ func transfer_tether_to_heavy_target(target: RescueTarget) -> bool:
 
 func cut_tether() -> void:
 	var changed: bool = false
+	var owner_player: Player = get_parent() as Player
+	if owner_player != null and owner_player.tether_cable != null:
+		owner_player.tether_cable.cancel_emergency_pull(&"cable_cut")
+		owner_player.tether_cable.notify_cable_cut()
+
 	if current_state != null and current_state.name == &"SwimLinked":
 		is_linked = false
 		has_tether_attached = false
 		transition_to(&"SwimFree")
 		changed = true
 
-	var owner_player: Player = get_parent() as Player
 	if owner_player != null and owner_player.tether_cable != null:
 		if owner_player.tether_cable.is_attached_to_heavy_target() or owner_player.tether_cable.is_linked:
 			owner_player.tether_cable.force_release_all(&"cable_cut")

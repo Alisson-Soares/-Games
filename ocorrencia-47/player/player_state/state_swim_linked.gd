@@ -7,6 +7,12 @@ extends PlayerState
 
 
 func enter() -> void:
+	if player != null and player.tether_cable != null and player.tether_cable.is_attached_to_heavy_target():
+		if state_machine != null:
+			state_machine.is_linked = false
+			state_machine.has_tether_attached = false
+			state_machine.transition_to(&"SwimFree")
+		return
 	if state_machine != null:
 		state_machine.is_linked = true
 		state_machine.set_sprinting(false)
@@ -27,6 +33,7 @@ func enter() -> void:
 
 func exit() -> void:
 	if player != null and player.tether_cable != null:
+		player.tether_cable.cancel_emergency_pull(&"exited_swim_linked")
 		var keep_linked: bool = state_machine != null and state_machine.has_tether_attached
 		player.tether_cable.set_linked(keep_linked)
 
@@ -63,6 +70,9 @@ func physics_process(delta: float) -> void:
 		wish_dir = Vector3.ZERO
 
 	var desired_velocity: Vector3 = wish_dir * (swim_speed * player.get_move_speed_multiplier())
+	var motor: WinchMotorController = player.tether_cable.get_motor_controller() if player.tether_cable != null else null
+	if motor != null and motor.is_emergency_pulling:
+		desired_velocity = motor.step_emergency_pull_velocity(player, wish_dir, delta)
 
 	if player.tether_cable != null and player.boat != null:
 		var constraint: Dictionary = player.tether_cable.apply_tether_constraint_full(

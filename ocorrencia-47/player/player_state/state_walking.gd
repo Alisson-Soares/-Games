@@ -35,9 +35,26 @@ func handle_input(event: InputEvent) -> void:
 		var target_group: StringName = player.get_nearby_interaction_group()
 		if target_group == &"boat_control_panel":
 			state_machine.transition_to(&"Piloting")
+		elif target_group == &"boat_winch_crank":
+			var crank: WinchCrankController = player.tether_cable.get_crank_controller() if player.tether_cable != null else null
+			var motor: WinchMotorController = player.tether_cable.get_motor_controller() if player.tether_cable != null else null
+			var cable_cut: bool = crank != null and crank.is_cable_cut()
+			if not cable_cut and player.tether_cable != null and player.tether_cable.is_attached_to_heavy_target() and (motor == null or not motor.motor_broken):
+				if not player.tether_cable.is_winching_heavy_target():
+					if player.tether_cable.start_heavy_winch():
+						state_machine.substate_changed.emit()
+			elif crank != null and not crank.simplified_hold_mode:
+				crank.handle_interact(player)
+				state_machine.substate_changed.emit()
 		elif target_group == &"boat_tether_winch":
 			if player.tether_cable != null and player.tether_cable.is_attached_to_heavy_target():
-				if not player.tether_cable.is_winching_heavy_target():
+				var motor: WinchMotorController = player.tether_cable.get_motor_controller()
+				var crank: WinchCrankController = player.tether_cable.get_crank_controller()
+				if motor != null and motor.motor_broken:
+					if crank != null and not crank.simplified_hold_mode:
+						crank.handle_interact(player)
+						state_machine.substate_changed.emit()
+				elif not player.tether_cable.is_winching_heavy_target():
 					if player.tether_cable.start_heavy_winch():
 						state_machine.substate_changed.emit()
 			else:
@@ -70,12 +87,18 @@ func physics_process(delta: float) -> void:
 	var base_speed: float = sprint_speed if sprinting else walk_speed
 	var current_speed: float = base_speed * player.get_move_speed_multiplier()
 
-	player.velocity.x = wish_dir.x * current_speed
-	player.velocity.z = wish_dir.z * current_speed
+	var motor_pull: WinchMotorController = player.tether_cable.get_motor_controller() if player.tether_cable != null else null
+	if motor_pull != null and motor_pull.is_emergency_pulling:
+		var pull_vel: Vector3 = motor_pull.step_emergency_pull_velocity(player, wish_dir, delta)
+		player.velocity.x = pull_vel.x
+		player.velocity.z = pull_vel.z
+	else:
+		player.velocity.x = wish_dir.x * current_speed
+		player.velocity.z = wish_dir.z * current_speed
 
 	var jumping: bool = false
 	if player.is_on_floor():
-		if player.is_action_just_held(&"jump"):
+		if player.is_action_just_held(&"jump") and not player.is_crank_minigame_active():
 			player.velocity.y = jump_velocity
 			jumping = true
 		elif player.velocity.y < 0.0 or on_boat:
@@ -90,6 +113,15 @@ func physics_process(delta: float) -> void:
 		_try_step_over_boat_micro_barrier(pre_move_xform, wish_dir, current_speed, delta)
 	if on_boat and not jumping and player.velocity.y <= 0.0:
 		player.apply_floor_snap()
+
+	if player.tether_cable != null:
+		var crank_ctrl: WinchCrankController = player.tether_cable.get_crank_controller()
+		if crank_ctrl != null and crank_ctrl.simplified_hold_mode:
+			var motor_ctrl: WinchMotorController = player.tether_cable.get_motor_controller()
+			var motor_broken_now: bool = motor_ctrl != null and motor_ctrl.motor_broken
+			var near_grp: StringName = player.get_nearby_interaction_group()
+			var near_winch: bool = (near_grp == &"boat_winch_crank" or near_grp == &"boat_tether_winch")
+			crank_ctrl.set_simplified_hold_active(motor_broken_now and player.is_action_held(&"interact") and near_winch, player)
 
 	if (
 		state_machine.has_tether_attached

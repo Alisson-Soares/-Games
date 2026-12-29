@@ -12,6 +12,7 @@ var _header_label: Label = null
 var _stats_header: Label = null
 var _stats_label: Label = null
 var _dredge_label: Label = null
+var _winch_telemetry_label: Label = null
 var _fear_label: Label = null
 var _psychosis_label: Label = null
 var _items_label: Label = null
@@ -26,6 +27,11 @@ var _oxygen_slider: HSlider = null
 var _oxygen_value_label: Label = null
 var _refill_btn: Button = null
 var _unlimited_o2_check: CheckButton = null
+var _winch_header: Label = null
+var _break_motor_btn: Button = null
+var _repair_motor_btn: Button = null
+var _emergency_pull_btn: Button = null
+var _simplified_crank_check: CheckButton = null
 var _weather_header: Label = null
 var _weather_buttons: Dictionary = {}
 var _solar_header: Label = null
@@ -140,6 +146,13 @@ func _build_ui() -> void:
 	_dredge_label.add_theme_color_override("font_color", Color(0.66, 0.89, 0.86, 1.0))
 	content.add_child(_dredge_label)
 
+	_winch_telemetry_label = Label.new()
+	_winch_telemetry_label.name = "WinchTelemetryLabel"
+	_winch_telemetry_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_winch_telemetry_label.add_theme_font_size_override("font_size", 12)
+	_winch_telemetry_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.90, 1.0))
+	content.add_child(_winch_telemetry_label)
+
 	_fear_label = Label.new()
 	_fear_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fear_label.add_theme_font_size_override("font_size", 12)
@@ -228,6 +241,46 @@ func _build_ui() -> void:
 	_unlimited_o2_check.focus_mode = Control.FOCUS_NONE
 	_unlimited_o2_check.toggled.connect(_on_unlimited_o2_toggled)
 	o2_actions.add_child(_unlimited_o2_check)
+
+	# --- Guincho e Manivela ---
+	_winch_header = Label.new()
+	_winch_header.text = LocalizationManager.t("debug.winch_header")
+	_winch_header.add_theme_font_size_override("font_size", 14)
+	_winch_header.add_theme_color_override("font_color", Color(0.84, 0.91, 0.96, 1.0))
+	content.add_child(_winch_header)
+
+	var winch_row := HFlowContainer.new()
+	winch_row.add_theme_constant_override("h_separation", 8)
+	winch_row.add_theme_constant_override("v_separation", 6)
+	content.add_child(winch_row)
+
+	_break_motor_btn = Button.new()
+	_break_motor_btn.name = "BreakWinchMotorButton"
+	_break_motor_btn.text = LocalizationManager.t("debug.winch_break_motor_btn")
+	_break_motor_btn.focus_mode = Control.FOCUS_NONE
+	_break_motor_btn.pressed.connect(break_winch_motor)
+	winch_row.add_child(_break_motor_btn)
+
+	_repair_motor_btn = Button.new()
+	_repair_motor_btn.name = "RepairWinchMotorButton"
+	_repair_motor_btn.text = LocalizationManager.t("debug.winch_repair_motor_btn")
+	_repair_motor_btn.focus_mode = Control.FOCUS_NONE
+	_repair_motor_btn.pressed.connect(repair_winch_motor)
+	winch_row.add_child(_repair_motor_btn)
+
+	_emergency_pull_btn = Button.new()
+	_emergency_pull_btn.name = "TriggerEmergencyPullButton"
+	_emergency_pull_btn.text = LocalizationManager.t("debug.winch_emergency_pull_btn")
+	_emergency_pull_btn.focus_mode = Control.FOCUS_NONE
+	_emergency_pull_btn.pressed.connect(trigger_debug_emergency_pull)
+	winch_row.add_child(_emergency_pull_btn)
+
+	_simplified_crank_check = CheckButton.new()
+	_simplified_crank_check.name = "SimplifiedCrankCheck"
+	_simplified_crank_check.text = LocalizationManager.t("debug.winch_simplified_crank_check")
+	_simplified_crank_check.focus_mode = Control.FOCUS_NONE
+	_simplified_crank_check.toggled.connect(_on_simplified_crank_toggled)
+	winch_row.add_child(_simplified_crank_check)
 
 	# --- Trocar Clima ---
 	_weather_header = Label.new()
@@ -581,6 +634,16 @@ func _apply_localized_texts() -> void:
 		_refill_btn.text = LocalizationManager.t("debug.refill_o2_btn")
 	if _unlimited_o2_check != null:
 		_unlimited_o2_check.text = LocalizationManager.t("debug.unlimited_o2_check")
+	if _winch_header != null:
+		_winch_header.text = LocalizationManager.t("debug.winch_header")
+	if _break_motor_btn != null:
+		_break_motor_btn.text = LocalizationManager.t("debug.winch_break_motor_btn")
+	if _repair_motor_btn != null:
+		_repair_motor_btn.text = LocalizationManager.t("debug.winch_repair_motor_btn")
+	if _emergency_pull_btn != null:
+		_emergency_pull_btn.text = LocalizationManager.t("debug.winch_emergency_pull_btn")
+	if _simplified_crank_check != null:
+		_simplified_crank_check.text = LocalizationManager.t("debug.winch_simplified_crank_check")
 	if _weather_header != null:
 		_weather_header.text = LocalizationManager.t("debug.weather_header")
 	for w_id: StringName in _weather_buttons.keys():
@@ -660,6 +723,9 @@ func sync_controls_from_systems() -> void:
 			_oxygen_value_label.text = "%.0f" % max_o2
 		if _unlimited_o2_check != null:
 			_unlimited_o2_check.button_pressed = _player.oxygen_system.unlimited_oxygen
+	var crank: WinchCrankController = _resolve_crank_controller()
+	if crank != null and _simplified_crank_check != null:
+		_simplified_crank_check.button_pressed = crank.simplified_hold_mode
 	if _weather != null:
 		if _time_slider != null and not _dragging_time_slider:
 			_time_slider.value = clampf(_weather.get_time_of_day(), 0.0, 0.999)
@@ -796,6 +862,22 @@ func refresh_readout() -> void:
 			"turns": "%.1f" % float(d_snap.get("remaining_turns", 0.0)),
 			"layers": int(d_snap.get("active_layers", 0)),
 		})
+		if _winch_telemetry_label != null:
+			var raw_att: String = str(d_snap.get("attachment_mode", "DETACHED"))
+			var att_txt: String = LocalizationManager.t("debug.winch_attachment_modes.%s" % raw_att, {}, raw_att)
+			var broken_flag: bool = bool(d_snap.get("motor_broken", false))
+			var motor_txt: String = LocalizationManager.t("debug.winch_motor_broken" if broken_flag else "debug.winch_motor_ok")
+			var uses_rem: int = int(d_snap.get("electric_uses_remaining", 0))
+			var max_uses: int = int(d_snap.get("max_electric_uses", 1))
+			var crank_act: bool = bool(d_snap.get("crank_active", false))
+			_winch_telemetry_label.text = LocalizationManager.t("debug.winch_telemetry_readout", {
+				"dredge": d_state_txt,
+				"attach": att_txt,
+				"motor": motor_txt,
+				"uses": "%d/%d" % [uses_rem, max_uses],
+				"rope": "%.1f" % float(d_snap.get("current_length", 0.0)),
+				"crank": LocalizationManager.t("common.yes" if crank_act else "common.no"),
+			})
 
 	if _psicose != null and _fear_label != null and _psychosis_label != null:
 		var snap: Dictionary = _psicose.get_debug_snapshot()
@@ -1184,6 +1266,74 @@ func _on_restore_initial_items_pressed() -> void:
 		_player.item_controller.restore_initial_items()
 		if _status_label != null:
 			_status_label.text = LocalizationManager.t("debug.status_items_restored")
+	refresh_readout()
+
+
+func _resolve_motor_controller() -> WinchMotorController:
+	if _player != null and _player.tether_cable != null:
+		return _player.tether_cable.get_motor_controller()
+	if _player != null and _player.boat != null and _player.boat.has_method(&"get_tether_reel"):
+		var reel: TetherReel = _player.boat.get_tether_reel()
+		if reel != null:
+			return reel.get_motor_controller()
+	return null
+
+
+func _resolve_crank_controller() -> WinchCrankController:
+	if _player != null and _player.tether_cable != null:
+		return _player.tether_cable.get_crank_controller()
+	if _player != null and _player.boat != null and _player.boat.has_method(&"get_tether_reel"):
+		var reel: TetherReel = _player.boat.get_tether_reel()
+		if reel != null:
+			return reel.get_crank_controller()
+	return null
+
+
+func break_winch_motor() -> void:
+	var motor: WinchMotorController = _resolve_motor_controller()
+	if motor != null:
+		motor.break_motor(true)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.winch_status_motor_broken")
+	refresh_readout()
+
+
+func repair_winch_motor() -> void:
+	var motor: WinchMotorController = _resolve_motor_controller()
+	if motor != null:
+		motor.repair_motor()
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.winch_status_motor_repaired")
+	refresh_readout()
+
+
+func trigger_debug_emergency_pull() -> bool:
+	var motor: WinchMotorController = _resolve_motor_controller()
+	if motor == null or _player == null:
+		return false
+	var res: Dictionary = motor.trigger_emergency_pull(_player, _psicose)
+	var ok: bool = bool(res.get("ok", false))
+	if _status_label != null:
+		if ok:
+			_status_label.text = LocalizationManager.t("debug.winch_status_emergency_pull_ok")
+		else:
+			_status_label.text = LocalizationManager.t("debug.winch_status_emergency_pull_blocked", {
+				"reason": str(res.get("message", "")),
+			})
+	refresh_readout()
+	return ok
+
+
+func _on_simplified_crank_toggled(enabled: bool) -> void:
+	if _syncing:
+		return
+	var crank: WinchCrankController = _resolve_crank_controller()
+	if crank != null:
+		crank.set_simplified_hold_mode(enabled)
+		if _status_label != null:
+			_status_label.text = LocalizationManager.t("debug.winch_status_simplified_crank", {
+				"state": LocalizationManager.t("common.on" if enabled else "common.off"),
+			})
 	refresh_readout()
 
 

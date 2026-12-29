@@ -445,6 +445,16 @@ func toggle_autopilot() -> bool:
 	return autopilot_enabled
 
 
+func stop_autopilot() -> bool:
+	if not autopilot_enabled:
+		return false
+	autopilot_enabled = false
+	autopilot_target_speed = 0.0
+	clear_pilot_input()
+	current_forward_speed *= 0.25
+	return true
+
+
 func set_headlight_enabled(enabled: bool) -> void:
 	headlight_enabled = enabled
 

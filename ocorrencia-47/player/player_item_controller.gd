@@ -83,15 +83,22 @@ func _populate_initial_hotbar() -> void:
 	var caffeine := CaffeineItem.new()
 	caffeine.cooldown_seconds = caffeine_cooldown_override_sec
 	caffeine.repeat_penalty_window_seconds = caffeine_repeat_window_override_sec
+	var emergency_winch := EmergencyWinchItem.new()
 
 	_connect_item_signals(flashlight)
 	_connect_item_signals(calmative)
 	_connect_item_signals(caffeine)
+	_connect_item_signals(emergency_winch)
 
 	hotbar.set_slot(0, flashlight)
 	hotbar.set_slot(1, calmative)
 	hotbar.set_slot(2, caffeine)
-	hotbar.set_slot(3, null)
+	hotbar.set_slot(3, emergency_winch)
+
+
+func emit_feedback(message: String, is_error: bool = false) -> void:
+	if not message.is_empty():
+		feedback_emitted.emit(message, is_error)
 
 
 func _connect_item_signals(item: ItemBase) -> void:
@@ -586,6 +593,8 @@ func restore_initial_items() -> void:
 	_caffeine_vision_timer = 0.0
 	_caffeine_vision_strength = 0.0
 	_apply_vision_penalty(0.0)
+	if _player != null and _player.tether_cable != null:
+		_player.tether_cable.reset_winch_motor()
 	_populate_initial_hotbar()
 	feedback_emitted.emit(LocalizationManager.t("items.feedback.debug_hotbar_restored"), false)
 

@@ -153,11 +153,20 @@ func is_head_underwater() -> bool:
 	return (global_position.y + eye_height) < get_water_height() - 0.03
 
 
+func is_crank_minigame_active() -> bool:
+	return tether_cable != null and tether_cable.is_crank_minigame_active()
+
+
 func on_drowned() -> void:
 	is_dead = true
 	velocity = Vector3.ZERO
-	if tether_cable != null and tether_cable.is_winching_heavy_target():
-		tether_cable.force_release_all(&"player_drowned")
+	if tether_cable != null:
+		tether_cable.cancel_emergency_pull(&"player_drowned")
+		var crank: WinchCrankController = tether_cable.get_crank_controller()
+		if crank != null and crank.is_active():
+			crank.cancel_crank(&"player_drowned")
+		if tether_cable.is_winching_heavy_target():
+			tether_cable.force_release_all(&"player_drowned")
 	if item_controller != null:
 		item_controller.on_player_drowned()
 
@@ -168,7 +177,12 @@ func respawn_on_boat() -> void:
 	if item_controller != null:
 		item_controller.on_player_respawned()
 	if tether_cable != null:
+		tether_cable.cancel_emergency_pull(&"player_respawn")
+		var crank: WinchCrankController = tether_cable.get_crank_controller()
+		if crank != null and crank.is_active():
+			crank.cancel_crank(&"player_respawn")
 		tether_cable.force_release_all(&"player_respawn")
+		tether_cable.reset_winch_motor()
 	if state_machine != null:
 		state_machine.is_linked = false
 		state_machine.has_tether_attached = false
@@ -257,8 +271,24 @@ func get_nearby_interaction_group() -> StringName:
 
 	if boat != null and boat.has_method(&"get_tether_reel"):
 		var reel: TetherReel = boat.get_tether_reel()
-		if reel != null and reel.is_player_in_activation_shape(self):
-			return &"boat_tether_winch"
+		if reel != null:
+			var crank: WinchCrankController = reel.get_crank_controller()
+			var motor: WinchMotorController = reel.get_motor_controller()
+			var in_crank: bool = crank != null and crank.is_player_in_area(self)
+			var in_winch: bool = reel.is_player_in_activation_shape(self)
+			var walking: bool = state_machine != null and state_machine.get_main_state() == PlayerStateMachine.MainState.WALKING
+			var motor_is_broken: bool = motor != null and motor.motor_broken
+			if walking and (in_crank or in_winch):
+				if crank != null and crank.is_active():
+					return &"boat_winch_crank"
+				if crank != null and crank.is_cable_cut() and in_crank:
+					return &"boat_winch_crank"
+				if reel.is_attached_to_heavy_target() and motor_is_broken:
+					return &"boat_winch_crank"
+			if in_winch:
+				return &"boat_tether_winch"
+			if in_crank and walking and reel.is_attached_to_heavy_target():
+				return &"boat_tether_winch"
 
 	for area: Area3D in overlapping:
 		if area.is_in_group(&"boat_ladder"):

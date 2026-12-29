@@ -410,6 +410,9 @@ func _input(event: InputEvent) -> void:
 				resume_game()
 				get_viewport().set_input_as_handled()
 			Screen.IN_GAME:
+				if _hud != null and _hud.has_method(&"consume_escape_if_active") and bool(_hud.call(&"consume_escape_if_active")):
+					get_viewport().set_input_as_handled()
+					return
 				open_pause_menu()
 				get_viewport().set_input_as_handled()
 		return
@@ -644,8 +647,11 @@ func _set_screen(new_screen: Screen) -> void:
 		_psicose.set_simulation_paused(in_menu)
 	if _weather != null and _weather.has_method(&"set_simulation_paused"):
 		_weather.set_simulation_paused(in_menu)
-	if _hud != null and _hud.visible != (not in_menu):
-		_hud.visible = not in_menu
+	if _hud != null:
+		if in_menu and _hud.has_method(&"cancel_active_minigame"):
+			_hud.call(&"cancel_active_minigame", &"menu")
+		if _hud.visible != (not in_menu):
+			_hud.visible = not in_menu
 
 	if not DisplayServer.get_name().to_lower().contains("headless"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if in_menu else Input.MOUSE_MODE_CAPTURED

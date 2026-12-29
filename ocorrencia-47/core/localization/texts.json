@@ -145,6 +145,12 @@
 			"pilot_boat": "[{key}] Pilotar Barco",
 			"winch_winching": "Içando {target}... ({distance}m)",
 			"winch_start": "[{key}] Ativar Guincho (Içar {target})",
+			"winch_motor_broken_hint": "Motor pifado — [{key}] usar manivela ({target})",
+			"crank_start": "[{key}] Girar Manivela",
+			"crank_start_broken_motor": "Motor pifado — [{key}] Girar Manivela",
+			"crank_hold_simplified": "Segure [{key}] para recolher na manivela",
+			"crank_active": "Recolhendo... [Espaço/Clique] Trilho | [Esc] Travar",
+			"crank_cable_cut": "Linha rompida — cabo cortado",
 			"tether_detach": "[{key}] Soltar Cabo",
 			"tether_attach": "[{key}] Amarrar Cabo",
 			"climb_ladder": "[{key}] Subir Escada",
@@ -156,6 +162,13 @@
 		  "game_over": {
 			"title": "VOCÊ SE AFOGOU",
 			"countdown": "Retornando ao barco em {seconds}s..."
+		  },
+		  "minigame": {
+			"title": "MANIVELA MANUAL",
+			"jammed": "CATRACA TRAVADA!",
+			"distance": "Cabo restante: {distance}m",
+			"hint": "[Espaço / Clique] Trilho | [Esc] Travar",
+			"hint_simplified": "Segure [E] para recolher | Solte para travar"
 		  }
 		},
 		"hotbar": {
@@ -201,7 +214,7 @@
 			"player_unconscious": "Jogador desacordado.",
 			"items_restored_reason": "Itens restaurados.",
 			"debug_cooldowns_cleared": "Cooldowns dos itens zerados (Debug).",
-			"debug_hotbar_restored": "Hotbar restaurada (3 itens + 1 vazio)."
+			"debug_hotbar_restored": "Hotbar restaurada (4 itens iniciais)."
 		  },
 		  "basic_flashlight": {
 			"display_name": "Lanterna Básica",
@@ -226,6 +239,29 @@
 			"placeholder": "CALM",
 			"requirement_failed": "Calmante: não pode ser consumido dentro da água.",
 			"used_ok": "Calmante ingerido: -{points} psicose ao longo de {seconds}s."
+		  },
+		  "emergency_winch": {
+			"display_name": "Guincho de Emergência",
+			"short_label": "Escape",
+			"description": "Puxa você ou a carga vinculada até o barco (para o piloto automático) uma única vez; queima o motor elétrico.",
+			"placeholder": "EMER"
+		  }
+		},
+		"winch": {
+		  "feedback": {
+			"motor_broken": "Motor do guincho pifado. Use a manivela no convés.",
+			"not_swim_linked": "Escape exige estar na água vinculado ao cabo.",
+			"nothing_attached": "Nada vinculado ao cabo — prenda-se ou prenda uma carga primeiro.",
+			"target_attached_busy": "O cabo está preso em uma carga, não em você.",
+			"cable_cut": "Cabo cortado! Não há linha para puxar.",
+			"already_pulling": "Puxada de emergência já em andamento.",
+			"pull_started": "Guincho de emergência acionado!",
+			"pull_started_target": "Guincho de emergência acionado — recolhendo carga!",
+			"motor_burned_out": "Motor do guincho pifou! Use a manivela manual.",
+			"motor_repaired": "Motor do guincho reparado.",
+			"crank_cut_cable": "Linha rompida — cabo cortado.",
+			"crank_jammed": "Tranco na catraca! Progresso mantido.",
+			"crank_ratchet_locked": "Catraca travada — comprimento preservado."
 		  }
 		},
 		"objectives": {
@@ -365,7 +401,25 @@
 		  "status_weather_debug_reset": "Multiplicador de tempo e força de penumbra restaurados (1.0x).",
 		  "status_days_advanced": "Avançado +{days}d (Dia {day}). Save .cfg: {persisted}.",
 		  "status_solar_cd_reset": "Cooldown do Eclipse Solar zerado (0/{min}d). Save .cfg: {persisted}.",
-		  "status_blood_cd_reset": "Cooldown da Lua de Sangue zerado (0/{min}d). Save .cfg: {persisted}."
+		  "status_blood_cd_reset": "Cooldown da Lua de Sangue zerado (0/{min}d). Save .cfg: {persisted}.",
+		  "winch_header": "Guincho e Manivela",
+		  "winch_break_motor_btn": "Quebrar Motor",
+		  "winch_repair_motor_btn": "Reparar Motor",
+		  "winch_emergency_pull_btn": "Disparar Pull de Emergência",
+		  "winch_simplified_crank_check": "Manivela Simplificada (segurar E)",
+		  "winch_motor_ok": "OK",
+		  "winch_motor_broken": "PIFADO",
+		  "winch_attachment_modes": {
+			"DETACHED": "Solto",
+			"PLAYER": "Jogador",
+			"HEAVY_TARGET": "Carga"
+		  },
+		  "winch_telemetry_readout": "Guincho: Dredge={dredge} | Alvo={attach} | Motor={motor} | Usos={uses} | Cabo={rope}m | Manivela={crank}",
+		  "winch_status_motor_broken": "Motor do guincho marcado como PIFADO (debug).",
+		  "winch_status_motor_repaired": "Motor do guincho REPARADO (debug).",
+		  "winch_status_emergency_pull_ok": "Pull de emergência acionado (debug).",
+		  "winch_status_emergency_pull_blocked": "Pull bloqueado: {reason}",
+		  "winch_status_simplified_crank": "Manivela simplificada: {state}."
 		}
 	  }
 	}
